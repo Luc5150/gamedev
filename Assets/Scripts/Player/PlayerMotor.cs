@@ -319,7 +319,14 @@ public class PlayerMotor : MonoBehaviour
         Vector3 wishDirection = transform.right * state.Move.x + transform.forward * state.Move.y;
         float speed = (state.Sprint ? sprintSpeed : runSpeed) * slow;
         Vector3 targetVelocity = wishDirection * speed;
-        float acceleration = grounded ? groundAcceleration : airAcceleration;
+        bool onGround = grounded || coyoteTimer > 0f;
+        float acceleration = airAcceleration;
+        if (onGround)
+        {
+            bool stoppingOrTurning = targetVelocity.sqrMagnitude < 0.01f || Vector3.Dot(targetVelocity, horizontalVelocity) < 0f;
+            acceleration = stoppingOrTurning ? DevSettings.GroundDeceleration : DevSettings.GroundAcceleration;
+        }
+
         horizontalVelocity = Vector3.MoveTowards(horizontalVelocity, targetVelocity, acceleration * deltaTime);
 
         if (jumpBufferTimer > 0f && coyoteTimer > 0f)

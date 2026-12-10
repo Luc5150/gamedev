@@ -4,6 +4,8 @@ public static class DevSettings
 {
     public const float DefaultWalkSpeed = 6.5f;
     public const float DefaultSprintMultiplier = 1.5f;
+    public const float DefaultGroundAcceleration = 90f;
+    public const float DefaultGroundDeceleration = 160f;
     public const int DefaultRedEnemies = 10;
     public const int DefaultSlimes = 2;
     public const int DefaultStalkers = 1;
@@ -19,6 +21,18 @@ public static class DevSettings
     {
         get => PlayerPrefs.GetFloat("Dev_SprintMultiplier", DefaultSprintMultiplier);
         set => PlayerPrefs.SetFloat("Dev_SprintMultiplier", Mathf.Clamp(value, 1f, 3f));
+    }
+
+    public static float GroundAcceleration
+    {
+        get => PlayerPrefs.GetFloat("Dev_GroundAcceleration", DefaultGroundAcceleration);
+        set => PlayerPrefs.SetFloat("Dev_GroundAcceleration", Mathf.Clamp(value, 10f, 300f));
+    }
+
+    public static float GroundDeceleration
+    {
+        get => PlayerPrefs.GetFloat("Dev_GroundDeceleration", DefaultGroundDeceleration);
+        set => PlayerPrefs.SetFloat("Dev_GroundDeceleration", Mathf.Clamp(value, 10f, 400f));
     }
 
     public static int RedEnemies
@@ -49,6 +63,8 @@ public static class DevSettings
     {
         WalkSpeed = DefaultWalkSpeed;
         SprintMultiplier = DefaultSprintMultiplier;
+        GroundAcceleration = DefaultGroundAcceleration;
+        GroundDeceleration = DefaultGroundDeceleration;
         RedEnemies = DefaultRedEnemies;
         Slimes = DefaultSlimes;
         Stalkers = DefaultStalkers;

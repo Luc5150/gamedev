@@ -22,6 +22,22 @@ public static class DevScreen
             DevSettings.SprintMultiplier = newSprint;
         }
 
+        float accel = DevSettings.GroundAcceleration;
+        GUILayout.Label("Grip when speeding up: " + Mathf.RoundToInt(accel));
+        float newAccel = Mathf.Round(GUILayout.HorizontalSlider(accel, 10f, 300f));
+        if (!Mathf.Approximately(newAccel, accel))
+        {
+            DevSettings.GroundAcceleration = newAccel;
+        }
+
+        float decel = DevSettings.GroundDeceleration;
+        GUILayout.Label("Grip when stopping or turning: " + Mathf.RoundToInt(decel));
+        float newDecel = Mathf.Round(GUILayout.HorizontalSlider(decel, 10f, 400f));
+        if (!Mathf.Approximately(newDecel, decel))
+        {
+            DevSettings.GroundDeceleration = newDecel;
+        }
+
         PlayerNetwork local = PlayerNetwork.Local;
         PlayerHealth localHealth = local != null ? local.GetComponent<PlayerHealth>() : null;
         if (localHealth != null && GUILayout.Button(localHealth.IsGhost ? "Free cam: ON (click or press N to stop)" : "Free cam: OFF (click or press N to fly)"))
