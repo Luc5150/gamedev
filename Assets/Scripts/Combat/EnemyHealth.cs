@@ -1,3 +1,4 @@
+using System.Collections;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -10,6 +11,7 @@ public class EnemyHealth : NetworkBehaviour
     [SerializeField] private float respawnDelay = 20f;
     [SerializeField] private int pointsForKill = 2;
     [SerializeField] private Renderer popColorSource;
+    [SerializeField] private bool respawns = true;
 
     private readonly NetworkVariable<bool> alive = new NetworkVariable<bool>(true);
     private Renderer[] renderers;
@@ -25,6 +27,15 @@ public class EnemyHealth : NetworkBehaviour
     public int CurrentHealth => currentHealth;
     public bool IsDead => !alive.Value;
     public Vector3 SpawnPosition => spawnPosition;
+    public event System.Action Died;
+
+    public void ConfigureAsSplitChild(int health, int points)
+    {
+        maxHealth = health;
+        currentHealth = health;
+        pointsForKill = points;
+        respawns = false;
+    }
 
     private void Awake()
     {
@@ -130,9 +141,25 @@ public class EnemyHealth : NetworkBehaviour
             chaser.StopForDeath();
         }
 
-        Debug.Log(name + " was destroyed. It will come back in about " + respawnDelay + " seconds.");
         alive.Value = false;
+        Died?.Invoke();
+        if (!respawns)
+        {
+            StartCoroutine(DespawnSoon());
+            return;
+        }
+
+        Debug.Log(name + " was destroyed. It will come back in about " + respawnDelay + " seconds.");
         EnemyRespawner.GetOrCreate().Schedule(this, respawnDelay);
+    }
+
+    private IEnumerator DespawnSoon()
+    {
+        yield return new WaitForSeconds(0.5f);
+        if (IsSpawned)
+        {
+            NetworkObject.Despawn(true);
+        }
     }
 
     [Rpc(SendTo.Everyone)]

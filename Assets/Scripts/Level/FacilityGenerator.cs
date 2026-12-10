@@ -30,6 +30,10 @@ public class FacilityGenerator : MonoBehaviour
     [Header("Spawning")]
     [SerializeField] private GameObject enemyPrefab;
     [SerializeField] private GameObject partPrefab;
+    [SerializeField] private GameObject slimePrefab;
+    [SerializeField] private GameObject stalkerPrefab;
+    [SerializeField] private int slimesPerRun = 2;
+    [SerializeField] private int stalkersPerRun = 1;
     [SerializeField] private int sideItemCount = 5;
     [SerializeField] private int turretCount = 3;
 
@@ -60,6 +64,8 @@ public class FacilityGenerator : MonoBehaviour
     private readonly List<Vector3> sideItemPoints = new List<Vector3>();
     private readonly List<Vector3> turretPoints = new List<Vector3>();
     private readonly List<Vector3> turretFacingTargets = new List<Vector3>();
+    private readonly List<Pose> enemySpots = new List<Pose>();
+    private readonly List<string> enemySpotNames = new List<string>();
 
     public static FacilityGenerator Instance { get; private set; }
     public FacilityLayout Layout { get; private set; }
@@ -109,6 +115,8 @@ public class FacilityGenerator : MonoBehaviour
         sideItemPoints.Clear();
         turretPoints.Clear();
         turretFacingTargets.Clear();
+        enemySpots.Clear();
+        enemySpotNames.Clear();
 
         geometryRoot = new GameObject("Geometry").transform;
         geometryRoot.SetParent(transform, false);
@@ -127,6 +135,7 @@ public class FacilityGenerator : MonoBehaviour
         if (spawnNetworked)
         {
             BakeNavMesh();
+            SpawnEnemies();
         }
 
         SpawnSideItems();
@@ -468,14 +477,83 @@ public class FacilityGenerator : MonoBehaviour
     private void SpawnEnemy(Vector3 position, FacilityRoom room)
     {
         Quaternion facing = Quaternion.Euler(0f, decorRandom.Next(360), 0f);
-        if (!spawnNetworked || enemyPrefab == null)
+        enemySpots.Add(new Pose(position, facing));
+        enemySpotNames.Add("Room_" + room.Id + "_Floor_" + (room.Floor + 1));
+    }
+
+    private void SpawnEnemies()
+    {
+        List<int> order = new List<int>();
+        for (int i = 0; i < enemySpots.Count; i++)
+        {
+            order.Add(i);
+        }
+
+        for (int i = order.Count - 1; i > 0; i--)
+        {
+            int swap = Random.Range(0, i + 1);
+            int temporary = order[i];
+            order[i] = order[swap];
+            order[swap] = temporary;
+        }
+
+        for (int i = 0; i < order.Count; i++)
+        {
+            int spot = order[i];
+            GameObject prefab = enemyPrefab;
+            string kind = "Enemy";
+            if (i < stalkersPerRun && stalkerPrefab != null)
+            {
+                prefab = stalkerPrefab;
+                kind = "Stalker";
+            }
+            else if (i < stalkersPerRun + slimesPerRun && slimePrefab != null)
+            {
+                prefab = slimePrefab;
+                kind = "Slime";
+            }
+
+            if (prefab == null)
+            {
+                continue;
+            }
+
+            GameObject enemy = Instantiate(prefab, enemySpots[spot].position, enemySpots[spot].rotation);
+            enemy.name = kind + "_" + enemySpotNames[spot];
+            NetworkObject networkObject = enemy.GetComponent<NetworkObject>();
+            networkObject.Spawn(true);
+            networkedSpawns.Add(networkObject);
+        }
+    }
+
+    public void SpawnSmallSlime(Vector3 position, Quaternion rotation)
+    {
+        if (!spawnNetworked || slimePrefab == null || !HasGenerated)
         {
             return;
         }
 
-        GameObject enemy = Instantiate(enemyPrefab, position, facing);
-        enemy.name = "Enemy_Room_" + room.Id + "_Floor_" + (room.Floor + 1);
-        NetworkObject networkObject = enemy.GetComponent<NetworkObject>();
+        GameObject slime = Instantiate(slimePrefab, position, rotation);
+        slime.name = "SmallSlime";
+        EnemyHealth slimeHealth = slime.GetComponent<EnemyHealth>();
+        if (slimeHealth != null)
+        {
+            slimeHealth.ConfigureAsSplitChild(1, 1);
+        }
+
+        EnemyChaser chaser = slime.GetComponent<EnemyChaser>();
+        if (chaser != null)
+        {
+            chaser.SetSpeedFractions(0.45f, 0.7f);
+        }
+
+        SlimeEnemy slimeEnemy = slime.GetComponent<SlimeEnemy>();
+        if (slimeEnemy != null)
+        {
+            slimeEnemy.MakeSmall();
+        }
+
+        NetworkObject networkObject = slime.GetComponent<NetworkObject>();
         networkObject.Spawn(true);
         networkedSpawns.Add(networkObject);
     }
