@@ -1,24 +1,32 @@
 using System;
 using System.Collections.Generic;
+using Unity.Netcode;
 using UnityEngine;
 
-public class PlayerHealth : MonoBehaviour
+public class PlayerHealth : NetworkBehaviour
 {
     private static readonly List<PlayerHealth> all = new List<PlayerHealth>();
 
     [SerializeField] private int maxHits = 5;
     [SerializeField] private float invincibleTime = 1f;
+    [SerializeField] private Transform bodyVisual;
 
+    private readonly NetworkVariable<int> hitsLeft = new NetworkVariable<int>(5);
     private float invincibleTimer;
+    private PlayerMotor motor;
+    private Vector3 bodyStandingPosition;
+    private Quaternion bodyStandingRotation;
 
     public static IReadOnlyList<PlayerHealth> All => all;
     public int MaxHits => maxHits;
-    public int HitsLeft { get; private set; }
-    public bool IsDown => HitsLeft <= 0;
+    public int HitsLeft => hitsLeft.Value;
+    public bool IsDown => hitsLeft.Value <= 0;
     public bool IsInvincible => invincibleTimer > 0f;
 
+    public event Action Changed;
     public event Action Damaged;
     public event Action Downed;
+    public event Action Revived;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetList()
@@ -28,19 +36,35 @@ public class PlayerHealth : MonoBehaviour
 
     private void Awake()
     {
-        HitsLeft = maxHits;
+        motor = GetComponent<PlayerMotor>();
+        if (bodyVisual != null)
+        {
+            bodyStandingPosition = bodyVisual.localPosition;
+            bodyStandingRotation = bodyVisual.localRotation;
+        }
     }
 
-    private void OnEnable()
+    public override void OnNetworkSpawn()
     {
         if (!all.Contains(this))
         {
             all.Add(this);
         }
+
+        hitsLeft.OnValueChanged += OnHitsChanged;
+
+        if (IsServer)
+        {
+            hitsLeft.Value = maxHits;
+        }
+
+        ShowDowned(IsDown);
+        Changed?.Invoke();
     }
 
-    private void OnDisable()
+    public override void OnNetworkDespawn()
     {
+        hitsLeft.OnValueChanged -= OnHitsChanged;
         all.Remove(this);
     }
 
@@ -54,47 +78,75 @@ public class PlayerHealth : MonoBehaviour
 
     public bool TakeHit(int amount)
     {
-        if (IsDown || IsInvincible || amount <= 0)
+        if (!IsServer || !IsSpawned || IsDown || IsInvincible || amount <= 0)
         {
             return false;
         }
 
-        HitsLeft = Mathf.Max(0, HitsLeft - amount);
         invincibleTimer = invincibleTime;
-        Damaged?.Invoke();
-
-        if (IsDown)
-        {
-            GoDown();
-        }
-
+        hitsLeft.Value = Mathf.Max(0, hitsLeft.Value - amount);
         return true;
     }
 
-    private void GoDown()
+    public void ReviveFull()
     {
-        PlayerMotor motor = GetComponent<PlayerMotor>();
+        if (!IsServer || !IsSpawned)
+        {
+            return;
+        }
+
+        invincibleTimer = invincibleTime;
+        hitsLeft.Value = maxHits;
+    }
+
+    private void OnHitsChanged(int previous, int current)
+    {
+        if (current < previous)
+        {
+            Damaged?.Invoke();
+        }
+
+        if (current <= 0 && previous > 0)
+        {
+            ShowDowned(true);
+            Debug.Log(name + " is down.");
+            Downed?.Invoke();
+
+            if (IsServer && MissionState.Instance != null)
+            {
+                MissionState.Instance.ReportPlayerDown();
+            }
+        }
+        else if (current > 0 && previous <= 0)
+        {
+            ShowDowned(false);
+            Revived?.Invoke();
+        }
+
+        Changed?.Invoke();
+    }
+
+    private void ShowDowned(bool down)
+    {
         if (motor != null)
         {
-            motor.enabled = false;
+            motor.Frozen = down;
         }
 
-        PlayerMelee melee = GetComponent<PlayerMelee>();
-        if (melee != null)
+        if (bodyVisual == null)
         {
-            melee.enabled = false;
+            return;
         }
 
-        Debug.Log(name + " is down.");
-        Downed?.Invoke();
-
-        if (MissionState.Instance != null)
+        if (down)
         {
-            MissionState.Instance.ReportPlayerDown();
+            bodyVisual.localPosition = new Vector3(bodyStandingPosition.x, 0.45f, bodyStandingPosition.z);
+            bodyVisual.localRotation = Quaternion.Euler(90f, 0f, 0f);
         }
         else
         {
-            MissionState.ResetGameNow();
+            bodyVisual.localPosition = bodyStandingPosition;
+            bodyVisual.localRotation = bodyStandingRotation;
         }
     }
 }

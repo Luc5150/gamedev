@@ -1,6 +1,7 @@
+using Unity.Netcode;
 using UnityEngine;
 
-public class EnemyHealth : MonoBehaviour
+public class EnemyHealth : NetworkBehaviour
 {
     private static Material flashMaterial;
 
@@ -10,25 +11,30 @@ public class EnemyHealth : MonoBehaviour
     [SerializeField] private int pointsForKill = 2;
     [SerializeField] private Renderer popColorSource;
 
+    private readonly NetworkVariable<bool> alive = new NetworkVariable<bool>(true);
     private Renderer[] renderers;
+    private Collider[] colliders;
     private Material[] originalMaterials;
     private float flashTimer;
+    private int currentHealth;
     private Vector3 spawnPosition;
     private Quaternion spawnRotation;
     private EnemyChaser chaser;
 
     public int MaxHealth => maxHealth;
-    public int CurrentHealth { get; private set; }
-    public bool IsDead => CurrentHealth <= 0;
+    public int CurrentHealth => currentHealth;
+    public bool IsDead => !alive.Value;
+    public Vector3 SpawnPosition => spawnPosition;
 
     private void Awake()
     {
-        CurrentHealth = maxHealth;
+        currentHealth = maxHealth;
         spawnPosition = transform.position;
         spawnRotation = transform.rotation;
         chaser = GetComponent<EnemyChaser>();
 
         renderers = GetComponentsInChildren<Renderer>();
+        colliders = GetComponentsInChildren<Collider>();
         originalMaterials = new Material[renderers.Length];
         for (int i = 0; i < renderers.Length; i++)
         {
@@ -48,6 +54,17 @@ public class EnemyHealth : MonoBehaviour
         }
     }
 
+    public override void OnNetworkSpawn()
+    {
+        alive.OnValueChanged += OnAliveChanged;
+        SetPresent(alive.Value);
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        alive.OnValueChanged -= OnAliveChanged;
+    }
+
     private void Update()
     {
         if (flashTimer <= 0f)
@@ -64,54 +81,62 @@ public class EnemyHealth : MonoBehaviour
 
     public bool TakeDamage(int amount)
     {
-        if (IsDead || amount <= 0)
+        if (!IsServer || IsDead || amount <= 0)
         {
             return false;
         }
 
-        CurrentHealth = Mathf.Max(0, CurrentHealth - amount);
+        currentHealth = Mathf.Max(0, currentHealth - amount);
 
-        if (IsDead)
+        if (currentHealth <= 0)
         {
             Die();
             return true;
         }
 
-        Flash();
+        FlashRpc();
         return false;
     }
 
     public void Revive()
     {
-        CurrentHealth = maxHealth;
-        RestoreMaterials();
-        transform.SetPositionAndRotation(spawnPosition, spawnRotation);
-        gameObject.SetActive(true);
+        if (!IsServer || !IsSpawned)
+        {
+            return;
+        }
 
+        currentHealth = maxHealth;
         if (chaser != null)
         {
-            chaser.ResetAfterRespawn();
+            chaser.ResetAfterRespawn(spawnPosition, spawnRotation);
         }
-    }
+        else
+        {
+            transform.SetPositionAndRotation(spawnPosition, spawnRotation);
+        }
 
-    public Vector3 SpawnPosition => spawnPosition;
+        alive.Value = true;
+    }
 
     private void Die()
     {
-        RestoreMaterials();
-        Material popMaterial = popColorSource != null ? popColorSource.sharedMaterial : null;
-        DeathPop.Spawn(transform.position + Vector3.up, popMaterial);
         if (MissionState.Instance != null)
         {
             MissionState.Instance.AddScore(pointsForKill);
         }
 
+        if (chaser != null)
+        {
+            chaser.StopForDeath();
+        }
+
         Debug.Log(name + " was destroyed. It will come back in about " + respawnDelay + " seconds.");
+        alive.Value = false;
         EnemyRespawner.GetOrCreate().Schedule(this, respawnDelay);
-        gameObject.SetActive(false);
     }
 
-    private void Flash()
+    [Rpc(SendTo.Everyone)]
+    private void FlashRpc()
     {
         if (flashMaterial == null)
         {
@@ -122,6 +147,31 @@ public class EnemyHealth : MonoBehaviour
         foreach (Renderer enemyRenderer in renderers)
         {
             enemyRenderer.sharedMaterial = flashMaterial;
+        }
+    }
+
+    private void OnAliveChanged(bool previous, bool current)
+    {
+        if (previous && !current)
+        {
+            RestoreMaterials();
+            Material popMaterial = popColorSource != null ? popColorSource.sharedMaterial : null;
+            DeathPop.Spawn(transform.position + Vector3.up, popMaterial);
+        }
+
+        SetPresent(current);
+    }
+
+    private void SetPresent(bool present)
+    {
+        foreach (Renderer enemyRenderer in renderers)
+        {
+            enemyRenderer.enabled = present;
+        }
+
+        foreach (Collider enemyCollider in colliders)
+        {
+            enemyCollider.enabled = present;
         }
     }
 

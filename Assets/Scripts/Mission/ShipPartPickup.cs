@@ -1,8 +1,11 @@
 using System.Collections.Generic;
+using Unity.Netcode;
 using UnityEngine;
 
-public class ShipPartPickup : MonoBehaviour
+public class ShipPartPickup : NetworkBehaviour
 {
+    private const ulong NoCarrier = ulong.MaxValue;
+
     private static readonly List<ShipPartPickup> all = new List<ShipPartPickup>();
 
     [SerializeField] private float pickupRadius = 1.5f;
@@ -14,13 +17,27 @@ public class ShipPartPickup : MonoBehaviour
     [SerializeField] private float carriedScale = 0.5f;
     [SerializeField] private Vector3 carryOffset = new Vector3(0f, 0.3f, 1f);
 
+    private readonly NetworkVariable<Vector3> restPosition = new NetworkVariable<Vector3>(Vector3.zero);
+    private readonly NetworkVariable<ulong> carrierId = new NetworkVariable<ulong>(NoCarrier);
+
     private Vector3 visualStartPosition;
     private Vector3 visualStartScale;
-    private PlayerMotor carrier;
-    private bool isCarried;
 
     public static IReadOnlyList<ShipPartPickup> All => all;
-    public PlayerMotor Carrier => isCarried ? carrier : null;
+
+    public PlayerMotor Carrier
+    {
+        get
+        {
+            if (carrierId.Value == NoCarrier)
+            {
+                return null;
+            }
+
+            PlayerNetwork player = Net.FindSpawned<PlayerNetwork>(carrierId.Value);
+            return player != null ? player.Motor : null;
+        }
+    }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetList()
@@ -39,7 +56,7 @@ public class ShipPartPickup : MonoBehaviour
         visualStartScale = visual.localScale;
     }
 
-    private void OnEnable()
+    public override void OnNetworkSpawn()
     {
         if (!all.Contains(this))
         {
@@ -47,43 +64,41 @@ public class ShipPartPickup : MonoBehaviour
         }
     }
 
-    private void OnDisable()
+    public override void OnNetworkDespawn()
     {
         all.Remove(this);
     }
 
     private void Update()
     {
-        visual.Rotate(0f, spinSpeed * Time.deltaTime, 0f, Space.World);
-
-        if (isCarried)
+        if (!IsSpawned)
         {
-            if (carrier == null)
-            {
-                Drop();
-            }
-
             return;
         }
 
-        visual.localPosition = visualStartPosition + Vector3.up * Mathf.Sin(Time.time * bobSpeed) * bobHeight;
+        visual.Rotate(0f, spinSpeed * Time.deltaTime, 0f, Space.World);
 
-        foreach (PlayerMotor player in PlayerMotor.All)
+        if (IsServer)
         {
-            Vector3 offset = player.transform.position - transform.position;
-            float heightDifference = Mathf.Abs(offset.y);
-            offset.y = 0f;
-            if (offset.magnitude <= pickupRadius && heightDifference <= pickupHeight)
-            {
-                Collect(player);
-                return;
-            }
+            ServerUpdate();
         }
+
+        if (carrierId.Value != NoCarrier)
+        {
+            visual.localPosition = Vector3.zero;
+            visual.localScale = visualStartScale * carriedScale;
+            return;
+        }
+
+        transform.position = restPosition.Value;
+        visual.localScale = visualStartScale;
+        visual.localPosition = visualStartPosition + Vector3.up * Mathf.Sin(Time.time * bobSpeed) * bobHeight;
     }
 
     private void LateUpdate()
     {
-        if (!isCarried || carrier == null)
+        PlayerMotor carrier = Carrier;
+        if (carrier == null)
         {
             return;
         }
@@ -92,51 +107,77 @@ public class ShipPartPickup : MonoBehaviour
         transform.position = holder.position + holder.rotation * carryOffset;
     }
 
+    private void ServerUpdate()
+    {
+        if (carrierId.Value != NoCarrier)
+        {
+            PlayerMotor carrier = Carrier;
+            if (carrier == null || carrier.IsDown)
+            {
+                Drop(carrier != null ? carrier.transform.position : transform.position);
+            }
+
+            return;
+        }
+
+        foreach (PlayerNetwork player in PlayerNetwork.All)
+        {
+            PlayerMotor motor = player.Motor;
+            if (motor == null || motor.IsDown)
+            {
+                continue;
+            }
+
+            Vector3 offset = motor.transform.position - restPosition.Value;
+            float heightDifference = Mathf.Abs(offset.y);
+            offset.y = 0f;
+            if (offset.magnitude <= pickupRadius && heightDifference <= pickupHeight)
+            {
+                carrierId.Value = player.NetworkObjectId;
+                if (MissionState.Instance != null)
+                {
+                    MissionState.Instance.CollectPart();
+                }
+
+                return;
+            }
+        }
+    }
+
     public void PlaceAt(Vector3 position)
     {
-        isCarried = false;
-        carrier = null;
+        if (!IsServer)
+        {
+            return;
+        }
+
+        carrierId.Value = NoCarrier;
+        restPosition.Value = position;
         transform.position = position;
-        visual.localPosition = visualStartPosition;
-        visual.localScale = visualStartScale;
-        gameObject.SetActive(true);
     }
 
     public void Deliver()
     {
-        isCarried = false;
-        carrier = null;
-        gameObject.SetActive(false);
-    }
-
-    private void Collect(PlayerMotor player)
-    {
-        if (MissionState.Instance != null)
+        if (!IsServer)
         {
-            MissionState.Instance.CollectPart();
-        }
-        else
-        {
-            Debug.LogWarning("ShipPartPickup was collected but there is no MissionState in the scene.");
+            return;
         }
 
-        carrier = player;
-        isCarried = true;
-        visual.localPosition = Vector3.zero;
-        visual.localScale = visualStartScale * carriedScale;
+        Vector3 next = FacilityGenerator.Instance != null ? FacilityGenerator.Instance.RandomPartPoint(restPosition.Value) : restPosition.Value;
+        PlaceAt(next);
     }
 
-    private void Drop()
+    private void Drop(Vector3 position)
     {
-        isCarried = false;
-        carrier = null;
-        Vector3 position = transform.position;
         if (Physics.Raycast(position + Vector3.up * 0.5f, Vector3.down, out RaycastHit hit, 30f, ~0, QueryTriggerInteraction.Ignore))
         {
             position.y = hit.point.y;
         }
 
-        transform.position = position;
-        visual.localScale = visualStartScale;
+        PlaceAt(position);
+        if (MissionState.Instance != null)
+        {
+            MissionState.Instance.DropPart();
+        }
     }
 }

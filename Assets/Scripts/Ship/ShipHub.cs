@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class ShipHub : MonoBehaviour
@@ -23,32 +22,81 @@ public class ShipHub : MonoBehaviour
     private static readonly Color BarrierTextColor = new Color(1f, 0.85f, 0.2f);
     private static readonly Color WingFloorColor = new Color(0.45f, 0.62f, 0.75f);
 
-    private FacilityGenerator generator;
     private Transform button;
     private Renderer buttonRenderer;
     private TextMesh promptText;
     private Material barrierMaterial;
-    private readonly List<Vector3> dropPositions = new List<Vector3>();
-    private readonly List<float> dropYaws = new List<float>();
-    private bool launched;
+    private Material buttonReadyMaterial;
+    private Material buttonUsedMaterial;
+    private Material floorSource;
+    private Material wallSource;
+    private int builtRuns = -1;
+    private bool showingLaunched;
 
-    public static ShipHub Create(FacilityGenerator generator, Vector3 position, Material floorMaterial, Material wallMaterial)
+    public static ShipHub Instance { get; private set; }
+
+    public static ShipHub Create(Vector3 position, Material floorMaterial, Material wallMaterial)
     {
         ShipHub hub = new GameObject("Ship").AddComponent<ShipHub>();
         hub.transform.position = position;
-        hub.generator = generator;
-        hub.Build(floorMaterial, wallMaterial);
-        hub.MoveSpawnPointsAboard();
+        hub.floorSource = floorMaterial;
+        hub.wallSource = wallMaterial;
+        hub.Rebuild(CurrentRuns());
         return hub;
     }
 
-    private void Build(Material floorMaterial, Material wallMaterial)
+    public static Pose SpotFor(int playerIndex)
     {
-        int runs = RunCounter.Completed;
+        if (Instance == null)
+        {
+            return new Pose(Vector3.up, Quaternion.identity);
+        }
+
+        Vector3 offset = SpawnSpots.Offset(playerIndex);
+        Vector3 local = new Vector3(offset.x, 0.05f, -5f - offset.z);
+        return new Pose(Instance.transform.TransformPoint(local), Instance.transform.rotation);
+    }
+
+    private static int CurrentRuns()
+    {
+        return RunDirector.Instance != null ? RunDirector.Instance.RunsCompleted : RunCounter.Completed;
+    }
+
+    private void Awake()
+    {
+        Instance = this;
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this)
+        {
+            Instance = null;
+        }
+    }
+
+    private void Rebuild(int runs)
+    {
+        for (int i = transform.childCount - 1; i >= 0; i--)
+        {
+            Destroy(transform.GetChild(i).gameObject);
+        }
+
+        builtRuns = runs;
+        showingLaunched = false;
+        Build(runs, floorSource, wallSource);
+    }
+
+    private void Build(int runs, Material floorMaterial, Material wallMaterial)
+    {
         float edgeX = HallHalfWidth + WallThickness * 0.5f;
         float edgeZ = HallHalfLength + WallThickness * 0.5f;
         Material wingFloor = Tinted(floorMaterial, WingFloorColor, "ShipWingFloor");
-        barrierMaterial = Tinted(wallMaterial, BarrierColor, "ShipBarrierRed");
+        if (barrierMaterial == null)
+        {
+            barrierMaterial = Tinted(wallMaterial, BarrierColor, "ShipBarrierRed");
+        }
+
 
         Block("Hall_Floor", new Vector3(0f, -0.25f, 0f), new Vector3(edgeX * 2f + WallThickness, 0.5f, edgeZ * 2f + WallThickness), floorMaterial);
         Wall("Hall_Wall_Front", new Vector3(-edgeX, 0f, edgeZ), new Vector3(edgeX, 0f, edgeZ), false, wallMaterial);
@@ -77,7 +125,13 @@ public class ShipHub : MonoBehaviour
         Lock("BackRoom", new Vector3(0f, 0f, -edgeZ), Vector3.right, Vector3.forward, BackRoomRuns, runs);
 
         Block("Console", new Vector3(0f, 0.5f, 7f), new Vector3(1.4f, 1f, 0.8f), wallMaterial);
-        GameObject buttonObject = Block("LaunchButton", new Vector3(0f, 1.1f, 7f), new Vector3(0.6f, 0.2f, 0.6f), Tinted(wallMaterial, ButtonReadyColor, "ShipButtonRed"));
+        if (buttonReadyMaterial == null)
+        {
+            buttonReadyMaterial = Tinted(wallMaterial, ButtonReadyColor, "ShipButtonRed");
+            buttonUsedMaterial = Tinted(wallMaterial, ButtonUsedColor, "ShipButtonGrey");
+        }
+
+        GameObject buttonObject = Block("LaunchButton", new Vector3(0f, 1.1f, 7f), new Vector3(0.6f, 0.2f, 0.6f), buttonReadyMaterial);
         button = buttonObject.transform;
         buttonRenderer = buttonObject.GetComponent<Renderer>();
 
@@ -129,70 +183,46 @@ public class ShipHub : MonoBehaviour
         return new Vector3(WallThickness, height, length);
     }
 
-    private void MoveSpawnPointsAboard()
-    {
-        List<SpawnPoint> points = new List<SpawnPoint>(SpawnPoint.All);
-        points.Sort((a, b) => a.PlayerIndex.CompareTo(b.PlayerIndex));
-
-        for (int i = 0; i < points.Count; i++)
-        {
-            Transform point = points[i].transform;
-            dropPositions.Add(point.position);
-            dropYaws.Add(point.eulerAngles.y);
-
-            float x = (i - (points.Count - 1) * 0.5f) * 2f;
-            point.SetPositionAndRotation(transform.TransformPoint(new Vector3(x, 0f, -5f)), transform.rotation);
-        }
-    }
-
     private void Update()
     {
-        if (launched || button == null)
+        int runs = CurrentRuns();
+        if (runs != builtRuns)
+        {
+            Rebuild(runs);
+            return;
+        }
+
+        bool launched = RunDirector.Instance != null && RunDirector.Instance.RunInProgress;
+        if (launched != showingLaunched && button != null)
+        {
+            showingLaunched = launched;
+            buttonRenderer.sharedMaterial = launched ? buttonUsedMaterial : buttonReadyMaterial;
+            promptText.text = launched ? "Launched" : "Press E to launch";
+        }
+
+        if (launched || button == null || RunDirector.Instance == null)
         {
             return;
         }
 
-        foreach (PlayerMotor player in PlayerMotor.All)
+        PlayerNetwork local = PlayerNetwork.Local;
+        if (local == null || local.Motor == null || local.Motor.IsDown)
         {
-            Vector3 offset = player.transform.position - button.position;
-            offset.y = 0f;
-            if (offset.magnitude > ButtonReach)
-            {
-                continue;
-            }
-
-            PlayerInputReader input = player.GetComponent<PlayerInputReader>();
-            if (input != null && input.Current.Interact)
-            {
-                Launch();
-                return;
-            }
-        }
-    }
-
-    private void Launch()
-    {
-        launched = true;
-        buttonRenderer.material.color = ButtonUsedColor;
-        promptText.text = "Launched";
-
-        generator.GenerateNewRun();
-
-        List<PlayerMotor> players = new List<PlayerMotor>(PlayerMotor.All);
-        for (int i = 0; i < players.Count; i++)
-        {
-            Vector3 position = Vector3.zero;
-            float yaw = 0f;
-            if (dropPositions.Count > 0)
-            {
-                position = dropPositions[i % dropPositions.Count];
-                yaw = dropYaws[i % dropYaws.Count];
-            }
-
-            players[i].Teleport(position, yaw);
+            return;
         }
 
-        Debug.Log("Run " + (RunCounter.Completed + 1) + " started. Reach " + (MissionState.Instance != null ? MissionState.Instance.ScoreToFinishRun : 20) + " points and return to the green flag.");
+        Vector3 offset = local.transform.position - button.position;
+        offset.y = 0f;
+        if (offset.magnitude > ButtonReach)
+        {
+            return;
+        }
+
+        PlayerInputReader input = local.GetComponent<PlayerInputReader>();
+        if (input != null && input.enabled && input.Current.Interact)
+        {
+            RunDirector.Instance.RequestLaunchRpc();
+        }
     }
 
     private GameObject Block(string blockName, Vector3 localPosition, Vector3 scale, Material material)

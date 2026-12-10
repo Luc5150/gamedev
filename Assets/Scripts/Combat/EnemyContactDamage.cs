@@ -8,15 +8,22 @@ public class EnemyContactDamage : MonoBehaviour
     [SerializeField] private float cooldown = 1f;
 
     private EnemyChaser chaser;
+    private EnemyHealth health;
     private float cooldownTimer;
 
     private void Awake()
     {
         chaser = GetComponent<EnemyChaser>();
+        health = GetComponent<EnemyHealth>();
     }
 
     private void Update()
     {
+        if (!Net.IsServer || (health != null && health.IsDead))
+        {
+            return;
+        }
+
         if (cooldownTimer > 0f)
         {
             cooldownTimer -= Time.deltaTime;
@@ -30,6 +37,11 @@ public class EnemyContactDamage : MonoBehaviour
 
         foreach (PlayerHealth player in PlayerHealth.All)
         {
+            if (player.IsDown)
+            {
+                continue;
+            }
+
             Vector3 offset = player.transform.position - transform.position;
             float heightDifference = Mathf.Abs(offset.y);
             offset.y = 0f;

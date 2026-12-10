@@ -40,7 +40,7 @@ public class EnemyRespawner : MonoBehaviour
             yield return new WaitForSeconds(retryDelay);
         }
 
-        if (enemy != null)
+        if (enemy != null && enemy.IsSpawned)
         {
             enemy.Revive();
         }

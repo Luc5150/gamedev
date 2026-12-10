@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -27,12 +28,11 @@ public class FacilityGenerator : MonoBehaviour
 
     [Header("Spawning")]
     [SerializeField] private GameObject enemyPrefab;
-    [SerializeField] private ShipPartPickup pickup;
+    [SerializeField] private GameObject partPrefab;
     [SerializeField] private int sideItemCount = 5;
     [SerializeField] private int turretCount = 3;
 
     [Header("Ship")]
-    [SerializeField] private bool startInShip = true;
     [SerializeField] private Vector3 shipPosition = new Vector3(-40f, 0f, -10f);
 
     [Header("Materials")]
@@ -44,8 +44,15 @@ public class FacilityGenerator : MonoBehaviour
     [SerializeField] private Material crateMaterial;
     [SerializeField] private Material sideItemMaterial;
 
+    private static readonly Vector3 StartSpotCenter = new Vector3(0f, 0.05f, -7f);
+
     private Transform geometryRoot;
     private Transform markersRoot;
+    private Transform itemsRoot;
+    private bool spawnNetworked;
+    private readonly List<NetworkObject> networkedSpawns = new List<NetworkObject>();
+    private readonly List<Turret> turrets = new List<Turret>();
+    private readonly List<SideItemPickup> sideItems = new List<SideItemPickup>();
     private NavMeshDataInstance navMeshInstance;
     private System.Random decorRandom;
     private readonly List<Transform> partPoints = new List<Transform>();
@@ -53,47 +60,47 @@ public class FacilityGenerator : MonoBehaviour
     private readonly List<Vector3> turretPoints = new List<Vector3>();
     private readonly List<Vector3> turretFacingTargets = new List<Vector3>();
 
+    public static FacilityGenerator Instance { get; private set; }
     public FacilityLayout Layout { get; private set; }
     public bool HasGenerated { get; private set; }
 
     private void Awake()
     {
-        if (!startInShip)
-        {
-            GenerateNewRun();
-        }
+        Instance = this;
     }
 
     private void Start()
     {
-        if (startInShip)
-        {
-            ShipHub.Create(this, shipPosition, floorMaterial, wallMaterial);
-        }
-    }
-
-    public void GenerateNewRun()
-    {
-        if (HasGenerated)
-        {
-            return;
-        }
-
-        int chosenSeed = newLayoutEveryPlay ? System.Environment.TickCount & int.MaxValue : seed;
-        Generate(chosenSeed);
+        ShipHub.Create(shipPosition, floorMaterial, wallMaterial);
     }
 
     private void OnDestroy()
     {
+        if (Instance == this)
+        {
+            Instance = null;
+        }
+
         if (navMeshInstance.valid)
         {
             navMeshInstance.Remove();
         }
     }
 
-    public void Generate(int layoutSeed)
+    public static Pose StartSpot(int playerIndex)
     {
+        return new Pose(StartSpotCenter + SpawnSpots.Offset(playerIndex), Quaternion.identity);
+    }
+
+    public void Generate(int layoutSeed, bool isServer)
+    {
+        if (HasGenerated)
+        {
+            ClearRun();
+        }
+
         seed = layoutSeed;
+        spawnNetworked = isServer;
         HasGenerated = true;
         Layout = FacilityLayout.Generate(layoutSeed, columns, rows, stairwells, hallsPerFloor, extraDoorChance);
         decorRandom = new System.Random(layoutSeed ^ 0x5f3759df);
@@ -106,23 +113,96 @@ public class FacilityGenerator : MonoBehaviour
         geometryRoot.SetParent(transform, false);
         markersRoot = new GameObject("PartSpawnPoints").transform;
         markersRoot.SetParent(transform, false);
-        Transform enemiesRoot = new GameObject("Enemies").transform;
-        enemiesRoot.SetParent(transform, false);
 
         BuildFloors();
         BuildWalls();
 
         foreach (FacilityRoom room in Layout.Rooms)
         {
-            BuildRoomContents(room, enemiesRoot);
+            BuildRoomContents(room);
         }
 
         SpawnTurrets();
-        BakeNavMesh();
-        SetUpPartSpawner();
-        SpawnSideItems();
+        if (spawnNetworked)
+        {
+            BakeNavMesh();
+        }
 
-        Debug.Log("Facility generated with seed " + layoutSeed + ": " + Layout.Rooms.Count + " rooms on 2 floors. Type this seed into the FacilityGenerator and untick New Layout Every Play to replay this layout.");
+        SpawnSideItems();
+        SpawnPart();
+
+        Debug.Log("Facility generated with seed " + layoutSeed + ": " + Layout.Rooms.Count + " rooms on 2 floors.");
+    }
+
+    public void ClearRun()
+    {
+        NetworkManager manager = NetworkManager.Singleton;
+        bool canDespawn = manager != null && manager.IsServer && !manager.ShutdownInProgress;
+        foreach (NetworkObject spawned in networkedSpawns)
+        {
+            if (canDespawn && spawned != null && spawned.IsSpawned)
+            {
+                spawned.Despawn(true);
+            }
+        }
+
+        networkedSpawns.Clear();
+        turrets.Clear();
+        sideItems.Clear();
+        partPoints.Clear();
+
+        if (geometryRoot != null)
+        {
+            Destroy(geometryRoot.gameObject);
+        }
+
+        if (markersRoot != null)
+        {
+            Destroy(markersRoot.gameObject);
+        }
+
+        if (itemsRoot != null)
+        {
+            Destroy(itemsRoot.gameObject);
+        }
+
+        if (navMeshInstance.valid)
+        {
+            navMeshInstance.Remove();
+        }
+
+        HasGenerated = false;
+    }
+
+    public Turret GetTurret(int index)
+    {
+        return index >= 0 && index < turrets.Count ? turrets[index] : null;
+    }
+
+    public void RemoveSideItem(int index)
+    {
+        if (index >= 0 && index < sideItems.Count && sideItems[index] != null)
+        {
+            Destroy(sideItems[index].gameObject);
+            sideItems[index] = null;
+        }
+    }
+
+    public Vector3 RandomPartPoint(Vector3 avoid)
+    {
+        if (partPoints.Count == 0)
+        {
+            return avoid;
+        }
+
+        int index = Random.Range(0, partPoints.Count);
+        if (partPoints.Count > 1 && (partPoints[index].position - avoid).sqrMagnitude < 1f)
+        {
+            index = (index + Random.Range(1, partPoints.Count)) % partPoints.Count;
+        }
+
+        Debug.Log("A new ship part appeared in " + partPoints[index].name + ".");
+        return partPoints[index].position;
     }
 
     public static Vector3 CellCenter(int column, int row, int floor)
@@ -244,7 +324,7 @@ public class FacilityGenerator : MonoBehaviour
         return new Vector3(WallThickness, height, length);
     }
 
-    private void BuildRoomContents(FacilityRoom room, Transform enemiesRoot)
+    private void BuildRoomContents(FacilityRoom room)
     {
         Vector2Int firstCell = room.Cells[0];
         Vector3 center = CellCenter(firstCell.x, firstCell.y, room.Floor);
@@ -280,7 +360,7 @@ public class FacilityGenerator : MonoBehaviour
                 Vector3 across = Vector3.Cross(Vector3.up, (secondCenter - center).normalized);
                 CreateBlock("HallPillar", geometryRoot, seam + across * 5f + Vector3.up * WallHeight * 0.5f, Quaternion.identity, new Vector3(1.5f, WallHeight, 1.5f), wallMaterial);
                 CreateBlock("HallPillar", geometryRoot, seam - across * 5f + Vector3.up * WallHeight * 0.5f, Quaternion.identity, new Vector3(1.5f, WallHeight, 1.5f), wallMaterial);
-                SpawnEnemy(center, enemiesRoot, room);
+                SpawnEnemy(center, room);
                 AddPartPoint(secondCenter + across * 6f, room);
                 sideItemPoints.Add(center - across * 6f);
                 turretPoints.Add(secondCenter - across * 6f);
@@ -299,7 +379,7 @@ public class FacilityGenerator : MonoBehaviour
                 break;
         }
 
-        SpawnEnemy(center + turn * enemyLocal, enemiesRoot, room);
+        SpawnEnemy(center + turn * enemyLocal, room);
         AddPartPoint(center + turn * partLocal, room);
         sideItemPoints.Add(center + turn * sideLocal);
         turretPoints.Add(center + turn * turretLocal);
@@ -340,8 +420,9 @@ public class FacilityGenerator : MonoBehaviour
             Vector3 look = turretFacingTargets[order[i]] - position;
             look.y = 0f;
             Quaternion facing = look.sqrMagnitude > 0.01f ? Quaternion.LookRotation(look) : Quaternion.identity;
-            Turret turret = Turret.Create(position, facing, turretsRoot, bodyMaterial);
+            Turret turret = Turret.Create(position, facing, turretsRoot, bodyMaterial, i);
             turret.name = "Turret_" + (i + 1);
+            turrets.Add(turret);
         }
     }
 
@@ -374,16 +455,19 @@ public class FacilityGenerator : MonoBehaviour
         CreateBlock("Ramp", geometryRoot, center + turn * local, rotation, new Vector3(length, RampThickness, RampHalfWidth * 2f), rampMaterial);
     }
 
-    private void SpawnEnemy(Vector3 position, Transform parent, FacilityRoom room)
+    private void SpawnEnemy(Vector3 position, FacilityRoom room)
     {
-        if (enemyPrefab == null)
+        Quaternion facing = Quaternion.Euler(0f, decorRandom.Next(360), 0f);
+        if (!spawnNetworked || enemyPrefab == null)
         {
             return;
         }
 
-        Quaternion facing = Quaternion.Euler(0f, decorRandom.Next(360), 0f);
-        GameObject enemy = Instantiate(enemyPrefab, position, facing, parent);
+        GameObject enemy = Instantiate(enemyPrefab, position, facing);
         enemy.name = "Enemy_Room_" + room.Id + "_Floor_" + (room.Floor + 1);
+        NetworkObject networkObject = enemy.GetComponent<NetworkObject>();
+        networkObject.Spawn(true);
+        networkedSpawns.Add(networkObject);
     }
 
     private void AddPartPoint(Vector3 position, FacilityRoom room)
@@ -394,21 +478,30 @@ public class FacilityGenerator : MonoBehaviour
         partPoints.Add(point.transform);
     }
 
-    private void SetUpPartSpawner()
+    private void SpawnPart()
     {
-        if (pickup == null || partPoints.Count == 0)
+        if (!spawnNetworked)
         {
-            Debug.LogWarning("FacilityGenerator has no ship part assigned, so no part will spawn.");
             return;
         }
 
-        PartSpawner spawner = gameObject.AddComponent<PartSpawner>();
-        spawner.Configure(pickup, partPoints.ToArray());
+        if (partPrefab == null || partPoints.Count == 0)
+        {
+            Debug.LogWarning("FacilityGenerator has no ship part prefab assigned, so no part will spawn.");
+            return;
+        }
+
+        Vector3 position = RandomPartPoint(Vector3.one * 9999f);
+        GameObject part = Instantiate(partPrefab, position, Quaternion.identity);
+        NetworkObject networkObject = part.GetComponent<NetworkObject>();
+        networkObject.Spawn(true);
+        networkedSpawns.Add(networkObject);
+        part.GetComponent<ShipPartPickup>().PlaceAt(position);
     }
 
     private void SpawnSideItems()
     {
-        Transform itemsRoot = new GameObject("SideItems").transform;
+        itemsRoot = new GameObject("SideItems").transform;
         itemsRoot.SetParent(transform, false);
 
         for (int i = sideItemPoints.Count - 1; i > 0; i--)
@@ -437,7 +530,9 @@ public class FacilityGenerator : MonoBehaviour
                 visual.GetComponent<Renderer>().sharedMaterial = sideItemMaterial;
             }
 
-            item.AddComponent<SideItemPickup>().Configure(visual.transform);
+            SideItemPickup pickupItem = item.AddComponent<SideItemPickup>();
+            pickupItem.Configure(visual.transform, i);
+            sideItems.Add(pickupItem);
         }
     }
 

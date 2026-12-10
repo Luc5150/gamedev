@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
+using Unity.Netcode;
 using UnityEngine;
 
-public class PlayerMelee : MonoBehaviour
+public class PlayerMelee : NetworkBehaviour
 {
     [Serializable]
     public struct MeleeTier
@@ -32,6 +33,8 @@ public class PlayerMelee : MonoBehaviour
 
     private readonly HashSet<EnemyChaser> enemiesHit = new HashSet<EnemyChaser>();
     private float cooldownTimer;
+    private float lastServerSwingTime = -10f;
+    private PlayerHealth health;
     private float swingTimer;
     private int shownTier = -1;
 
@@ -55,6 +58,8 @@ public class PlayerMelee : MonoBehaviour
         {
             aimOrigin = transform;
         }
+
+        health = GetComponent<PlayerHealth>();
     }
 
     private void Update()
@@ -62,11 +67,12 @@ public class PlayerMelee : MonoBehaviour
         cooldownTimer -= Time.deltaTime;
         ShowTier(CurrentTier);
 
-        if (input != null && input.Current.Attack && cooldownTimer <= 0f)
+        bool canAttack = IsOwner && input != null && input.enabled && (health == null || !health.IsDown);
+        if (canAttack && input.Current.Attack && cooldownTimer <= 0f)
         {
             cooldownTimer = cooldown;
             swingTimer = swingDuration;
-            Swing();
+            SwingRpc(aimOrigin.position, aimOrigin.forward);
         }
 
         AnimateWeapon();
@@ -89,10 +95,39 @@ public class PlayerMelee : MonoBehaviour
         }
     }
 
-    private void Swing()
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void SwingRpc(Vector3 origin, Vector3 forward)
+    {
+        if (Time.time - lastServerSwingTime < cooldown * 0.8f || (health != null && health.IsDown))
+        {
+            return;
+        }
+
+        lastServerSwingTime = Time.time;
+        if ((origin - aimOrigin.position).sqrMagnitude > 9f)
+        {
+            origin = aimOrigin.position;
+        }
+
+        if (forward.sqrMagnitude < 0.01f)
+        {
+            forward = transform.forward;
+        }
+
+        ApplyHits(origin, forward.normalized);
+        SwingVisualRpc();
+    }
+
+    [Rpc(SendTo.NotOwner)]
+    private void SwingVisualRpc()
+    {
+        swingTimer = swingDuration;
+    }
+
+    private void ApplyHits(Vector3 origin, Vector3 forward)
     {
         MeleeTier tier = tiers[CurrentTier];
-        Vector3 center = aimOrigin.position + aimOrigin.forward * reach;
+        Vector3 center = origin + forward * reach;
         Collider[] hits = Physics.OverlapSphere(center, hitRadius, ~0, QueryTriggerInteraction.Ignore);
 
         enemiesHit.Clear();
@@ -118,8 +153,8 @@ public class PlayerMelee : MonoBehaviour
                 direction = transform.forward;
             }
 
-            EnemyHealth health = enemy.GetComponent<EnemyHealth>();
-            if (health != null && health.TakeDamage(tier.damage))
+            EnemyHealth enemyHealth = enemy.GetComponent<EnemyHealth>();
+            if (enemyHealth != null && enemyHealth.TakeDamage(tier.damage))
             {
                 continue;
             }
