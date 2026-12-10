@@ -326,7 +326,7 @@ public class PlayerMotor : MonoBehaviour
             return;
         }
 
-        if (slideTimer <= 0f && HasHeadroom())
+        if ((state.Slide || slideTimer <= 0f) && HasHeadroom())
         {
             EndSlide();
         }
