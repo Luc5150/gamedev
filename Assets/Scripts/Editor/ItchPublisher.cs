@@ -43,6 +43,11 @@ public class ItchPublisher : EditorWindow
         EditorGUILayout.HelpBox("A black window opens to upload the game. The first time, it opens your browser so you can allow it to use your itch.io account.", MessageType.Info);
     }
 
+    public static void PublishSaved()
+    {
+        Publish(EditorPrefs.GetString(PageKey, "https://squiimbus.itch.io/spacegame"));
+    }
+
     private static void Publish(string url)
     {
         if (!TryParsePage(url, out string target))

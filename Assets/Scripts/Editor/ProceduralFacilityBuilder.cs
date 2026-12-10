@@ -20,12 +20,21 @@ public static class ProceduralFacilityBuilder
     [MenuItem("Tools/Build Two Floor Facility")]
     public static void Build()
     {
-        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+        Build(true);
+    }
+
+    public static void Build(bool askFirst)
+    {
+        if (!askFirst)
+        {
+            EditorSceneManager.SaveOpenScenes();
+        }
+        else if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
         {
             return;
         }
 
-        if (File.Exists(ScenePath) && !EditorUtility.DisplayDialog("Build Two Floor Facility", "The two floor facility scene already exists. Replace it with a fresh one?", "Replace", "Cancel"))
+        if (askFirst && File.Exists(ScenePath) && !EditorUtility.DisplayDialog("Build Two Floor Facility", "The two floor facility scene already exists. Replace it with a fresh one?", "Replace", "Cancel"))
         {
             return;
         }
