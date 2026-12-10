@@ -104,7 +104,7 @@ public class MissionState : NetworkBehaviour
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void RequestReturnToShipRpc()
     {
-        if (RunGoalReached && ReturnFlag.Instance != null && ReturnFlag.Instance.AnyPlayerAtFlag())
+        if (RunGoalReached && ReturnFlag.AnyPlayerAtAnyFlag())
         {
             CompleteRun();
         }

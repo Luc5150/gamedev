@@ -54,7 +54,7 @@ public class RunDirector : NetworkBehaviour
             MissionState.Instance.ResetForNewRun();
         }
 
-        int seed = Random.Range(1, int.MaxValue);
+        int seed = (Random.Range(1, int.MaxValue >> 5) << 5) | Mathf.Clamp(DevSettings.Turrets, 0, 31);
         Debug.Log("Run " + (RunCounter.Completed + 1) + " started with layout seed " + seed + ".");
         activeSeed.Value = seed;
     }
@@ -172,7 +172,7 @@ public class RunDirector : NetworkBehaviour
 
             if (seed != 0)
             {
-                generator.Generate(seed, IsServer);
+                generator.Generate(seed, IsServer, seed & 31);
             }
         }
 

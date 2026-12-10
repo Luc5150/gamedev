@@ -52,10 +52,11 @@ public class DevScreen : MonoBehaviour
         float scale = Mathf.Max(1f, Screen.height / 720f);
         GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
 
-        GUILayout.BeginArea(new Rect(10f, 60f, 340f, 230f), GUI.skin.box);
+        GUILayout.BeginArea(new Rect(10f, 60f, 360f, 470f), GUI.skin.box);
         GUILayout.Label("DEV SCREEN   (F1 to close)");
-        GUILayout.Space(8f);
+        GUILayout.Space(6f);
 
+        GUILayout.Label("PLAYER (this PC, applies right away)");
         float walk = DevSettings.WalkSpeed;
         GUILayout.Label("Walk speed: " + walk.ToString("0.0"));
         float newWalk = Mathf.Round(GUILayout.HorizontalSlider(walk, 2f, 16f) * 10f) / 10f;
@@ -64,7 +65,6 @@ public class DevScreen : MonoBehaviour
             DevSettings.WalkSpeed = newWalk;
         }
 
-        GUILayout.Space(10f);
         float sprint = DevSettings.SprintMultiplier;
         GUILayout.Label("Sprint multiplier: x" + sprint.ToString("0.00") + "   (sprint speed " + (DevSettings.WalkSpeed * sprint).ToString("0.0") + ")");
         float newSprint = Mathf.Round(GUILayout.HorizontalSlider(sprint, 1f, 3f) * 20f) / 20f;
@@ -73,13 +73,26 @@ public class DevScreen : MonoBehaviour
             DevSettings.SprintMultiplier = newSprint;
         }
 
-        GUILayout.Space(14f);
+        GUILayout.Space(10f);
+        GUILayout.Label("MONSTERS PER RUN (host's values, next run)");
+        DevSettings.RedEnemies = CountSlider("Red chasers", DevSettings.RedEnemies, 40);
+        DevSettings.Slimes = CountSlider("Slimes", DevSettings.Slimes, 10);
+        DevSettings.Stalkers = CountSlider("Stalkers", DevSettings.Stalkers, 10);
+        DevSettings.Turrets = CountSlider("Turrets", DevSettings.Turrets, 20);
+
+        GUILayout.Space(10f);
         if (GUILayout.Button("Reset to defaults"))
         {
             DevSettings.ResetToDefaults();
         }
 
-        GUILayout.Label("Saved on this PC. Changes apply right away.");
+        GUILayout.Label("Saved on this PC.");
         GUILayout.EndArea();
+    }
+
+    private static int CountSlider(string label, int value, int max)
+    {
+        GUILayout.Label(label + ": " + value);
+        return Mathf.RoundToInt(GUILayout.HorizontalSlider(value, 0f, max));
     }
 }
