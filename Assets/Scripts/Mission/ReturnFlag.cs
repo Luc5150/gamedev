@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 public class ReturnFlag : MonoBehaviour
@@ -7,11 +8,45 @@ public class ReturnFlag : MonoBehaviour
 
     private TextMesh prompt;
 
-    public static ReturnFlag Instance { get; private set; }
+    private static readonly List<ReturnFlag> all = new List<ReturnFlag>();
+
+    public static IReadOnlyList<ReturnFlag> All => all;
+    public bool IsCopy { get; private set; }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetList()
+    {
+        all.Clear();
+    }
+
+    public void MarkAsCopy()
+    {
+        IsCopy = true;
+    }
+
+    public static bool AnyPlayerAtAnyFlag()
+    {
+        foreach (ReturnFlag flag in all)
+        {
+            if (flag != null && flag.AnyPlayerAtFlag())
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private void Awake()
     {
-        Instance = this;
+        all.Add(this);
+        Transform existing = transform.Find("ReturnPrompt");
+        if (existing != null)
+        {
+            prompt = existing.GetComponent<TextMesh>();
+            return;
+        }
+
         GameObject promptObject = new GameObject("ReturnPrompt");
         promptObject.transform.SetParent(transform, false);
         promptObject.transform.localPosition = new Vector3(0f, 3.6f, 0f);
@@ -28,10 +63,7 @@ public class ReturnFlag : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (Instance == this)
-        {
-            Instance = null;
-        }
+        all.Remove(this);
     }
 
     private void LateUpdate()

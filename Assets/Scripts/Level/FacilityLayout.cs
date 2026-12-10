@@ -46,8 +46,11 @@ public class FacilityLayout
     public readonly int Seed;
     public readonly List<FacilityRoom> Rooms = new List<FacilityRoom>();
     public readonly List<FacilityDoor> Doors = new List<FacilityDoor>();
+    public Vector2Int StartCell { get; private set; }
+    public Vector2Int EndCell { get; private set; }
 
     private readonly FacilityRoom[,,] roomAt;
+    private readonly bool[,,] active;
     private readonly HashSet<long> doorKeys = new HashSet<long>();
 
     private static readonly FacilityRoomKind[] FillerKinds =
@@ -66,6 +69,7 @@ public class FacilityLayout
         Floors = floors;
         Seed = seed;
         roomAt = new FacilityRoom[columns, rows, floors];
+        active = new bool[columns, rows, floors];
     }
 
     public FacilityRoom RoomAt(int column, int row, int floor)
@@ -83,12 +87,14 @@ public class FacilityLayout
         return doorKeys.Contains(DoorKey(floor, cell, alongX));
     }
 
-    public static FacilityLayout Generate(int seed, int columns, int rows, int floors, int hallsPerFloor, int atriums, float dropHoleChance, float extraDoorChance)
+    public static FacilityLayout Generate(int seed, int columns, int rows, int floors, int hallsPerFloor, int atriums, float dropHoleChance, float extraDoorChance, int branchesPerFloor)
     {
         FacilityLayout layout = new FacilityLayout(columns, rows, floors, seed);
         System.Random random = new System.Random(seed);
 
-        layout.AddRoom(FacilityRoomKind.Start, 0, 0, 1, new Vector2Int(0, 0));
+        layout.CarvePath(random, branchesPerFloor);
+        layout.AddRoom(FacilityRoomKind.Start, 0, 0, 1, layout.StartCell);
+        layout.AddRoom(FacilityRoomKind.Start, 0, 0, 1, layout.EndCell);
 
         for (int floor = 0; floor < floors - 1; floor++)
         {
@@ -135,7 +141,7 @@ public class FacilityLayout
             foreach (Vector2Int cell in free)
             {
                 FacilityRoom below = layout.roomAt[cell.x, cell.y, floor - 1];
-                if (below != null && below.Kind == FacilityRoomKind.Pit)
+                if (below == null || below.Kind == FacilityRoomKind.Pit || below.Kind == FacilityRoomKind.Start)
                 {
                     continue;
                 }
@@ -156,7 +162,7 @@ public class FacilityLayout
             {
                 for (int column = 0; column < columns; column++)
                 {
-                    if (layout.roomAt[column, row, floor] != null)
+                    if (!layout.active[column, row, floor] || layout.roomAt[column, row, floor] != null)
                     {
                         continue;
                     }
@@ -172,6 +178,75 @@ public class FacilityLayout
         return layout;
     }
 
+    private void CarvePath(System.Random random, int branchesPerFloor)
+    {
+        int row = random.Next(Rows);
+        StartCell = new Vector2Int(0, row);
+        List<Vector2Int> path = new List<Vector2Int> { StartCell };
+
+        for (int column = 1; column < Columns; column++)
+        {
+            if (column < Columns - 1 && random.NextDouble() < 0.45)
+            {
+                int step = random.Next(2) == 0 ? -1 : 1;
+                if (row + step < 0 || row + step >= Rows)
+                {
+                    step = -step;
+                }
+
+                row += step;
+                path.Add(new Vector2Int(column - 1, row));
+            }
+
+            path.Add(new Vector2Int(column, row));
+        }
+
+        EndCell = new Vector2Int(Columns - 1, row);
+
+        for (int floor = 0; floor < Floors; floor++)
+        {
+            foreach (Vector2Int cell in path)
+            {
+                bool endColumn = cell.x == 0 || cell.x == Columns - 1;
+                if (floor == 0 || !endColumn)
+                {
+                    active[cell.x, cell.y, floor] = true;
+                }
+            }
+
+            List<Vector2Int> directions = new List<Vector2Int> { Vector2Int.up, Vector2Int.down, Vector2Int.left, Vector2Int.right };
+            int added = 0;
+            for (int attempt = 0; attempt < 40 && added < branchesPerFloor; attempt++)
+            {
+                Vector2Int from = path[random.Next(path.Count)];
+                if (!active[from.x, from.y, floor] || from == StartCell || from == EndCell)
+                {
+                    continue;
+                }
+
+                Shuffle(directions, random);
+                foreach (Vector2Int direction in directions)
+                {
+                    Vector2Int cell = from + direction;
+                    if (cell.x <= 0 || cell.y < 0 || cell.x >= Columns - 1 || cell.y >= Rows || active[cell.x, cell.y, floor])
+                    {
+                        continue;
+                    }
+
+                    active[cell.x, cell.y, floor] = true;
+                    added++;
+                    Vector2Int further = cell + direction;
+                    if (random.Next(3) == 0 && further.x > 0 && further.y >= 0 && further.x < Columns - 1 && further.y < Rows)
+                    {
+                        active[further.x, further.y, floor] = true;
+                    }
+
+                    break;
+                }
+            }
+        }
+    }
+
     private List<Vector2Int> FreeCells(int floor, int height)
     {
         List<Vector2Int> free = new List<Vector2Int>();
@@ -182,7 +257,7 @@ public class FacilityLayout
                 bool ok = true;
                 for (int level = floor; level < floor + height; level++)
                 {
-                    if (level >= Floors || roomAt[column, row, level] != null)
+                    if (level >= Floors || !active[column, row, level] || roomAt[column, row, level] != null)
                     {
                         ok = false;
                         break;
@@ -253,7 +328,7 @@ public class FacilityLayout
                     continue;
                 }
 
-                if (roomAt[other.x, other.y, floor] != null)
+                if (!active[other.x, other.y, floor] || roomAt[other.x, other.y, floor] != null)
                 {
                     continue;
                 }
@@ -272,6 +347,11 @@ public class FacilityLayout
             for (int column = 0; column < Columns; column++)
             {
                 FacilityRoom here = roomAt[column, row, floor];
+                if (here == null)
+                {
+                    continue;
+                }
+
                 FacilityRoom east = RoomAt(column + 1, row, floor);
                 FacilityRoom north = RoomAt(column, row + 1, floor);
 

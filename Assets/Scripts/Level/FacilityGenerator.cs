@@ -11,13 +11,15 @@ public class FacilityGenerator : MonoBehaviour
     public const float SlabThickness = 0.5f;
     public const float WallHeight = FloorHeight - SlabThickness;
     public const float WallThickness = 1f;
+    public const float HallwayLength = 8f;
+    public const float CellPitch = CellSize + HallwayLength;
     public const float DoorWidth = 4f;
     public const float DoorHeight = 3.5f;
     public const float RampRun = 14f;
     public const float RampHalfWidth = 2.25f;
     public const float RampThickness = 0.4f;
     public const float LedgeHeight = 3.3f;
-    public const float BalconyWidth = 3f;
+    public const float BalconyWidth = 3.5f;
     public const float PitHalf = 6f;
     public const float PitDepth = 10f;
     public const float DropHoleHalf = 2f;
@@ -27,10 +29,11 @@ public class FacilityGenerator : MonoBehaviour
     [Header("Layout")]
     [SerializeField] private bool newLayoutEveryPlay = true;
     [SerializeField] private int seed = 12345;
-    [SerializeField] private int columns = 3;
-    [SerializeField] private int rows = 2;
+    [SerializeField] private int columns = 7;
+    [SerializeField] private int rows = 4;
     [SerializeField] private int floors = 4;
     [SerializeField] private int hallsPerFloor = 1;
+    [SerializeField] private int branchesPerFloor = 2;
     [SerializeField] private int atriums = 2;
     [SerializeField] [Range(0f, 1f)] private float dropHoleChance = 0.6f;
     [SerializeField] [Range(0f, 1f)] private float extraDoorChance = 0.3f;
@@ -40,8 +43,6 @@ public class FacilityGenerator : MonoBehaviour
     [SerializeField] private GameObject partPrefab;
     [SerializeField] private GameObject slimePrefab;
     [SerializeField] private GameObject stalkerPrefab;
-    [SerializeField] private int slimesPerRun = 2;
-    [SerializeField] private int stalkersPerRun = 1;
     [SerializeField] private int sideItemCount = 8;
     [SerializeField] private int turretCount = 5;
 
@@ -104,11 +105,18 @@ public class FacilityGenerator : MonoBehaviour
 
     public static Pose StartSpot(int playerIndex)
     {
-        return new Pose(StartSpotCenter + SpawnSpots.Offset(playerIndex), Quaternion.identity);
+        Vector3 origin = Vector3.zero;
+        if (Instance != null && Instance.Layout != null)
+        {
+            origin = CellCenter(Instance.Layout.StartCell.x, Instance.Layout.StartCell.y, 0);
+        }
+
+        return new Pose(origin + StartSpotCenter + SpawnSpots.Offset(playerIndex), Quaternion.Euler(0f, 90f, 0f));
     }
 
-    public void Generate(int layoutSeed, bool isServer)
+    public void Generate(int layoutSeed, bool isServer, int runTurretCount)
     {
+        turretCount = Mathf.Max(0, runTurretCount);
         if (HasGenerated)
         {
             ClearRun();
@@ -117,7 +125,7 @@ public class FacilityGenerator : MonoBehaviour
         seed = layoutSeed;
         spawnNetworked = isServer;
         HasGenerated = true;
-        Layout = FacilityLayout.Generate(layoutSeed, columns, rows, floors, hallsPerFloor, atriums, dropHoleChance, extraDoorChance);
+        Layout = FacilityLayout.Generate(layoutSeed, columns, rows, floors, hallsPerFloor, atriums, dropHoleChance, extraDoorChance, branchesPerFloor);
         decorRandom = new System.Random(layoutSeed ^ 0x5f3759df);
         partPoints.Clear();
         sideItemPoints.Clear();
@@ -133,7 +141,7 @@ public class FacilityGenerator : MonoBehaviour
 
         BuildFloors();
         BuildWalls();
-        BuildCornerPosts();
+        PlaceFlags();
 
         foreach (FacilityRoom room in Layout.Rooms)
         {
@@ -151,6 +159,32 @@ public class FacilityGenerator : MonoBehaviour
         SpawnPart();
 
         Debug.Log("Facility generated with seed " + layoutSeed + ": " + Layout.Rooms.Count + " rooms on " + Layout.Floors + " floors.");
+    }
+
+    private void PlaceFlags()
+    {
+        ReturnFlag template = null;
+        foreach (ReturnFlag flag in ReturnFlag.All)
+        {
+            if (flag != null && !flag.IsCopy)
+            {
+                template = flag;
+                break;
+            }
+        }
+
+        if (template == null)
+        {
+            return;
+        }
+
+        Vector3 start = CellCenter(Layout.StartCell.x, Layout.StartCell.y, 0);
+        template.transform.position = start + new Vector3(-6f, 0f, 6f);
+
+        Vector3 end = CellCenter(Layout.EndCell.x, Layout.EndCell.y, 0);
+        ReturnFlag copy = Instantiate(template, end + new Vector3(6f, 0f, 6f), template.transform.rotation, geometryRoot);
+        copy.name = "ReturnFlag_B";
+        copy.MarkAsCopy();
     }
 
     public void ClearRun()
@@ -214,19 +248,29 @@ public class FacilityGenerator : MonoBehaviour
             return avoid;
         }
 
-        int index = Random.Range(0, partPoints.Count);
-        if (partPoints.Count > 1 && (partPoints[index].position - avoid).sqrMagnitude < 1f)
+        float middleX = (Layout.Columns - 1) * CellPitch * 0.5f;
+        List<Transform> central = new List<Transform>();
+        foreach (Transform point in partPoints)
         {
-            index = (index + Random.Range(1, partPoints.Count)) % partPoints.Count;
+            if (Mathf.Abs(point.position.x - middleX) <= CellPitch * 1.1f && (point.position - avoid).sqrMagnitude >= 1f)
+            {
+                central.Add(point);
+            }
         }
 
-        Debug.Log("A new ship part appeared in " + partPoints[index].name + ".");
-        return partPoints[index].position;
+        if (central.Count == 0)
+        {
+            central.AddRange(partPoints);
+        }
+
+        Transform chosen = central[Random.Range(0, central.Count)];
+        Debug.Log("A new ship part appeared in " + chosen.name + ".");
+        return chosen.position;
     }
 
     public static Vector3 CellCenter(int column, int row, int floor)
     {
-        return new Vector3(column * CellSize, floor * FloorHeight, row * CellSize);
+        return new Vector3(column * CellPitch, floor * FloorHeight, row * CellPitch);
     }
 
     private const float Half = CellSize * 0.5f;
@@ -240,6 +284,11 @@ public class FacilityGenerator : MonoBehaviour
                 for (int column = 0; column < Layout.Columns; column++)
                 {
                     FacilityRoom room = Layout.RoomAt(column, row, floor);
+                    if (room == null)
+                    {
+                        continue;
+                    }
+
                     Vector3 center = CellCenter(column, row, floor) + Vector3.down * SlabThickness * 0.5f;
                     Material material = floor % 2 == 0 ? floorMaterial : upperFloorMaterial;
                     Quaternion turn = Quaternion.Euler(0f, room.Rotation * 90f, 0f);
@@ -305,60 +354,110 @@ public class FacilityGenerator : MonoBehaviour
     {
         for (int floor = 0; floor < Layout.Floors; floor++)
         {
-            for (int line = 0; line <= Layout.Columns; line++)
+            for (int row = 0; row < Layout.Rows; row++)
             {
-                float x = line * CellSize - Half;
-                for (int row = 0; row < Layout.Rows; row++)
-                {
-                    FacilityRoom west = Layout.RoomAt(line - 1, row, floor);
-                    FacilityRoom east = Layout.RoomAt(line, row, floor);
-                    if (west != null && west == east)
-                    {
-                        continue;
-                    }
-
-                    bool door = west != null && east != null && Layout.HasDoor(floor, new Vector2Int(line - 1, row), true);
-                    BuildWallLine(new Vector3(x, 0f, row * CellSize), Vector3.forward, door, floor, NeedsFill(west, east, floor));
-                }
-            }
-
-            for (int line = 0; line <= Layout.Rows; line++)
-            {
-                float z = line * CellSize - Half;
                 for (int column = 0; column < Layout.Columns; column++)
                 {
-                    FacilityRoom south = Layout.RoomAt(column, line - 1, floor);
-                    FacilityRoom north = Layout.RoomAt(column, line, floor);
-                    if (south != null && south == north)
+                    FacilityRoom room = Layout.RoomAt(column, row, floor);
+                    if (room == null)
                     {
                         continue;
                     }
 
-                    bool door = south != null && north != null && Layout.HasDoor(floor, new Vector2Int(column, line - 1), false);
-                    BuildWallLine(new Vector3(column * CellSize, 0f, z), Vector3.right, door, floor, NeedsFill(south, north, floor));
+                    Vector3 center = CellCenter(column, row, floor);
+                    float height = IsTallBelowTop(room, floor) ? WallHeight + SlabThickness * 0.5f : WallHeight;
+                    float inset = Half - WallThickness * 0.5f;
+
+                    BuildCellSide(room, column, row, floor, new Vector2Int(0, 1), center + Vector3.forward * inset, Vector3.right, CellSize, height);
+                    BuildCellSide(room, column, row, floor, new Vector2Int(0, -1), center + Vector3.back * inset, Vector3.right, CellSize, height);
+                    BuildCellSide(room, column, row, floor, new Vector2Int(1, 0), center + Vector3.right * inset, Vector3.forward, CellSize - WallThickness * 2f, height);
+                    BuildCellSide(room, column, row, floor, new Vector2Int(-1, 0), center + Vector3.left * inset, Vector3.forward, CellSize - WallThickness * 2f, height);
                 }
             }
         }
     }
 
-    private void BuildCornerPosts()
+    private void BuildCellSide(FacilityRoom room, int column, int row, int floor, Vector2Int step, Vector3 wallCenter, Vector3 along, float length, float height)
     {
-        for (int floor = 0; floor < Layout.Floors; floor++)
+        FacilityRoom neighbour = Layout.RoomAt(column + step.x, row + step.y, floor);
+        bool positive = step.x > 0 || step.y > 0;
+
+        if (neighbour == room)
         {
-            for (int line = 0; line <= Layout.Columns; line++)
+            if (positive)
             {
-                for (int row = 0; row <= Layout.Rows; row++)
-                {
-                    Vector3 position = new Vector3(line * CellSize - Half, floor * FloorHeight + WallHeight * 0.5f, row * CellSize - Half);
-                    CreateBlock("WallCorner", geometryRoot, position, Quaternion.identity, new Vector3(WallThickness, WallHeight, WallThickness), wallMaterial);
-                }
+                BuildRoomBridge(room, column, row, floor, step, height);
             }
+
+            return;
+        }
+
+        bool door = false;
+        if (neighbour != null)
+        {
+            Vector2Int lowCell = positive ? new Vector2Int(column, row) : new Vector2Int(column + step.x, row + step.y);
+            door = Layout.HasDoor(floor, lowCell, step.x != 0);
+        }
+
+        BuildWallLine(wallCenter, along, length, door, floor, height);
+
+        if (door && positive)
+        {
+            BuildHallway(CellCenter(column, row, floor), new Vector3(step.x, 0f, step.y), floor);
         }
     }
 
-    private static bool NeedsFill(FacilityRoom a, FacilityRoom b, int floor)
+    private void BuildRoomBridge(FacilityRoom room, int column, int row, int floor, Vector2Int step, float height)
     {
-        return IsTallBelowTop(a, floor) || IsTallBelowTop(b, floor);
+        Vector3 direction = new Vector3(step.x, 0f, step.y);
+        Vector3 across = Vector3.Cross(Vector3.up, direction);
+        Vector3 middle = CellCenter(column, row, floor) + direction * (Half + HallwayLength * 0.5f);
+        Vector3 floorSize = step.x != 0 ? new Vector3(HallwayLength, SlabThickness, CellSize) : new Vector3(CellSize, SlabThickness, HallwayLength);
+        Material material = room.Kind == FacilityRoomKind.Start ? startFloorMaterial : (floor % 2 == 0 ? floorMaterial : upperFloorMaterial);
+        CreateBlock("Floor_Bridge", geometryRoot, middle + Vector3.down * SlabThickness * 0.5f, Quaternion.identity, floorSize, material);
+
+        FacilityRoom aboveFirst = floor + 1 < Layout.Floors ? Layout.RoomAt(column, row, floor + 1) : null;
+        FacilityRoom aboveSecond = floor + 1 < Layout.Floors ? Layout.RoomAt(column + step.x, row + step.y, floor + 1) : null;
+        if (aboveFirst != null && aboveSecond != null && aboveFirst != aboveSecond)
+        {
+            float ceilingThickness = 0.3f;
+            float inner = CellSize - WallThickness * 2f;
+            Vector3 ceilingSize = step.x != 0 ? new Vector3(HallwayLength, ceilingThickness, inner) : new Vector3(inner, ceilingThickness, HallwayLength);
+            CreateBlock("Ceiling_Bridge", geometryRoot, middle + Vector3.up * (WallHeight - ceilingThickness * 0.5f), Quaternion.identity, ceilingSize, wallMaterial);
+        }
+
+        float sideLength = step.x != 0 ? HallwayLength : HallwayLength + WallThickness * 2f;
+        float sideOffset = Half - WallThickness * 0.5f;
+        float baseY = floor * FloorHeight;
+        foreach (float sign in new[] { 1f, -1f })
+        {
+            Vector3 position = middle + across * sign * sideOffset;
+            position.y = baseY + height * 0.5f;
+            CreateBlock("Wall_Bridge", geometryRoot, position, Quaternion.identity, WallScale(direction, sideLength, height), wallMaterial);
+        }
+    }
+
+    private void BuildHallway(Vector3 cellCenter, Vector3 direction, int floor)
+    {
+        Vector3 across = Vector3.Cross(Vector3.up, direction);
+        Vector3 middle = cellCenter + direction * (Half + HallwayLength * 0.5f);
+        float baseY = floor * FloorHeight;
+        float outerWidth = DoorWidth + WallThickness * 2f;
+        Material material = floor % 2 == 0 ? floorMaterial : upperFloorMaterial;
+
+        Vector3 floorSize = direction.x != 0f ? new Vector3(HallwayLength, SlabThickness, outerWidth) : new Vector3(outerWidth, SlabThickness, HallwayLength);
+        CreateBlock("Hallway_Floor", geometryRoot, new Vector3(middle.x, baseY - SlabThickness * 0.5f, middle.z), Quaternion.identity, floorSize, material);
+
+        float roofThickness = 0.3f;
+        CreateBlock("Hallway_Ceiling", geometryRoot, new Vector3(middle.x, baseY + DoorHeight + roofThickness * 0.5f, middle.z), Quaternion.identity, new Vector3(floorSize.x, roofThickness, floorSize.z), wallMaterial);
+
+        float sideOffset = DoorWidth * 0.5f + WallThickness * 0.5f;
+        foreach (float sign in new[] { 1f, -1f })
+        {
+            Vector3 position = middle + across * sign * sideOffset;
+            position.y = baseY + DoorHeight * 0.5f;
+            CreateBlock("Hallway_Wall", geometryRoot, position, Quaternion.identity, WallScale(direction, HallwayLength, DoorHeight), wallMaterial);
+        }
     }
 
     private static bool IsTallBelowTop(FacilityRoom room, int floor)
@@ -366,19 +465,18 @@ public class FacilityGenerator : MonoBehaviour
         return room != null && room.Height > 1 && floor < room.TopFloor;
     }
 
-    private void BuildWallLine(Vector3 baseCenter, Vector3 along, bool door, int floor, bool fill)
+    private void BuildWallLine(Vector3 wallCenter, Vector3 along, float length, bool door, int floor, float height)
     {
-        float height = fill ? FloorHeight : WallHeight;
         float baseY = floor * FloorHeight;
-        Vector3 center = new Vector3(baseCenter.x, baseY + height * 0.5f, baseCenter.z);
+        Vector3 center = new Vector3(wallCenter.x, baseY + height * 0.5f, wallCenter.z);
 
         if (!door)
         {
-            CreateBlock("Wall", geometryRoot, center, Quaternion.identity, WallScale(along, CellSize - WallThickness, height), wallMaterial);
+            CreateBlock("Wall", geometryRoot, center, Quaternion.identity, WallScale(along, length, height), wallMaterial);
             return;
         }
 
-        float pieceLength = (CellSize - WallThickness - DoorWidth) * 0.5f;
+        float pieceLength = (length - DoorWidth) * 0.5f;
         float pieceOffset = DoorWidth * 0.5f + pieceLength * 0.5f;
         CreateBlock("Wall_DoorSide", geometryRoot, center - along * pieceOffset, Quaternion.identity, WallScale(along, pieceLength, height), wallMaterial);
         CreateBlock("Wall_DoorSide", geometryRoot, center + along * pieceOffset, Quaternion.identity, WallScale(along, pieceLength, height), wallMaterial);
@@ -680,17 +778,14 @@ public class FacilityGenerator : MonoBehaviour
             order[swap] = temporary;
         }
 
-        int redCount = 0;
-        for (int i = 0; i < order.Count; i++)
+        int stalkersPerRun = DevSettings.Stalkers;
+        int slimesPerRun = DevSettings.Slimes;
+        int redLimit = stalkersPerRun + slimesPerRun + DevSettings.RedEnemies;
+        for (int i = 0; i < order.Count && i < redLimit; i++)
         {
             int spot = order[i];
             GameObject prefab = enemyPrefab;
             string kind = "Enemy";
-            bool special = i < stalkersPerRun + slimesPerRun;
-            if (!special && redCount++ % 2 == 1)
-            {
-                continue;
-            }
 
             if (i < stalkersPerRun && stalkerPrefab != null)
             {
@@ -857,8 +952,8 @@ public class FacilityGenerator : MonoBehaviour
         List<NavMeshBuildSource> sources = new List<NavMeshBuildSource>();
         NavMeshBuilder.CollectSources(geometryRoot, ~0, NavMeshCollectGeometry.PhysicsColliders, 0, new List<NavMeshBuildMarkup>(), sources);
 
-        Vector3 size = new Vector3(Layout.Columns * CellSize + 4f, Layout.Floors * FloorHeight + PitDepth + 4f, Layout.Rows * CellSize + 4f);
-        Vector3 middle = new Vector3((Layout.Columns - 1) * CellSize * 0.5f, (Layout.Floors * FloorHeight - PitDepth) * 0.5f, (Layout.Rows - 1) * CellSize * 0.5f);
+        Vector3 size = new Vector3(Layout.Columns * CellPitch + 4f, Layout.Floors * FloorHeight + PitDepth + 4f, Layout.Rows * CellPitch + 4f);
+        Vector3 middle = new Vector3((Layout.Columns - 1) * CellPitch * 0.5f, (Layout.Floors * FloorHeight - PitDepth) * 0.5f, (Layout.Rows - 1) * CellPitch * 0.5f);
         Bounds bounds = new Bounds(middle, size);
 
         NavMeshData data = NavMeshBuilder.BuildNavMeshData(NavMesh.GetSettingsByID(0), sources, bounds, Vector3.zero, Quaternion.identity);
