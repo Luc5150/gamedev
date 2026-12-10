@@ -177,6 +177,7 @@ public class RunDirector : NetworkBehaviour
         }
 
         appliedSeed = seed;
+        Physics.SyncTransforms();
 
         if (PlayerNetwork.Local != null)
         {
