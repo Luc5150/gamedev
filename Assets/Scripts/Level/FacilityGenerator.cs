@@ -29,6 +29,7 @@ public class FacilityGenerator : MonoBehaviour
     [SerializeField] private GameObject enemyPrefab;
     [SerializeField] private ShipPartPickup pickup;
     [SerializeField] private int sideItemCount = 5;
+    [SerializeField] private int turretCount = 3;
 
     [Header("Materials")]
     [SerializeField] private Material floorMaterial;
@@ -45,6 +46,8 @@ public class FacilityGenerator : MonoBehaviour
     private System.Random decorRandom;
     private readonly List<Transform> partPoints = new List<Transform>();
     private readonly List<Vector3> sideItemPoints = new List<Vector3>();
+    private readonly List<Vector3> turretPoints = new List<Vector3>();
+    private readonly List<Vector3> turretFacingTargets = new List<Vector3>();
 
     public FacilityLayout Layout { get; private set; }
 
@@ -69,6 +72,8 @@ public class FacilityGenerator : MonoBehaviour
         decorRandom = new System.Random(layoutSeed ^ 0x5f3759df);
         partPoints.Clear();
         sideItemPoints.Clear();
+        turretPoints.Clear();
+        turretFacingTargets.Clear();
 
         geometryRoot = new GameObject("Geometry").transform;
         geometryRoot.SetParent(transform, false);
@@ -85,6 +90,7 @@ public class FacilityGenerator : MonoBehaviour
             BuildRoomContents(room, enemiesRoot);
         }
 
+        SpawnTurrets();
         BakeNavMesh();
         SetUpPartSpawner();
         SpawnSideItems();
@@ -219,6 +225,7 @@ public class FacilityGenerator : MonoBehaviour
         Vector3 enemyLocal = Vector3.zero;
         Vector3 partLocal = new Vector3(-6.5f, 0f, 6.5f);
         Vector3 sideLocal = new Vector3(6.5f, 0f, -6.5f);
+        Vector3 turretLocal = new Vector3(6.5f, 0f, 6.5f);
 
         switch (room.Kind)
         {
@@ -232,10 +239,12 @@ public class FacilityGenerator : MonoBehaviour
 
                 partLocal = new Vector3(-7.5f, 0f, 7.5f);
                 sideLocal = new Vector3(7.5f, 0f, -7.5f);
+                turretLocal = new Vector3(7.5f, 0f, 7.5f);
                 break;
             case FacilityRoomKind.Crates:
                 BuildCrates(center, turn);
                 sideLocal = new Vector3(-3f, 0f, 3f);
+                turretLocal = new Vector3(-1.5f, 0f, 7.5f);
                 break;
             case FacilityRoomKind.Hall:
                 Vector2Int secondCell = room.Cells[1];
@@ -247,6 +256,8 @@ public class FacilityGenerator : MonoBehaviour
                 SpawnEnemy(center, enemiesRoot, room);
                 AddPartPoint(secondCenter + across * 6f, room);
                 sideItemPoints.Add(center - across * 6f);
+                turretPoints.Add(secondCenter - across * 6f);
+                turretFacingTargets.Add(seam);
                 return;
             case FacilityRoomKind.Stairwell:
                 if (!room.IsUpperStairwell)
@@ -257,12 +268,54 @@ public class FacilityGenerator : MonoBehaviour
                 enemyLocal = new Vector3(0f, 0f, 6f);
                 partLocal = new Vector3(0f, 0f, -6.5f);
                 sideLocal = new Vector3(7f, 0f, 6f);
+                turretLocal = new Vector3(-7f, 0f, 6f);
                 break;
         }
 
         SpawnEnemy(center + turn * enemyLocal, enemiesRoot, room);
         AddPartPoint(center + turn * partLocal, room);
         sideItemPoints.Add(center + turn * sideLocal);
+        turretPoints.Add(center + turn * turretLocal);
+        turretFacingTargets.Add(center);
+    }
+
+    private void SpawnTurrets()
+    {
+        Transform turretsRoot = new GameObject("Turrets").transform;
+        turretsRoot.SetParent(geometryRoot, false);
+
+        List<int> order = new List<int>();
+        for (int i = 0; i < turretPoints.Count; i++)
+        {
+            order.Add(i);
+        }
+
+        for (int i = order.Count - 1; i > 0; i--)
+        {
+            int swap = decorRandom.Next(i + 1);
+            int temporary = order[i];
+            order[i] = order[swap];
+            order[swap] = temporary;
+        }
+
+        Material bodyMaterial = null;
+        if (wallMaterial != null)
+        {
+            bodyMaterial = new Material(wallMaterial);
+            bodyMaterial.name = "TurretBodyDark";
+            bodyMaterial.color = new Color(0.25f, 0.27f, 0.3f);
+        }
+
+        int count = Mathf.Min(turretCount, order.Count);
+        for (int i = 0; i < count; i++)
+        {
+            Vector3 position = turretPoints[order[i]];
+            Vector3 look = turretFacingTargets[order[i]] - position;
+            look.y = 0f;
+            Quaternion facing = look.sqrMagnitude > 0.01f ? Quaternion.LookRotation(look) : Quaternion.identity;
+            Turret turret = Turret.Create(position, facing, turretsRoot, bodyMaterial);
+            turret.name = "Turret_" + (i + 1);
+        }
     }
 
     private void BuildCrates(Vector3 center, Quaternion turn)

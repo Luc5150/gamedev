@@ -98,6 +98,13 @@ public class PlayerMelee : MonoBehaviour
         enemiesHit.Clear();
         foreach (Collider hit in hits)
         {
+            Turret turret = hit.GetComponentInParent<Turret>();
+            if (turret != null)
+            {
+                turret.KnockOffline();
+                continue;
+            }
+
             EnemyChaser enemy = hit.GetComponentInParent<EnemyChaser>();
             if (enemy == null || !enemiesHit.Add(enemy))
             {

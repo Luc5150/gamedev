@@ -1,0 +1,339 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+public class Turret : MonoBehaviour
+{
+    private enum TurretState
+    {
+        Idle,
+        Warning,
+        Reloading,
+        Offline
+    }
+
+    private static readonly Color IdleColor = new Color(0.2f, 1f, 0.3f);
+    private static readonly Color WarningColor = new Color(1f, 0.1f, 0.05f);
+    private static readonly Color OfflineColor = new Color(0.1f, 0.1f, 0.1f);
+
+    [SerializeField] private float range = 18f;
+    [SerializeField] private float warningTime = 1f;
+    [SerializeField] private float reloadTime = 1.5f;
+    [SerializeField] private float offlineTime = 8f;
+    [SerializeField] private float turnSpeed = 150f;
+    [SerializeField] private float idleSweepAngle = 60f;
+    [SerializeField] private float idleSweepSpeed = 0.5f;
+    [SerializeField] private float projectileSpeed = 14f;
+    [SerializeField] private int damage = 1;
+    [SerializeField] private float loseSightGrace = 0.4f;
+    [SerializeField] private float aimHeight = 1.1f;
+
+    private Transform head;
+    private Transform muzzle;
+    private Renderer lampRenderer;
+    private Light lampLight;
+    private AudioSource audioSource;
+    private Material idleMaterial;
+    private Material warningMaterial;
+    private Material offlineMaterial;
+
+    private TurretState state;
+    private float stateTimer;
+    private float unseenTimer;
+    private float sweepClock;
+    private PlayerHealth target;
+
+    public bool IsOffline => state == TurretState.Offline;
+
+    public static Turret Create(Vector3 position, Quaternion facing, Transform parent, Material bodyMaterial)
+    {
+        GameObject root = new GameObject("Turret");
+        root.transform.SetParent(parent, false);
+        root.transform.SetPositionAndRotation(position, facing);
+
+        GameObject stand = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        stand.name = "Stand";
+        stand.transform.SetParent(root.transform, false);
+        stand.transform.localPosition = new Vector3(0f, 0.5f, 0f);
+        stand.transform.localScale = new Vector3(0.9f, 0.5f, 0.9f);
+        Paint(stand, bodyMaterial);
+
+        Transform pivot = new GameObject("Head").transform;
+        pivot.SetParent(root.transform, false);
+        pivot.localPosition = new Vector3(0f, 1.3f, 0f);
+
+        GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        body.name = "HeadBody";
+        body.transform.SetParent(pivot, false);
+        body.transform.localScale = new Vector3(0.9f, 0.55f, 0.9f);
+        Paint(body, bodyMaterial);
+
+        GameObject barrel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        barrel.name = "Barrel";
+        barrel.transform.SetParent(pivot, false);
+        barrel.transform.localPosition = new Vector3(0f, 0f, 0.75f);
+        barrel.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        barrel.transform.localScale = new Vector3(0.2f, 0.35f, 0.2f);
+        Paint(barrel, bodyMaterial);
+
+        Transform muzzlePoint = new GameObject("Muzzle").transform;
+        muzzlePoint.SetParent(pivot, false);
+        muzzlePoint.localPosition = new Vector3(0f, 0f, 1.35f);
+
+        GameObject lamp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        lamp.name = "WarningLight";
+        lamp.transform.SetParent(pivot, false);
+        lamp.transform.localPosition = new Vector3(0f, 0.4f, 0f);
+        lamp.transform.localScale = Vector3.one * 0.3f;
+        Object.Destroy(lamp.GetComponent<Collider>());
+
+        Light light = new GameObject("Glow").AddComponent<Light>();
+        light.transform.SetParent(pivot, false);
+        light.transform.localPosition = new Vector3(0f, 0.8f, 0f);
+        light.type = LightType.Point;
+        light.range = 7f;
+        light.intensity = 3f;
+        light.shadows = LightShadows.None;
+
+        AudioSource source = pivot.gameObject.AddComponent<AudioSource>();
+        source.playOnAwake = false;
+        source.spatialBlend = 1f;
+        source.rolloffMode = AudioRolloffMode.Linear;
+        source.minDistance = 3f;
+        source.maxDistance = 30f;
+
+        Turret turret = root.AddComponent<Turret>();
+        turret.head = pivot;
+        turret.muzzle = muzzlePoint;
+        turret.lampRenderer = lamp.GetComponent<Renderer>();
+        turret.lampLight = light;
+        turret.audioSource = source;
+        turret.idleMaterial = MakeLampMaterial(bodyMaterial, IdleColor, "TurretLampGreen");
+        turret.warningMaterial = MakeLampMaterial(bodyMaterial, WarningColor, "TurretLampRed");
+        turret.offlineMaterial = MakeLampMaterial(bodyMaterial, OfflineColor, "TurretLampOff");
+        turret.sweepClock = Random.value * 10f;
+        turret.SetState(TurretState.Idle);
+        return turret;
+    }
+
+    private static void Paint(GameObject part, Material material)
+    {
+        if (material != null)
+        {
+            part.GetComponent<Renderer>().sharedMaterial = material;
+        }
+    }
+
+    private static Material MakeLampMaterial(Material template, Color color, string materialName)
+    {
+        Material material = template != null ? new Material(template) : new Material(Shader.Find("Universal Render Pipeline/Lit"));
+        material.name = materialName;
+        material.color = color;
+        material.EnableKeyword("_EMISSION");
+        material.SetColor("_EmissionColor", color * 2f);
+        return material;
+    }
+
+    private void Update()
+    {
+        if (state == TurretState.Offline)
+        {
+            stateTimer -= Time.deltaTime;
+            head.localRotation = Quaternion.RotateTowards(head.localRotation, Quaternion.Euler(35f, head.localEulerAngles.y, 0f), 90f * Time.deltaTime);
+            if (stateTimer <= 0f)
+            {
+                SetState(TurretState.Idle);
+            }
+
+            return;
+        }
+
+        PlayerHealth seen = FindVisiblePlayer();
+
+        if (state == TurretState.Idle)
+        {
+            Sweep();
+            if (seen != null)
+            {
+                target = seen;
+                SetState(TurretState.Warning);
+            }
+
+            return;
+        }
+
+        if (seen != null)
+        {
+            target = seen;
+            unseenTimer = 0f;
+        }
+        else
+        {
+            unseenTimer += Time.deltaTime;
+        }
+
+        if (target != null)
+        {
+            TrackTarget();
+        }
+
+        if (unseenTimer > loseSightGrace || target == null || target.IsDown)
+        {
+            target = null;
+            SetState(TurretState.Idle);
+            return;
+        }
+
+        stateTimer -= Time.deltaTime;
+        if (stateTimer > 0f)
+        {
+            return;
+        }
+
+        if (state == TurretState.Warning)
+        {
+            Fire();
+            SetState(TurretState.Reloading);
+        }
+        else
+        {
+            SetState(TurretState.Warning);
+        }
+    }
+
+    public bool KnockOffline()
+    {
+        if (state == TurretState.Offline)
+        {
+            return false;
+        }
+
+        target = null;
+        SetState(TurretState.Offline);
+        return true;
+    }
+
+    private void SetState(TurretState next)
+    {
+        state = next;
+        unseenTimer = 0f;
+
+        switch (next)
+        {
+            case TurretState.Idle:
+                stateTimer = 0f;
+                ShowLamp(idleMaterial, IdleColor, 1.5f);
+                audioSource.Stop();
+                break;
+            case TurretState.Warning:
+                stateTimer = warningTime;
+                ShowLamp(warningMaterial, WarningColor, 3f);
+                audioSource.Stop();
+                audioSource.PlayOneShot(TurretSounds.Warning);
+                break;
+            case TurretState.Reloading:
+                stateTimer = reloadTime;
+                ShowLamp(warningMaterial, WarningColor, 1f);
+                break;
+            case TurretState.Offline:
+                stateTimer = offlineTime;
+                ShowLamp(offlineMaterial, OfflineColor, 0f);
+                audioSource.Stop();
+                audioSource.PlayOneShot(TurretSounds.PowerDown);
+                Debug.Log(name + " knocked offline for " + offlineTime + " seconds.");
+                break;
+        }
+    }
+
+    private void ShowLamp(Material material, Color color, float intensity)
+    {
+        lampRenderer.sharedMaterial = material;
+        lampLight.color = color;
+        lampLight.intensity = intensity;
+        lampLight.enabled = intensity > 0f;
+    }
+
+    private void Sweep()
+    {
+        sweepClock += Time.deltaTime * idleSweepSpeed;
+        Quaternion goal = Quaternion.Euler(0f, Mathf.Sin(sweepClock) * idleSweepAngle, 0f);
+        head.localRotation = Quaternion.RotateTowards(head.localRotation, goal, turnSpeed * 0.5f * Time.deltaTime);
+    }
+
+    private void TrackTarget()
+    {
+        Vector3 toTarget = AimPoint(target) - head.position;
+        if (toTarget.sqrMagnitude < 0.01f)
+        {
+            return;
+        }
+
+        Quaternion goal = Quaternion.LookRotation(toTarget);
+        head.rotation = Quaternion.RotateTowards(head.rotation, goal, turnSpeed * Time.deltaTime);
+    }
+
+    private void Fire()
+    {
+        Vector3 direction = AimPoint(target) - muzzle.position;
+        if (direction.sqrMagnitude < 0.01f)
+        {
+            direction = head.forward;
+        }
+
+        TurretProjectile.Launch(muzzle.position, direction.normalized * projectileSpeed, transform, damage, warningMaterial);
+        audioSource.PlayOneShot(TurretSounds.Shot);
+    }
+
+    private Vector3 AimPoint(PlayerHealth player)
+    {
+        return player.transform.position + Vector3.up * aimHeight;
+    }
+
+    private PlayerHealth FindVisiblePlayer()
+    {
+        PlayerHealth best = null;
+        float bestDistance = float.MaxValue;
+        IReadOnlyList<PlayerHealth> players = PlayerHealth.All;
+
+        for (int i = 0; i < players.Count; i++)
+        {
+            PlayerHealth player = players[i];
+            if (player == null || player.IsDown)
+            {
+                continue;
+            }
+
+            float distance = Vector3.Distance(head.position, AimPoint(player));
+            if (distance > range || distance >= bestDistance || !HasLineOfSight(player, distance))
+            {
+                continue;
+            }
+
+            best = player;
+            bestDistance = distance;
+        }
+
+        return best;
+    }
+
+    private bool HasLineOfSight(PlayerHealth player, float distance)
+    {
+        Vector3 direction = (AimPoint(player) - head.position) / distance;
+        RaycastHit[] hits = Physics.RaycastAll(head.position, direction, distance, ~0, QueryTriggerInteraction.Ignore);
+        RaycastHit? nearest = null;
+
+        foreach (RaycastHit hit in hits)
+        {
+            if (hit.collider.transform.IsChildOf(transform))
+            {
+                continue;
+            }
+
+            if (nearest == null || hit.distance < nearest.Value.distance)
+            {
+                nearest = hit;
+            }
+        }
+
+        return nearest == null || nearest.Value.collider.GetComponentInParent<PlayerHealth>() == player;
+    }
+}
