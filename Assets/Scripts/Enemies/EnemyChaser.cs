@@ -82,15 +82,14 @@ public class EnemyChaser : NetworkBehaviour
             agent = gameObject.AddComponent<NavMeshAgent>();
         }
 
-        agent.radius = 0.55f;
-        agent.avoidancePriority = Random.Range(30, 70);
+        agent.radius = 0.5f;
         agent.height = 2f;
         agent.baseOffset = 0f;
         agent.acceleration = agentAcceleration;
         agent.angularSpeed = turnSpeed;
         agent.stoppingDistance = stopDistance;
         agent.autoBraking = false;
-        agent.obstacleAvoidanceType = ObstacleAvoidanceType.HighQualityObstacleAvoidance;
+        agent.obstacleAvoidanceType = ObstacleAvoidanceType.LowQualityObstacleAvoidance;
         agent.Warp(hit.position);
         useAgent = true;
         EnterAgentMode();
