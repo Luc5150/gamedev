@@ -14,9 +14,14 @@ public static class PlayerSetup
     [MenuItem("Tools/Set Up Player")]
     public static void SetUp()
     {
+        SetUpAndReport();
+    }
+
+    public static bool SetUpAndReport()
+    {
         if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
         {
-            return;
+            return false;
         }
 
         GameObject prefab = CreatePlayerPrefab();
@@ -50,6 +55,7 @@ public static class PlayerSetup
 
         Selection.activeObject = prefab;
         Debug.Log("Player prefab saved to " + PrefabPath + " and PlayerSpawner added to TestRoom. Press Play to test.");
+        return true;
     }
 
     private static GameObject CreatePlayerPrefab()
@@ -97,6 +103,26 @@ public static class PlayerSetup
         SerializedObject motorSerialized = new SerializedObject(motor);
         motorSerialized.FindProperty("input").objectReferenceValue = input;
         motorSerialized.ApplyModifiedPropertiesWithoutUndo();
+
+        GameObject weaponPivot = new GameObject("WeaponPivot");
+        weaponPivot.transform.SetParent(cameraRoot.transform, false);
+        weaponPivot.transform.localPosition = new Vector3(0.4f, -0.35f, 0.45f);
+        weaponPivot.transform.localRotation = Quaternion.Euler(-40f, -15f, 0f);
+
+        GameObject bat = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        bat.name = "Bat";
+        bat.transform.SetParent(weaponPivot.transform, false);
+        bat.transform.localPosition = new Vector3(0f, 0f, 0.45f);
+        bat.transform.localScale = new Vector3(0.08f, 0.08f, 0.9f);
+        Object.DestroyImmediate(bat.GetComponent<Collider>());
+        bat.GetComponent<Renderer>().sharedMaterial = GreyboxMaterials.GetOrCreate("BatBrown", new Color(0.45f, 0.28f, 0.12f), bat.GetComponent<Renderer>());
+
+        PlayerMelee melee = player.AddComponent<PlayerMelee>();
+        SerializedObject meleeSerialized = new SerializedObject(melee);
+        meleeSerialized.FindProperty("input").objectReferenceValue = input;
+        meleeSerialized.FindProperty("aimOrigin").objectReferenceValue = cameraRoot.transform;
+        meleeSerialized.FindProperty("weaponPivot").objectReferenceValue = weaponPivot.transform;
+        meleeSerialized.ApplyModifiedPropertiesWithoutUndo();
 
         GameObject prefab = PrefabUtility.SaveAsPrefabAsset(player, PrefabPath);
         Object.DestroyImmediate(player);

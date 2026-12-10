@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 [RequireComponent(typeof(CharacterController))]
@@ -19,6 +20,9 @@ public class PlayerMotor : MonoBehaviour
     private float coyoteTimer;
     private float jumpBufferTimer;
 
+    public static readonly List<PlayerMotor> All = new List<PlayerMotor>();
+
+    public float RunSpeed => runSpeed;
     public Vector3 Velocity => horizontalVelocity + Vector3.up * verticalVelocity;
     public bool IsGrounded => controller.isGrounded;
 
@@ -29,6 +33,16 @@ public class PlayerMotor : MonoBehaviour
         {
             input = GetComponent<PlayerInputReader>();
         }
+    }
+
+    private void OnEnable()
+    {
+        All.Add(this);
+    }
+
+    private void OnDisable()
+    {
+        All.Remove(this);
     }
 
     private void Update()

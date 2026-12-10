@@ -13,6 +13,7 @@ public class PlayerInputReader : MonoBehaviour
     private InputAction stickLookAction;
     private InputAction jumpAction;
     private InputAction sprintAction;
+    private InputAction attackAction;
     private InputAction unlockCursorAction;
     private InputAction lockCursorAction;
 
@@ -36,6 +37,9 @@ public class PlayerInputReader : MonoBehaviour
 
         sprintAction = new InputAction("Sprint", InputActionType.Button, "<Keyboard>/leftShift");
         sprintAction.AddBinding("<Gamepad>/leftStickPress");
+
+        attackAction = new InputAction("Attack", InputActionType.Button, "<Mouse>/leftButton");
+        attackAction.AddBinding("<Gamepad>/rightTrigger");
 
         unlockCursorAction = new InputAction("UnlockCursor", InputActionType.Button, "<Keyboard>/escape");
         lockCursorAction = new InputAction("LockCursor", InputActionType.Button, "<Mouse>/leftButton");
@@ -64,12 +68,15 @@ public class PlayerInputReader : MonoBehaviour
         stickLookAction.Dispose();
         jumpAction.Dispose();
         sprintAction.Dispose();
+        attackAction.Dispose();
         unlockCursorAction.Dispose();
         lockCursorAction.Dispose();
     }
 
     private void Update()
     {
+        bool wasLocked = Cursor.lockState == CursorLockMode.Locked;
+
         if (unlockCursorAction.WasPressedThisFrame())
         {
             LockCursor(false);
@@ -89,6 +96,7 @@ public class PlayerInputReader : MonoBehaviour
             Vector2 mouse = mouseLookAction.ReadValue<Vector2>() * mouseSensitivity;
             Vector2 stick = stickLookAction.ReadValue<Vector2>() * stickLookSpeed * Time.deltaTime;
             state.Look = mouse + stick;
+            state.Attack = wasLocked && attackAction.WasPressedThisFrame();
         }
 
         Current = state;
@@ -96,7 +104,7 @@ public class PlayerInputReader : MonoBehaviour
 
     private void SetActionsEnabled(bool enabled)
     {
-        InputAction[] actions = { moveAction, mouseLookAction, stickLookAction, jumpAction, sprintAction, unlockCursorAction, lockCursorAction };
+        InputAction[] actions = { moveAction, mouseLookAction, stickLookAction, jumpAction, sprintAction, attackAction, unlockCursorAction, lockCursorAction };
         foreach (InputAction action in actions)
         {
             if (enabled)
