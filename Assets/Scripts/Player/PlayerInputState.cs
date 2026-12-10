@@ -10,4 +10,6 @@ public struct PlayerInputState
     public bool Interact;
     public bool Climb;
     public bool Grapple;
+    public bool Slide;
+    public bool Leave;
 }

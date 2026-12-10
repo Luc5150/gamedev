@@ -21,6 +21,7 @@ public class PlayerNetwork : NetworkBehaviour
     private const float FallLimit = -30f;
 
     private readonly NetworkVariable<int> playerIndex = new NetworkVariable<int>(-1);
+    private readonly NetworkVariable<bool> sliding = new NetworkVariable<bool>(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
     private PlayerMotor motor;
     private NetworkTransform networkTransform;
     private Renderer bodyRenderer;
@@ -58,6 +59,7 @@ public class PlayerNetwork : NetworkBehaviour
         }
 
         playerIndex.OnValueChanged += OnIndexChanged;
+        sliding.OnValueChanged += OnSlidingChanged;
         RefreshName();
 
         bool mine = IsOwner;
@@ -80,15 +82,26 @@ public class PlayerNetwork : NetworkBehaviour
 
     private void Update()
     {
-        if (IsSpawned && IsOwner && transform.position.y < FallLimit)
+        if (!IsSpawned || !IsOwner)
+        {
+            return;
+        }
+
+        if (transform.position.y < FallLimit)
         {
             MoveToSpawn();
+        }
+
+        if (motor != null && sliding.Value != motor.IsSliding)
+        {
+            sliding.Value = motor.IsSliding;
         }
     }
 
     public override void OnNetworkDespawn()
     {
         playerIndex.OnValueChanged -= OnIndexChanged;
+        sliding.OnValueChanged -= OnSlidingChanged;
         all.Remove(this);
         if (Local == this)
         {
@@ -143,6 +156,18 @@ public class PlayerNetwork : NetworkBehaviour
         }
 
         return ShipHub.SpotFor(PlayerIndex);
+    }
+
+    private void OnSlidingChanged(bool previous, bool current)
+    {
+        Transform body = bodyRenderer != null ? bodyRenderer.transform : null;
+        if (body == null || motor == null || motor.IsDown)
+        {
+            return;
+        }
+
+        body.localPosition = current ? new Vector3(0f, 0.55f, -0.2f) : new Vector3(0f, 1f, 0f);
+        body.localRotation = current ? Quaternion.Euler(-65f, 0f, 0f) : Quaternion.identity;
     }
 
     private void OnIndexChanged(int previous, int current)

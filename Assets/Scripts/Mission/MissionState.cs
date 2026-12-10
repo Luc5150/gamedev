@@ -101,6 +101,15 @@ public class MissionState : NetworkBehaviour
         RunDirector.Instance.EndRun(true);
     }
 
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void RequestReturnToShipRpc()
+    {
+        if (RunGoalReached && ReturnFlag.Instance != null && ReturnFlag.Instance.AnyPlayerAtFlag())
+        {
+            CompleteRun();
+        }
+    }
+
     public void ReportPlayerDown()
     {
         if (!IsServer || resetting)

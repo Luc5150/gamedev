@@ -8,7 +8,14 @@ public enum FacilityRoomKind
     Pillars,
     Crates,
     Hall,
-    Stairwell
+    Stairwell,
+    Ladder,
+    LadderTop,
+    DropHole,
+    Atrium,
+    Pit,
+    Maze,
+    Platforms
 }
 
 public class FacilityRoom
@@ -16,9 +23,12 @@ public class FacilityRoom
     public int Id;
     public FacilityRoomKind Kind;
     public int Floor;
+    public int Height = 1;
     public int Rotation;
     public bool IsUpperStairwell;
     public readonly List<Vector2Int> Cells = new List<Vector2Int>();
+
+    public int TopFloor => Floor + Height - 1;
 }
 
 public struct FacilityDoor
@@ -39,6 +49,15 @@ public class FacilityLayout
 
     private readonly FacilityRoom[,,] roomAt;
     private readonly HashSet<long> doorKeys = new HashSet<long>();
+
+    private static readonly FacilityRoomKind[] FillerKinds =
+    {
+        FacilityRoomKind.Plain,
+        FacilityRoomKind.Pillars,
+        FacilityRoomKind.Crates,
+        FacilityRoomKind.Maze,
+        FacilityRoomKind.Platforms
+    };
 
     private FacilityLayout(int columns, int rows, int floors, int seed)
     {
@@ -64,34 +83,66 @@ public class FacilityLayout
         return doorKeys.Contains(DoorKey(floor, cell, alongX));
     }
 
-    public static FacilityLayout Generate(int seed, int columns, int rows, int stairwells, int hallsPerFloor, float extraDoorChance)
+    public static FacilityLayout Generate(int seed, int columns, int rows, int floors, int hallsPerFloor, int atriums, float dropHoleChance, float extraDoorChance)
     {
-        const int floors = 2;
         FacilityLayout layout = new FacilityLayout(columns, rows, floors, seed);
         System.Random random = new System.Random(seed);
 
-        layout.AddRoom(FacilityRoomKind.Start, 0, 0, new Vector2Int(0, 0));
+        layout.AddRoom(FacilityRoomKind.Start, 0, 0, 1, new Vector2Int(0, 0));
 
-        List<Vector2Int> stairCandidates = new List<Vector2Int>();
-        for (int row = 0; row < rows; row++)
+        for (int floor = 0; floor < floors - 1; floor++)
         {
-            for (int column = 0; column < columns; column++)
+            if (layout.TryPickFreeCell(floor, 2, random, out Vector2Int rampCell))
             {
-                if (column != 0 || row != 0)
-                {
-                    stairCandidates.Add(new Vector2Int(column, row));
-                }
+                int rotation = random.Next(4);
+                layout.AddRoom(FacilityRoomKind.Stairwell, floor, rotation, 1, rampCell);
+                FacilityRoom upper = layout.AddRoom(FacilityRoomKind.Stairwell, floor + 1, rotation, 1, rampCell);
+                upper.IsUpperStairwell = true;
+            }
+
+            if (layout.TryPickFreeCell(floor, 2, random, out Vector2Int ladderCell))
+            {
+                int rotation = random.Next(4);
+                layout.AddRoom(FacilityRoomKind.Ladder, floor, rotation, 1, ladderCell);
+                layout.AddRoom(FacilityRoomKind.LadderTop, floor + 1, rotation, 1, ladderCell);
             }
         }
 
-        Shuffle(stairCandidates, random);
-        int stairCount = Mathf.Clamp(stairwells, 1, stairCandidates.Count);
-        for (int i = 0; i < stairCount; i++)
+        for (int i = 0; i < atriums; i++)
         {
-            int rotation = random.Next(4);
-            layout.AddRoom(FacilityRoomKind.Stairwell, 0, rotation, stairCandidates[i]);
-            FacilityRoom upper = layout.AddRoom(FacilityRoomKind.Stairwell, 1, rotation, stairCandidates[i]);
-            upper.IsUpperStairwell = true;
+            int height = floors >= 3 && random.Next(2) == 0 ? 3 : 2;
+            int baseFloor = random.Next(Mathf.Max(1, floors - height + 1));
+            if (layout.TryPickFreeCell(baseFloor, height, random, out Vector2Int atriumCell))
+            {
+                layout.AddRoom(FacilityRoomKind.Atrium, baseFloor, random.Next(4), height, atriumCell);
+            }
+        }
+
+        if (layout.TryPickFreeCell(0, 1, random, out Vector2Int pitCell))
+        {
+            layout.AddRoom(FacilityRoomKind.Pit, 0, random.Next(2), 1, pitCell);
+        }
+
+        for (int floor = 1; floor < floors; floor++)
+        {
+            if (random.NextDouble() >= dropHoleChance)
+            {
+                continue;
+            }
+
+            List<Vector2Int> free = layout.FreeCells(floor, 1);
+            Shuffle(free, random);
+            foreach (Vector2Int cell in free)
+            {
+                FacilityRoom below = layout.roomAt[cell.x, cell.y, floor - 1];
+                if (below != null && below.Kind == FacilityRoomKind.Pit)
+                {
+                    continue;
+                }
+
+                layout.AddRoom(FacilityRoomKind.DropHole, floor, random.Next(4), 1, cell);
+                break;
+            }
         }
 
         for (int floor = 0; floor < floors; floor++)
@@ -110,8 +161,8 @@ public class FacilityLayout
                         continue;
                     }
 
-                    FacilityRoomKind kind = (FacilityRoomKind)((int)FacilityRoomKind.Plain + random.Next(3));
-                    layout.AddRoom(kind, floor, random.Next(4), new Vector2Int(column, row));
+                    FacilityRoomKind kind = FillerKinds[random.Next(FillerKinds.Length)];
+                    layout.AddRoom(kind, floor, random.Next(4), 1, new Vector2Int(column, row));
                 }
             }
 
@@ -121,20 +172,64 @@ public class FacilityLayout
         return layout;
     }
 
-    private FacilityRoom AddRoom(FacilityRoomKind kind, int floor, int rotation, params Vector2Int[] cells)
+    private List<Vector2Int> FreeCells(int floor, int height)
+    {
+        List<Vector2Int> free = new List<Vector2Int>();
+        for (int row = 0; row < Rows; row++)
+        {
+            for (int column = 0; column < Columns; column++)
+            {
+                bool ok = true;
+                for (int level = floor; level < floor + height; level++)
+                {
+                    if (level >= Floors || roomAt[column, row, level] != null)
+                    {
+                        ok = false;
+                        break;
+                    }
+                }
+
+                if (ok)
+                {
+                    free.Add(new Vector2Int(column, row));
+                }
+            }
+        }
+
+        return free;
+    }
+
+    private bool TryPickFreeCell(int floor, int height, System.Random random, out Vector2Int cell)
+    {
+        List<Vector2Int> free = FreeCells(floor, height);
+        cell = Vector2Int.zero;
+        if (free.Count == 0)
+        {
+            return false;
+        }
+
+        cell = free[random.Next(free.Count)];
+        return true;
+    }
+
+    private FacilityRoom AddRoom(FacilityRoomKind kind, int floor, int rotation, int height, params Vector2Int[] cells)
     {
         FacilityRoom room = new FacilityRoom
         {
             Id = Rooms.Count,
             Kind = kind,
             Floor = floor,
+            Height = height,
             Rotation = rotation
         };
 
         foreach (Vector2Int cell in cells)
         {
             room.Cells.Add(cell);
-            roomAt[cell.x, cell.y, floor] = room;
+            for (int level = floor; level < floor + height; level++)
+            {
+                roomAt[cell.x, cell.y, level] = room;
+            }
         }
 
         Rooms.Add(room);
@@ -143,18 +238,7 @@ public class FacilityLayout
 
     private void TryAddHall(int floor, System.Random random)
     {
-        List<Vector2Int> free = new List<Vector2Int>();
-        for (int row = 0; row < Rows; row++)
-        {
-            for (int column = 0; column < Columns; column++)
-            {
-                if (roomAt[column, row, floor] == null)
-                {
-                    free.Add(new Vector2Int(column, row));
-                }
-            }
-        }
-
+        List<Vector2Int> free = FreeCells(floor, 1);
         Shuffle(free, random);
         List<Vector2Int> directions = new List<Vector2Int> { Vector2Int.right, Vector2Int.left, Vector2Int.up, Vector2Int.down };
 
@@ -174,7 +258,7 @@ public class FacilityLayout
                     continue;
                 }
 
-                AddRoom(FacilityRoomKind.Hall, floor, 0, cell, other);
+                AddRoom(FacilityRoomKind.Hall, floor, 0, 1, cell, other);
                 return;
             }
         }
