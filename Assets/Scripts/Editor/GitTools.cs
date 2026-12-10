@@ -34,6 +34,28 @@ public static class GitTools
         EditorUtility.DisplayDialog("Save Progress", "Done! Your work is saved and uploaded to GitHub.", "OK");
     }
 
+    public static bool SaveQuietly()
+    {
+        StringBuilder log = new StringBuilder();
+        if (!PrepareAndCommit(log) || !PullLatest(log))
+        {
+            return false;
+        }
+
+        if (!Run("push origin " + Branch, log))
+        {
+            ShowFailure("Your work could not be uploaded to GitHub, so the background build cannot see it.", log);
+            return false;
+        }
+
+        return true;
+    }
+
+    public static string OriginUrl()
+    {
+        return RunForOutput("remote get-url origin", new StringBuilder());
+    }
+
     [MenuItem("Tools/Get Latest Update")]
     public static void GetLatestUpdate()
     {

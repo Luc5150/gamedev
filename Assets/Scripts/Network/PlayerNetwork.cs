@@ -161,7 +161,7 @@ public class PlayerNetwork : NetworkBehaviour
     private void OnSlidingChanged(bool previous, bool current)
     {
         Transform body = bodyRenderer != null ? bodyRenderer.transform : null;
-        if (body == null || motor == null || motor.IsDown)
+        if (body == null || motor == null || motor.IsDown || IsOwner)
         {
             return;
         }

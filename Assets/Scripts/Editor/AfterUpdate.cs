@@ -61,7 +61,7 @@ public static class AfterUpdate
 
         if (EditorPrefs.GetBool(PublishKey, false))
         {
-            ItchPublisher.PublishSaved();
+            ItchPublisher.PublishInBackground();
             return;
         }
 

@@ -133,6 +133,7 @@ public class FacilityGenerator : MonoBehaviour
 
         BuildFloors();
         BuildWalls();
+        BuildCornerPosts();
 
         foreach (FacilityRoom room in Layout.Rooms)
         {
@@ -340,6 +341,21 @@ public class FacilityGenerator : MonoBehaviour
         }
     }
 
+    private void BuildCornerPosts()
+    {
+        for (int floor = 0; floor < Layout.Floors; floor++)
+        {
+            for (int line = 0; line <= Layout.Columns; line++)
+            {
+                for (int row = 0; row <= Layout.Rows; row++)
+                {
+                    Vector3 position = new Vector3(line * CellSize - Half, floor * FloorHeight + WallHeight * 0.5f, row * CellSize - Half);
+                    CreateBlock("WallCorner", geometryRoot, position, Quaternion.identity, new Vector3(WallThickness, WallHeight, WallThickness), wallMaterial);
+                }
+            }
+        }
+    }
+
     private static bool NeedsFill(FacilityRoom a, FacilityRoom b, int floor)
     {
         return IsTallBelowTop(a, floor) || IsTallBelowTop(b, floor);
@@ -358,11 +374,11 @@ public class FacilityGenerator : MonoBehaviour
 
         if (!door)
         {
-            CreateBlock("Wall", geometryRoot, center, Quaternion.identity, WallScale(along, CellSize + WallThickness, height), wallMaterial);
+            CreateBlock("Wall", geometryRoot, center, Quaternion.identity, WallScale(along, CellSize - WallThickness, height), wallMaterial);
             return;
         }
 
-        float pieceLength = (CellSize - DoorWidth) * 0.5f + WallThickness * 0.5f;
+        float pieceLength = (CellSize - WallThickness - DoorWidth) * 0.5f;
         float pieceOffset = DoorWidth * 0.5f + pieceLength * 0.5f;
         CreateBlock("Wall_DoorSide", geometryRoot, center - along * pieceOffset, Quaternion.identity, WallScale(along, pieceLength, height), wallMaterial);
         CreateBlock("Wall_DoorSide", geometryRoot, center + along * pieceOffset, Quaternion.identity, WallScale(along, pieceLength, height), wallMaterial);
@@ -518,7 +534,7 @@ public class FacilityGenerator : MonoBehaviour
     private void BuildLadder(Vector3 center, Quaternion turn, float bottom, float top)
     {
         float height = top - bottom;
-        Vector3 boardLocal = new Vector3(0f, 0f, -0.075f);
+        Vector3 boardLocal = new Vector3(0f, 0f, -0.09f);
         Vector3 boardCenter = new Vector3(center.x, bottom + height * 0.5f, center.z) + turn * boardLocal;
         GameObject board = CreateBlock("Ladder", geometryRoot, boardCenter, turn, new Vector3(0.9f, height, 0.15f), wallMaterial);
         board.AddComponent<Ladder>();
@@ -534,12 +550,13 @@ public class FacilityGenerator : MonoBehaviour
     private void BuildPit(Vector3 center)
     {
         float wallLength = PitHalf * 2f + WallThickness * 2f;
-        float wallY = -PitDepth * 0.5f - SlabThickness * 0.5f;
-        float offset = PitHalf + WallThickness * 0.5f;
-        CreateBlock("PitWall", geometryRoot, center + new Vector3(offset, wallY, 0f), Quaternion.identity, new Vector3(WallThickness, PitDepth, wallLength), wallMaterial);
-        CreateBlock("PitWall", geometryRoot, center + new Vector3(-offset, wallY, 0f), Quaternion.identity, new Vector3(WallThickness, PitDepth, wallLength), wallMaterial);
-        CreateBlock("PitWall", geometryRoot, center + new Vector3(0f, wallY, offset), Quaternion.identity, new Vector3(wallLength, PitDepth, WallThickness), wallMaterial);
-        CreateBlock("PitWall", geometryRoot, center + new Vector3(0f, wallY, -offset), Quaternion.identity, new Vector3(wallLength, PitDepth, WallThickness), wallMaterial);
+        float pitWallHeight = PitDepth - SlabThickness - 0.02f;
+        float wallY = -SlabThickness - 0.02f - pitWallHeight * 0.5f;
+        float offset = PitHalf + WallThickness * 0.5f + 0.01f;
+        CreateBlock("PitWall", geometryRoot, center + new Vector3(offset, wallY, 0f), Quaternion.identity, new Vector3(WallThickness, pitWallHeight, wallLength), wallMaterial);
+        CreateBlock("PitWall", geometryRoot, center + new Vector3(-offset, wallY, 0f), Quaternion.identity, new Vector3(WallThickness, pitWallHeight, wallLength - 0.04f), wallMaterial);
+        CreateBlock("PitWall", geometryRoot, center + new Vector3(0f, wallY, offset), Quaternion.identity, new Vector3(wallLength - 0.04f, pitWallHeight, WallThickness), wallMaterial);
+        CreateBlock("PitWall", geometryRoot, center + new Vector3(0f, wallY, -offset), Quaternion.identity, new Vector3(wallLength - 0.04f, pitWallHeight, WallThickness), wallMaterial);
 
         Material bottomMaterial = new Material(wallMaterial != null ? wallMaterial : crateMaterial);
         bottomMaterial.name = "PitBottomRed";
@@ -548,7 +565,7 @@ public class FacilityGenerator : MonoBehaviour
 
         bool plankAlongX = decorRandom.Next(2) == 0;
         Vector3 plankSize = plankAlongX ? new Vector3(PitHalf * 2f + 1f, 0.25f, 1f) : new Vector3(1f, 0.25f, PitHalf * 2f + 1f);
-        CreateBlock("Plank", geometryRoot, center + Vector3.down * 0.125f, Quaternion.identity, plankSize, crateMaterial);
+        CreateBlock("Plank", geometryRoot, center + Vector3.up * (0.03f - plankSize.y * 0.5f), Quaternion.identity, plankSize, crateMaterial);
 
         GameObject killZone = new GameObject("PitKillZone");
         killZone.transform.SetParent(geometryRoot, false);

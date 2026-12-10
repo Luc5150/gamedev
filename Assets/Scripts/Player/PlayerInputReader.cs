@@ -120,6 +120,7 @@ public class PlayerInputReader : MonoBehaviour
         state.Jump = jumpAction.WasPressedThisFrame();
         state.Interact = interactAction.WasPressedThisFrame();
         state.Slide = slideAction.WasPressedThisFrame();
+        state.SlideHeld = slideAction.IsPressed();
         state.Leave = leaveAction.WasPressedThisFrame();
 
         if (Cursor.lockState == CursorLockMode.Locked)

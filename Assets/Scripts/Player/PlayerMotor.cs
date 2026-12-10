@@ -57,6 +57,7 @@ public class PlayerMotor : MonoBehaviour
     private Vector3 mantleTo;
 
     private bool sliding;
+    private bool wasGrounded = true;
     private float slideTimer;
     private float slideCooldownTimer;
     private Vector3 slideVelocity;
@@ -232,8 +233,11 @@ public class PlayerMotor : MonoBehaviour
         }
 
         bool grounded = controller.isGrounded;
+        bool justLanded = grounded && !wasGrounded;
+        wasGrounded = grounded;
         Vector3 flatVelocity = new Vector3(horizontalVelocity.x, 0f, horizontalVelocity.z);
-        if (state.Slide && grounded && slideCooldownTimer <= 0f && flatVelocity.magnitude > runSpeed * 0.6f)
+        bool wantsSlide = state.Slide || (justLanded && state.SlideHeld);
+        if (wantsSlide && grounded && slideCooldownTimer <= 0f && flatVelocity.magnitude > runSpeed * 0.4f)
         {
             StartSlide(flatVelocity);
             return;
@@ -322,7 +326,7 @@ public class PlayerMotor : MonoBehaviour
             return;
         }
 
-        if (slideTimer <= 0f && HasHeadroom())
+        if ((state.Slide || slideTimer <= 0f) && HasHeadroom())
         {
             EndSlide();
         }
@@ -331,6 +335,7 @@ public class PlayerMotor : MonoBehaviour
     private void EndSlide()
     {
         sliding = false;
+        wasGrounded = controller.isGrounded;
         slideCooldownTimer = slideCooldown;
         SetCrouched(false);
     }
