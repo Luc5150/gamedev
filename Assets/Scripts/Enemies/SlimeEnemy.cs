@@ -1,7 +1,8 @@
+using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 
-public class SlimeEnemy : NetworkBehaviour
+public class SlimeEnemy : NetworkBehaviour, IEnemyGoal
 {
     [SerializeField] private Transform visual;
     [SerializeField] private float gooInterval = 0.5f;
@@ -10,6 +11,9 @@ public class SlimeEnemy : NetworkBehaviour
     [SerializeField] private float smallScale = 0.55f;
     [SerializeField] private float wobbleSpeed = 5f;
     [SerializeField] private float wobbleAmount = 0.08f;
+    [SerializeField] private float patrolSpeed = 2.8f;
+    [SerializeField] private float alertPatrolSpeed = 4.5f;
+    [SerializeField] private float waypointReach = 2f;
 
     private readonly NetworkVariable<bool> isSmall = new NetworkVariable<bool>(false);
     private EnemyHealth health;
@@ -17,12 +21,20 @@ public class SlimeEnemy : NetworkBehaviour
     private Vector3 lastGoo = Vector3.one * 99999f;
     private Vector3 visualBaseScale;
     private Vector3 visualBasePosition;
+    private List<Vector3> patrol;
+    private int patrolIndex;
 
     public bool IsSmall => isSmall.Value;
 
     private void Awake()
     {
         health = GetComponent<EnemyHealth>();
+        EnemyChaser chaser = GetComponent<EnemyChaser>();
+        if (chaser != null)
+        {
+            chaser.GoalOverride = this;
+        }
+
         if (visual != null)
         {
             visualBaseScale = visual.localScale;
@@ -52,6 +64,48 @@ public class SlimeEnemy : NetworkBehaviour
         {
             health.Died -= OnDied;
         }
+    }
+
+    public bool TryGetGoal(out Vector3 goal, out float speed)
+    {
+        goal = transform.position;
+        bool alert = MissionState.Instance != null && MissionState.Instance.PartCollected;
+        speed = (alert ? alertPatrolSpeed : patrolSpeed) * (isSmall.Value ? 1.3f : 1f);
+
+        if (patrol == null || patrol.Count == 0)
+        {
+            patrol = FacilityGenerator.Instance != null ? FacilityGenerator.Instance.PatrolLoop(transform.position.y) : null;
+            if (patrol == null || patrol.Count == 0)
+            {
+                return false;
+            }
+
+            patrolIndex = ClosestPoint();
+        }
+
+        Vector3 offset = patrol[patrolIndex] - transform.position;
+        offset.y = 0f;
+        if (offset.magnitude <= waypointReach)
+        {
+            patrolIndex = (patrolIndex + 1) % patrol.Count;
+        }
+
+        goal = patrol[patrolIndex];
+        return true;
+    }
+
+    private int ClosestPoint()
+    {
+        int best = 0;
+        for (int i = 1; i < patrol.Count; i++)
+        {
+            if ((patrol[i] - transform.position).sqrMagnitude < (patrol[best] - transform.position).sqrMagnitude)
+            {
+                best = i;
+            }
+        }
+
+        return best;
     }
 
     private void OnSizeChanged(bool previous, bool current)
