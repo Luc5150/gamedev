@@ -343,7 +343,7 @@ public class NetworkMenu : MonoBehaviour
 
         if (manager.IsHost && !string.IsNullOrEmpty(joinCode))
         {
-            GUI.Label(new Rect(width - 260f, 10f, 250f, 30f), "Join code: " + joinCode);
+            GUI.Label(new Rect(width * 0.5f - 125f, 10f, 250f, 30f), "Join code: " + joinCode);
         }
 
         if (Cursor.lockState != CursorLockMode.Locked)
@@ -404,7 +404,7 @@ public class NetworkMenu : MonoBehaviour
     private void DrawPauseBox(float scale)
     {
         float screenHeight = Screen.height / scale;
-        Rect box = new Rect(20f, 60f, 420f, Mathf.Min(640f, screenHeight - 80f));
+        Rect box = new Rect(20f, 60f, 420f, Mathf.Min(560f, screenHeight - 200f));
         pauseBoxScreen = new Rect(box.x * scale, box.y * scale, box.width * scale, box.height * scale);
         pauseBoxVisible = true;
         GUILayout.BeginArea(box, GUI.skin.box);
