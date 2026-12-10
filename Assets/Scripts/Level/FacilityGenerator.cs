@@ -15,7 +15,6 @@ public class FacilityGenerator : MonoBehaviour
     public const float RampRun = 14f;
     public const float RampHalfWidth = 2.25f;
     public const float RampThickness = 0.4f;
-    public const float RailingHeight = 1f;
 
     [Header("Layout")]
     [SerializeField] private bool newLayoutEveryPlay = true;
@@ -241,11 +240,7 @@ public class FacilityGenerator : MonoBehaviour
                 AddPartPoint(secondCenter + across * 6f, room);
                 return;
             case FacilityRoomKind.Stairwell:
-                if (room.IsUpperStairwell)
-                {
-                    BuildRailings(center, turn);
-                }
-                else
+                if (!room.IsUpperStairwell)
                 {
                     BuildRamp(center, turn);
                 }
@@ -286,16 +281,6 @@ public class FacilityGenerator : MonoBehaviour
         Vector3 local = new Vector3(RampThickness * 0.5f * Mathf.Sin(radians), FloorHeight * 0.5f - RampThickness * 0.5f * Mathf.Cos(radians), 0f);
         Quaternion rotation = turn * Quaternion.Euler(0f, 0f, angle);
         CreateBlock("Ramp", geometryRoot, center + turn * local, rotation, new Vector3(length, RampThickness, RampHalfWidth * 2f), rampMaterial);
-    }
-
-    private void BuildRailings(Vector3 center, Quaternion turn)
-    {
-        float halfRun = RampRun * 0.5f;
-        float y = RailingHeight * 0.5f;
-        float railThickness = 0.2f;
-        CreateBlock("Railing", geometryRoot, center + turn * new Vector3(0f, y, RampHalfWidth + railThickness * 0.5f), turn, new Vector3(RampRun, RailingHeight, railThickness), rampMaterial);
-        CreateBlock("Railing", geometryRoot, center + turn * new Vector3(0f, y, -RampHalfWidth - railThickness * 0.5f), turn, new Vector3(RampRun, RailingHeight, railThickness), rampMaterial);
-        CreateBlock("Railing", geometryRoot, center + turn * new Vector3(-halfRun - railThickness * 0.5f, y, 0f), turn, new Vector3(railThickness, RailingHeight, RampHalfWidth * 2f + railThickness * 2f), rampMaterial);
     }
 
     private void SpawnEnemy(Vector3 position, Transform parent, FacilityRoom room)
