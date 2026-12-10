@@ -1,61 +1,10 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 
-public class DevScreen : MonoBehaviour
+public static class DevScreen
 {
-    private bool open;
-
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    private static void CreateOnStart()
+    public static void DrawControls()
     {
-        GameObject holder = new GameObject("DevScreen");
-        DontDestroyOnLoad(holder);
-        holder.AddComponent<DevScreen>();
-    }
-
-    private void Update()
-    {
-        Keyboard keyboard = Keyboard.current;
-        if (keyboard != null && keyboard.f1Key.wasPressedThisFrame)
-        {
-            SetOpen(!open);
-        }
-    }
-
-    private void OnDisable()
-    {
-        PlayerInputReader.DevScreenOpen = false;
-    }
-
-    private void SetOpen(bool value)
-    {
-        open = value;
-        PlayerInputReader.DevScreenOpen = open;
-        if (open)
-        {
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
-        }
-        else
-        {
-            DevSettings.Save();
-        }
-    }
-
-    private void OnGUI()
-    {
-        if (!open)
-        {
-            return;
-        }
-
-        float scale = Mathf.Max(1f, Screen.height / 720f);
-        GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
-
-        GUILayout.BeginArea(new Rect(10f, 60f, 360f, 470f), GUI.skin.box);
-        GUILayout.Label("DEV SCREEN   (F1 to close)");
-        GUILayout.Space(6f);
-
+        GUILayout.Label("DEV SETTINGS");
         GUILayout.Label("PLAYER (this PC, applies right away)");
         float walk = DevSettings.WalkSpeed;
         GUILayout.Label("Walk speed: " + walk.ToString("0.0"));
@@ -87,8 +36,8 @@ public class DevScreen : MonoBehaviour
         }
 
         GUILayout.Label("Saved on this PC.");
-        GUILayout.EndArea();
     }
+
 
     private static int CountSlider(string label, int value, int max)
     {

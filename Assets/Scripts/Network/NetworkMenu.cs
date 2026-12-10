@@ -25,6 +25,7 @@ public class NetworkMenu : MonoBehaviour
     private string status = string.Empty;
     private string localAddresses;
     private Rect pauseBoxScreen;
+    private Vector2 pauseScroll;
     private bool pauseBoxVisible;
     private bool busy;
     private string joinCode;
@@ -402,10 +403,12 @@ public class NetworkMenu : MonoBehaviour
 
     private void DrawPauseBox(float scale)
     {
-        Rect box = new Rect(20f, 120f, 420f, 230f);
+        float screenHeight = Screen.height / scale;
+        Rect box = new Rect(20f, 60f, 420f, Mathf.Min(640f, screenHeight - 80f));
         pauseBoxScreen = new Rect(box.x * scale, box.y * scale, box.width * scale, box.height * scale);
         pauseBoxVisible = true;
         GUILayout.BeginArea(box, GUI.skin.box);
+        pauseScroll = GUILayout.BeginScrollView(pauseScroll);
         if (manager.IsHost && !string.IsNullOrEmpty(joinCode))
         {
             if (bigLabel == null)
@@ -437,6 +440,9 @@ public class NetworkMenu : MonoBehaviour
         }
 
         GUILayout.Label("Click the game to keep playing.");
+        GUILayout.Space(12f);
+        DevScreen.DrawControls();
+        GUILayout.EndScrollView();
         GUILayout.EndArea();
     }
 }
