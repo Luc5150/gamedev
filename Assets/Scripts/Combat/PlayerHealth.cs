@@ -88,6 +88,16 @@ public class PlayerHealth : NetworkBehaviour
         return true;
     }
 
+    public void Kill()
+    {
+        if (!IsServer || IsDown)
+        {
+            return;
+        }
+
+        hitsLeft.Value = 0;
+    }
+
     public void ReviveFull()
     {
         if (!IsServer || !IsSpawned)

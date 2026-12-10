@@ -47,6 +47,7 @@ public class PlayerMotor : MonoBehaviour
     private PlayerHealth health;
 
     private bool climbing;
+    private bool onLadder;
     private Vector3 wallNormal;
     private float stamina;
     private float lungeTimer;
@@ -284,7 +285,7 @@ public class PlayerMotor : MonoBehaviour
             verticalVelocity = 0f;
         }
 
-        if (state.Climb && stamina >= regrabStamina && TryFindWall(transform.forward, out Vector3 normal))
+        if (state.Climb && TryFindWall(transform.forward, out Vector3 normal) && (onLadder || stamina >= regrabStamina))
         {
             StartClimb(normal);
         }
@@ -387,7 +388,7 @@ public class PlayerMotor : MonoBehaviour
 
     private void StepClimb(PlayerInputState state, float deltaTime)
     {
-        if (!state.Climb || stamina <= 0f || IsDown)
+        if (!state.Climb || (stamina <= 0f && !onLadder) || IsDown)
         {
             StopClimb();
             return;
@@ -402,7 +403,7 @@ public class PlayerMotor : MonoBehaviour
         Vector3 wallUp = Vector3.ProjectOnPlane(Vector3.up, wallNormal).normalized;
         Vector3 wallRight = Vector3.Cross(Vector3.up, -wallNormal).normalized;
         float slow = SlimeGoo.SpeedMultiplierAt(transform.position);
-        Vector3 move = (wallUp * state.Move.y + wallRight * state.Move.x) * climbSpeed * slow;
+        Vector3 move = (wallUp * state.Move.y + wallRight * state.Move.x) * climbSpeed * slow * (onLadder ? 1.5f : 1f);
         bool moving = state.Move.sqrMagnitude > 0.01f;
 
         if (lungeTimer > 0f)
@@ -411,7 +412,10 @@ public class PlayerMotor : MonoBehaviour
             move += wallUp * lungeSpeed;
         }
 
-        stamina -= (moving ? climbDrainMoving : climbDrainStill) * deltaTime;
+        if (!onLadder)
+        {
+            stamina -= (moving ? climbDrainMoving : climbDrainStill) * deltaTime;
+        }
 
         CollisionFlags flags = controller.Move((move - wallNormal * 0.5f) * deltaTime);
         if ((flags & CollisionFlags.Below) != 0 && state.Move.y < 0f)
@@ -447,6 +451,7 @@ public class PlayerMotor : MonoBehaviour
         Vector3 origin = transform.position + Vector3.up * ChestHeight;
         RaycastHit[] hits = Physics.RaycastAll(origin, direction.normalized, controller.radius + wallReach, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         float best = float.MaxValue;
+        bool ladder = false;
         foreach (RaycastHit hit in hits)
         {
             if (!IsClimbable(hit.collider) || Mathf.Abs(hit.normal.y) > 0.45f || hit.distance >= best)
@@ -456,6 +461,12 @@ public class PlayerMotor : MonoBehaviour
 
             best = hit.distance;
             normal = new Vector3(hit.normal.x, 0f, hit.normal.z).normalized;
+            ladder = hit.collider.GetComponent<Ladder>() != null;
+        }
+
+        if (best < float.MaxValue)
+        {
+            onLadder = ladder;
         }
 
         return best < float.MaxValue;
@@ -465,7 +476,7 @@ public class PlayerMotor : MonoBehaviour
     {
         top = Vector3.zero;
         Vector3 start = transform.position + Vector3.up * (ChestHeight + 1.2f) - wallNormal * (controller.radius + 0.6f);
-        if (!Physics.Raycast(start, Vector3.down, out RaycastHit hit, 1.6f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+        if (!Physics.Raycast(start, Vector3.down, out RaycastHit hit, 2.4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
         {
             return false;
         }
