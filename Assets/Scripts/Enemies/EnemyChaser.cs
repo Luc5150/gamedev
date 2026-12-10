@@ -10,15 +10,18 @@ public class EnemyChaser : MonoBehaviour
     [SerializeField] private float turnSpeed = 720f;
     [SerializeField] private float knockbackStunTime = 0.6f;
     [SerializeField] private float knockbackSlowdown = 18f;
+    [SerializeField] private RoomArea room;
 
     private Rigidbody body;
     private float stunTimer;
+    private Vector3 homePosition;
 
     public bool IsStunned => stunTimer > 0f;
 
     private void Awake()
     {
         body = GetComponent<Rigidbody>();
+        homePosition = transform.position;
         body.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
         body.interpolation = RigidbodyInterpolation.Interpolate;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
@@ -48,27 +51,39 @@ public class EnemyChaser : MonoBehaviour
         }
 
         PlayerMotor target = FindClosestPlayer();
-        if (target == null)
+        if (target != null)
+        {
+            MoveTowards(target.transform.position, CurrentSpeed(target), velocity);
+            return;
+        }
+
+        if (room != null)
+        {
+            MoveTowards(homePosition, CurrentSpeed(null), velocity);
+            return;
+        }
+
+        body.linearVelocity = new Vector3(0f, velocity.y, 0f);
+    }
+
+    private void MoveTowards(Vector3 point, float speed, Vector3 velocity)
+    {
+        Vector3 toPoint = point - transform.position;
+        toPoint.y = 0f;
+        float distance = toPoint.magnitude;
+
+        if (distance <= stopDistance)
         {
             body.linearVelocity = new Vector3(0f, velocity.y, 0f);
             return;
         }
 
-        Vector3 toTarget = target.transform.position - transform.position;
-        toTarget.y = 0f;
-        float distance = toTarget.magnitude;
-        Vector3 direction = distance > 0.001f ? toTarget / distance : transform.forward;
-
-        Vector3 desired = Vector3.zero;
-        if (distance > stopDistance)
-        {
-            desired = direction * CurrentSpeed(target);
-        }
-
+        Vector3 direction = toPoint / distance;
+        Vector3 desired = direction * speed;
         body.linearVelocity = new Vector3(desired.x, velocity.y, desired.z);
 
         Quaternion facing = Quaternion.LookRotation(direction, Vector3.up);
-        body.MoveRotation(Quaternion.RotateTowards(body.rotation, facing, turnSpeed * deltaTime));
+        body.MoveRotation(Quaternion.RotateTowards(body.rotation, facing, turnSpeed * Time.fixedDeltaTime));
     }
 
     public void Knockback(Vector3 launchVelocity)
@@ -91,6 +106,11 @@ public class EnemyChaser : MonoBehaviour
 
         foreach (PlayerMotor player in PlayerMotor.All)
         {
+            if (room != null && !room.Contains(player.transform.position))
+            {
+                continue;
+            }
+
             float distance = (player.transform.position - transform.position).sqrMagnitude;
             if (distance < closestDistance)
             {

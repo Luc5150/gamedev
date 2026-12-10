@@ -6,8 +6,10 @@ public class MissionState : MonoBehaviour
     public static MissionState Instance { get; private set; }
 
     public bool PartCollected { get; private set; }
+    public int PartsDelivered { get; private set; }
 
     public event Action PartCollectedChanged;
+    public event Action PartDelivered;
 
     private void Awake()
     {
@@ -37,7 +39,22 @@ public class MissionState : MonoBehaviour
         }
 
         PartCollected = true;
-        Debug.Log("Ship part collected. Enemies are now faster!");
+        Debug.Log("Ship part collected. Enemies are now faster! Bring it back to the flag.");
         PartCollectedChanged?.Invoke();
+    }
+
+    public bool DeliverPart()
+    {
+        if (!PartCollected)
+        {
+            return false;
+        }
+
+        PartCollected = false;
+        PartsDelivered++;
+        Debug.Log("Ship part delivered! Total delivered: " + PartsDelivered + ". Enemies are back to normal speed.");
+        PartCollectedChanged?.Invoke();
+        PartDelivered?.Invoke();
+        return true;
     }
 }

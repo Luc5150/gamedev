@@ -43,7 +43,7 @@ public static class TestRoomBuilder
         }
 
         EditorSceneManager.SaveScene(scene, ScenePath);
-        PutFirstInBuildList();
+        PutFirstInBuildList(ScenePath);
 
         Debug.Log("Test room built and saved to " + ScenePath);
     }
@@ -71,14 +71,14 @@ public static class TestRoomBuilder
         serialized.ApplyModifiedPropertiesWithoutUndo();
     }
 
-    private static void PutFirstInBuildList()
+    public static void PutFirstInBuildList(string scenePath)
     {
         List<EditorBuildSettingsScene> scenes = new List<EditorBuildSettingsScene>();
-        scenes.Add(new EditorBuildSettingsScene(ScenePath, true));
+        scenes.Add(new EditorBuildSettingsScene(scenePath, true));
 
         foreach (EditorBuildSettingsScene existing in EditorBuildSettings.scenes)
         {
-            if (existing.path != ScenePath)
+            if (existing.path != scenePath)
             {
                 scenes.Add(new EditorBuildSettingsScene(existing.path, false));
             }

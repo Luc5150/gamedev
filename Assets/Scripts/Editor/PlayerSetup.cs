@@ -41,14 +41,7 @@ public static class PlayerSetup
             }
         }
 
-        GameObject spawner = new GameObject(SpawnerName);
-        LocalPlayerSpawner spawnerComponent = spawner.AddComponent<LocalPlayerSpawner>();
-        SerializedObject serialized = new SerializedObject(spawnerComponent);
-        serialized.FindProperty("playerPrefab").objectReferenceValue = prefab;
-        Camera sceneCamera = Camera.main;
-        serialized.FindProperty("sceneCamera").objectReferenceValue = sceneCamera != null ? sceneCamera.gameObject : null;
-        serialized.FindProperty("playerIndex").intValue = 0;
-        serialized.ApplyModifiedPropertiesWithoutUndo();
+        AddSpawner(prefab);
 
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
@@ -58,7 +51,19 @@ public static class PlayerSetup
         return true;
     }
 
-    private static GameObject CreatePlayerPrefab()
+    public static void AddSpawner(GameObject prefab)
+    {
+        GameObject spawner = new GameObject(SpawnerName);
+        LocalPlayerSpawner spawnerComponent = spawner.AddComponent<LocalPlayerSpawner>();
+        SerializedObject serialized = new SerializedObject(spawnerComponent);
+        serialized.FindProperty("playerPrefab").objectReferenceValue = prefab;
+        Camera sceneCamera = Camera.main;
+        serialized.FindProperty("sceneCamera").objectReferenceValue = sceneCamera != null ? sceneCamera.gameObject : null;
+        serialized.FindProperty("playerIndex").intValue = 0;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    public static GameObject CreatePlayerPrefab()
     {
         if (!AssetDatabase.IsValidFolder(PrefabFolder))
         {

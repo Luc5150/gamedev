@@ -28,8 +28,8 @@ public static class EnemyTestSetup
         }
 
         new GameObject(MissionName).AddComponent<MissionState>();
-        CreateEnemy(new Vector3(0f, 0f, 6f));
-        CreatePickup(new Vector3(-7f, 0f, 7f));
+        CreateEnemy(EnemyName, new Vector3(0f, 0f, 6f));
+        CreatePickup(PickupName, new Vector3(-7f, 0f, 7f));
 
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
@@ -37,9 +37,9 @@ public static class EnemyTestSetup
         Debug.Log("Red enemy, ship part and MissionState added to TestRoom. Press Play to test.");
     }
 
-    private static void CreateEnemy(Vector3 position)
+    public static GameObject CreateEnemy(string name, Vector3 position)
     {
-        GameObject enemy = new GameObject(EnemyName);
+        GameObject enemy = new GameObject(name);
         enemy.transform.position = position;
         enemy.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
 
@@ -69,11 +69,12 @@ public static class EnemyTestSetup
         faceRenderer.sharedMaterial = GreyboxMaterials.GetOrCreate("EnemyFaceBlack", new Color(0.05f, 0.05f, 0.05f), faceRenderer);
 
         enemy.AddComponent<EnemyChaser>();
+        return enemy;
     }
 
-    private static void CreatePickup(Vector3 position)
+    public static ShipPartPickup CreatePickup(string name, Vector3 position)
     {
-        GameObject pickup = new GameObject(PickupName);
+        GameObject pickup = new GameObject(name);
         pickup.transform.position = position;
 
         GameObject visual = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -90,5 +91,6 @@ public static class EnemyTestSetup
         SerializedObject serialized = new SerializedObject(component);
         serialized.FindProperty("visual").objectReferenceValue = visual.transform;
         serialized.ApplyModifiedPropertiesWithoutUndo();
+        return component;
     }
 }
