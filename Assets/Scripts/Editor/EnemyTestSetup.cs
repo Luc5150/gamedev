@@ -69,6 +69,11 @@ public static class EnemyTestSetup
         faceRenderer.sharedMaterial = GreyboxMaterials.GetOrCreate("EnemyFaceBlack", new Color(0.05f, 0.05f, 0.05f), faceRenderer);
 
         enemy.AddComponent<EnemyChaser>();
+        EnemyHealth health = enemy.AddComponent<EnemyHealth>();
+        SerializedObject healthSerialized = new SerializedObject(health);
+        healthSerialized.FindProperty("popColorSource").objectReferenceValue = bodyRenderer;
+        healthSerialized.ApplyModifiedPropertiesWithoutUndo();
+        enemy.AddComponent<EnemyContactDamage>();
         return enemy;
     }
 

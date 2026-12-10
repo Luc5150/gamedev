@@ -1,15 +1,24 @@
 using System;
+using System.Collections;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 public class MissionState : MonoBehaviour
 {
+    [SerializeField] private int pointsPerPart = 5;
+    [SerializeField] private float resetDelay = 2f;
+
+    private bool resetting;
+
     public static MissionState Instance { get; private set; }
 
     public bool PartCollected { get; private set; }
     public int PartsDelivered { get; private set; }
+    public int Score { get; private set; }
 
     public event Action PartCollectedChanged;
     public event Action PartDelivered;
+    public event Action ScoreChanged;
 
     private void Awake()
     {
@@ -55,6 +64,49 @@ public class MissionState : MonoBehaviour
         Debug.Log("Ship part delivered! Total delivered: " + PartsDelivered + ". Enemies are back to normal speed.");
         PartCollectedChanged?.Invoke();
         PartDelivered?.Invoke();
+        AddScore(pointsPerPart);
         return true;
+    }
+
+    public void AddScore(int amount)
+    {
+        if (amount <= 0)
+        {
+            return;
+        }
+
+        Score += amount;
+        ScoreChanged?.Invoke();
+    }
+
+    public void ReportPlayerDown()
+    {
+        if (resetting)
+        {
+            return;
+        }
+
+        foreach (PlayerHealth player in PlayerHealth.All)
+        {
+            if (!player.IsDown)
+            {
+                return;
+            }
+        }
+
+        resetting = true;
+        Debug.Log("Everyone is down. Resetting the game in " + resetDelay + " seconds.");
+        StartCoroutine(ResetAfterDelay());
+    }
+
+    private IEnumerator ResetAfterDelay()
+    {
+        yield return new WaitForSeconds(resetDelay);
+        ResetGameNow();
+    }
+
+    public static void ResetGameNow()
+    {
+        SceneManager.LoadScene(SceneManager.GetActiveScene().path);
     }
 }

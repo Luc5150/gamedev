@@ -1,0 +1,48 @@
+using UnityEngine;
+
+public class EnemyContactDamage : MonoBehaviour
+{
+    [SerializeField] private int damage = 1;
+    [SerializeField] private float reach = 1.6f;
+    [SerializeField] private float heightReach = 1.8f;
+    [SerializeField] private float cooldown = 1f;
+
+    private EnemyChaser chaser;
+    private float cooldownTimer;
+
+    private void Awake()
+    {
+        chaser = GetComponent<EnemyChaser>();
+    }
+
+    private void Update()
+    {
+        if (cooldownTimer > 0f)
+        {
+            cooldownTimer -= Time.deltaTime;
+            return;
+        }
+
+        if (chaser != null && chaser.IsStunned)
+        {
+            return;
+        }
+
+        foreach (PlayerHealth player in PlayerHealth.All)
+        {
+            Vector3 offset = player.transform.position - transform.position;
+            float heightDifference = Mathf.Abs(offset.y);
+            offset.y = 0f;
+            if (offset.magnitude > reach || heightDifference > heightReach)
+            {
+                continue;
+            }
+
+            if (player.TakeHit(damage))
+            {
+                cooldownTimer = cooldown;
+                return;
+            }
+        }
+    }
+}

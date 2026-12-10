@@ -114,23 +114,54 @@ public static class PlayerSetup
         weaponPivot.transform.localPosition = new Vector3(0.4f, -0.35f, 0.45f);
         weaponPivot.transform.localRotation = Quaternion.Euler(-40f, -15f, 0f);
 
-        GameObject bat = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        bat.name = "Bat";
+        GameObject bat = new GameObject("Bat");
         bat.transform.SetParent(weaponPivot.transform, false);
-        bat.transform.localPosition = new Vector3(0f, 0f, 0.45f);
-        bat.transform.localScale = new Vector3(0.08f, 0.08f, 0.9f);
-        Object.DestroyImmediate(bat.GetComponent<Collider>());
-        bat.GetComponent<Renderer>().sharedMaterial = GreyboxMaterials.GetOrCreate("BatBrown", new Color(0.45f, 0.28f, 0.12f), bat.GetComponent<Renderer>());
+        CreateWeaponPart("Stick", bat.transform, new Vector3(0f, 0f, 0.45f), new Vector3(0.08f, 0.08f, 0.9f), "BatBrown", new Color(0.45f, 0.28f, 0.12f));
+
+        GameObject club = new GameObject("Club");
+        club.transform.SetParent(weaponPivot.transform, false);
+        CreateWeaponPart("Handle", club.transform, new Vector3(0f, 0f, 0.3f), new Vector3(0.07f, 0.07f, 0.6f), "WeaponHandleDark", new Color(0.15f, 0.15f, 0.18f));
+        CreateWeaponPart("Head", club.transform, new Vector3(0f, 0f, 0.8f), new Vector3(0.2f, 0.2f, 0.45f), "ClubSteelBlue", new Color(0.35f, 0.55f, 0.85f));
+
+        GameObject hammer = new GameObject("Hammer");
+        hammer.transform.SetParent(weaponPivot.transform, false);
+        CreateWeaponPart("Handle", hammer.transform, new Vector3(0f, 0f, 0.45f), new Vector3(0.08f, 0.08f, 0.9f), "WeaponHandleDark", new Color(0.15f, 0.15f, 0.18f));
+        CreateWeaponPart("Head", hammer.transform, new Vector3(0f, 0f, 0.95f), new Vector3(0.6f, 0.3f, 0.3f), "HammerPurple", new Color(0.6f, 0.2f, 0.85f));
+        club.SetActive(false);
+        hammer.SetActive(false);
 
         PlayerMelee melee = player.AddComponent<PlayerMelee>();
         SerializedObject meleeSerialized = new SerializedObject(melee);
         meleeSerialized.FindProperty("input").objectReferenceValue = input;
         meleeSerialized.FindProperty("aimOrigin").objectReferenceValue = cameraRoot.transform;
         meleeSerialized.FindProperty("weaponPivot").objectReferenceValue = weaponPivot.transform;
+        SerializedProperty visuals = meleeSerialized.FindProperty("tierVisuals");
+        visuals.arraySize = 3;
+        visuals.GetArrayElementAtIndex(0).objectReferenceValue = bat;
+        visuals.GetArrayElementAtIndex(1).objectReferenceValue = club;
+        visuals.GetArrayElementAtIndex(2).objectReferenceValue = hammer;
         meleeSerialized.ApplyModifiedPropertiesWithoutUndo();
+
+        PlayerHealth health = player.AddComponent<PlayerHealth>();
+        PlayerHud hud = player.AddComponent<PlayerHud>();
+        SerializedObject hudSerialized = new SerializedObject(hud);
+        hudSerialized.FindProperty("health").objectReferenceValue = health;
+        hudSerialized.ApplyModifiedPropertiesWithoutUndo();
 
         GameObject prefab = PrefabUtility.SaveAsPrefabAsset(player, PrefabPath);
         Object.DestroyImmediate(player);
         return prefab;
+    }
+
+    private static void CreateWeaponPart(string name, Transform parent, Vector3 position, Vector3 scale, string materialName, Color color)
+    {
+        GameObject part = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        part.name = name;
+        part.transform.SetParent(parent, false);
+        part.transform.localPosition = position;
+        part.transform.localScale = scale;
+        Object.DestroyImmediate(part.GetComponent<Collider>());
+        Renderer renderer = part.GetComponent<Renderer>();
+        renderer.sharedMaterial = GreyboxMaterials.GetOrCreate(materialName, color, renderer);
     }
 }

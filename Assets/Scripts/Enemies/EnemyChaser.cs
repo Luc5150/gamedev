@@ -183,6 +183,23 @@ public class EnemyChaser : MonoBehaviour
         stunTimer = knockbackStunTime;
     }
 
+    public void ResetAfterRespawn()
+    {
+        stunTimer = 0f;
+        repathTimer = 0f;
+
+        if (!useAgent)
+        {
+            body.isKinematic = false;
+            body.linearVelocity = Vector3.zero;
+            return;
+        }
+
+        agent.enabled = false;
+        body.isKinematic = false;
+        EnterAgentMode();
+    }
+
     private float CurrentSpeed(PlayerMotor target)
     {
         float playerSpeed = target != null ? target.RunSpeed : fallbackPlayerSpeed;

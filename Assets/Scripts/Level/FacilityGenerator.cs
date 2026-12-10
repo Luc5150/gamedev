@@ -28,6 +28,7 @@ public class FacilityGenerator : MonoBehaviour
     [Header("Spawning")]
     [SerializeField] private GameObject enemyPrefab;
     [SerializeField] private ShipPartPickup pickup;
+    [SerializeField] private int sideItemCount = 5;
 
     [Header("Materials")]
     [SerializeField] private Material floorMaterial;
@@ -36,12 +37,14 @@ public class FacilityGenerator : MonoBehaviour
     [SerializeField] private Material wallMaterial;
     [SerializeField] private Material rampMaterial;
     [SerializeField] private Material crateMaterial;
+    [SerializeField] private Material sideItemMaterial;
 
     private Transform geometryRoot;
     private Transform markersRoot;
     private NavMeshDataInstance navMeshInstance;
     private System.Random decorRandom;
     private readonly List<Transform> partPoints = new List<Transform>();
+    private readonly List<Vector3> sideItemPoints = new List<Vector3>();
 
     public FacilityLayout Layout { get; private set; }
 
@@ -65,6 +68,7 @@ public class FacilityGenerator : MonoBehaviour
         Layout = FacilityLayout.Generate(layoutSeed, columns, rows, stairwells, hallsPerFloor, extraDoorChance);
         decorRandom = new System.Random(layoutSeed ^ 0x5f3759df);
         partPoints.Clear();
+        sideItemPoints.Clear();
 
         geometryRoot = new GameObject("Geometry").transform;
         geometryRoot.SetParent(transform, false);
@@ -83,6 +87,7 @@ public class FacilityGenerator : MonoBehaviour
 
         BakeNavMesh();
         SetUpPartSpawner();
+        SpawnSideItems();
 
         Debug.Log("Facility generated with seed " + layoutSeed + ": " + Layout.Rooms.Count + " rooms on 2 floors. Type this seed into the FacilityGenerator and untick New Layout Every Play to replay this layout.");
     }
@@ -213,6 +218,7 @@ public class FacilityGenerator : MonoBehaviour
         Quaternion turn = Quaternion.Euler(0f, room.Rotation * 90f, 0f);
         Vector3 enemyLocal = Vector3.zero;
         Vector3 partLocal = new Vector3(-6.5f, 0f, 6.5f);
+        Vector3 sideLocal = new Vector3(6.5f, 0f, -6.5f);
 
         switch (room.Kind)
         {
@@ -225,9 +231,11 @@ public class FacilityGenerator : MonoBehaviour
                 }
 
                 partLocal = new Vector3(-7.5f, 0f, 7.5f);
+                sideLocal = new Vector3(7.5f, 0f, -7.5f);
                 break;
             case FacilityRoomKind.Crates:
                 BuildCrates(center, turn);
+                sideLocal = new Vector3(-3f, 0f, 3f);
                 break;
             case FacilityRoomKind.Hall:
                 Vector2Int secondCell = room.Cells[1];
@@ -238,6 +246,7 @@ public class FacilityGenerator : MonoBehaviour
                 CreateBlock("HallPillar", geometryRoot, seam - across * 5f + Vector3.up * WallHeight * 0.5f, Quaternion.identity, new Vector3(1.5f, WallHeight, 1.5f), wallMaterial);
                 SpawnEnemy(center, enemiesRoot, room);
                 AddPartPoint(secondCenter + across * 6f, room);
+                sideItemPoints.Add(center - across * 6f);
                 return;
             case FacilityRoomKind.Stairwell:
                 if (!room.IsUpperStairwell)
@@ -247,11 +256,13 @@ public class FacilityGenerator : MonoBehaviour
 
                 enemyLocal = new Vector3(0f, 0f, 6f);
                 partLocal = new Vector3(0f, 0f, -6.5f);
+                sideLocal = new Vector3(7f, 0f, 6f);
                 break;
         }
 
         SpawnEnemy(center + turn * enemyLocal, enemiesRoot, room);
         AddPartPoint(center + turn * partLocal, room);
+        sideItemPoints.Add(center + turn * sideLocal);
     }
 
     private void BuildCrates(Vector3 center, Quaternion turn)
@@ -313,6 +324,41 @@ public class FacilityGenerator : MonoBehaviour
 
         PartSpawner spawner = gameObject.AddComponent<PartSpawner>();
         spawner.Configure(pickup, partPoints.ToArray());
+    }
+
+    private void SpawnSideItems()
+    {
+        Transform itemsRoot = new GameObject("SideItems").transform;
+        itemsRoot.SetParent(transform, false);
+
+        for (int i = sideItemPoints.Count - 1; i > 0; i--)
+        {
+            int swap = decorRandom.Next(i + 1);
+            Vector3 temporary = sideItemPoints[i];
+            sideItemPoints[i] = sideItemPoints[swap];
+            sideItemPoints[swap] = temporary;
+        }
+
+        int count = Mathf.Min(sideItemCount, sideItemPoints.Count);
+        for (int i = 0; i < count; i++)
+        {
+            GameObject item = new GameObject("SideItem_" + (i + 1));
+            item.transform.SetParent(itemsRoot, false);
+            item.transform.position = sideItemPoints[i];
+
+            GameObject visual = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            visual.name = "Visual";
+            visual.transform.SetParent(item.transform, false);
+            visual.transform.localPosition = new Vector3(0f, 0.8f, 0f);
+            visual.transform.localScale = Vector3.one * 0.45f;
+            Destroy(visual.GetComponent<Collider>());
+            if (sideItemMaterial != null)
+            {
+                visual.GetComponent<Renderer>().sharedMaterial = sideItemMaterial;
+            }
+
+            item.AddComponent<SideItemPickup>().Configure(visual.transform);
+        }
     }
 
     private void BakeNavMesh()

@@ -78,6 +78,7 @@ public static class ProceduralFacilityBuilder
         serialized.FindProperty("wallMaterial").objectReferenceValue = GreyboxMaterials.GetOrCreate("WallLightGrey", new Color(0.82f, 0.82f, 0.82f), renderer);
         serialized.FindProperty("rampMaterial").objectReferenceValue = GreyboxMaterials.GetOrCreate("RampOrange", new Color(0.95f, 0.55f, 0.15f), renderer);
         serialized.FindProperty("crateMaterial").objectReferenceValue = GreyboxMaterials.GetOrCreate("CrateBrown", new Color(0.5f, 0.35f, 0.2f), renderer);
+        serialized.FindProperty("sideItemMaterial").objectReferenceValue = GreyboxMaterials.GetOrCreate("SideItemCyan", new Color(0.1f, 0.9f, 0.95f), renderer);
 
         Object.DestroyImmediate(template);
     }

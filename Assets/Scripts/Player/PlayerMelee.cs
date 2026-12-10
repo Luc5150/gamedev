@@ -1,16 +1,31 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
 public class PlayerMelee : MonoBehaviour
 {
+    [Serializable]
+    public struct MeleeTier
+    {
+        public string name;
+        public int damage;
+        public float knockbackSpeed;
+        public float knockbackLift;
+    }
+
     [SerializeField] private PlayerInputReader input;
     [SerializeField] private Transform aimOrigin;
     [SerializeField] private Transform weaponPivot;
     [SerializeField] private float cooldown = 0.45f;
     [SerializeField] private float reach = 1.6f;
     [SerializeField] private float hitRadius = 1f;
-    [SerializeField] private float knockbackSpeed = 16f;
-    [SerializeField] private float knockbackLift = 5f;
+    [SerializeField] private MeleeTier[] tiers =
+    {
+        new MeleeTier { name = "Bat", damage = 2, knockbackSpeed = 16f, knockbackLift = 5f },
+        new MeleeTier { name = "Club", damage = 5, knockbackSpeed = 26f, knockbackLift = 7f },
+        new MeleeTier { name = "Hammer", damage = 10, knockbackSpeed = 30f, knockbackLift = 8f }
+    };
+    [SerializeField] private GameObject[] tierVisuals;
     [SerializeField] private float swingDuration = 0.25f;
     [SerializeField] private Vector3 restAngles = new Vector3(-40f, -15f, 0f);
     [SerializeField] private Vector3 swingAngles = new Vector3(50f, -70f, 0f);
@@ -18,6 +33,16 @@ public class PlayerMelee : MonoBehaviour
     private readonly HashSet<EnemyChaser> enemiesHit = new HashSet<EnemyChaser>();
     private float cooldownTimer;
     private float swingTimer;
+    private int shownTier = -1;
+
+    public int CurrentTier
+    {
+        get
+        {
+            int delivered = MissionState.Instance != null ? MissionState.Instance.PartsDelivered : 0;
+            return Mathf.Clamp(delivered, 0, tiers.Length - 1);
+        }
+    }
 
     private void Awake()
     {
@@ -35,6 +60,7 @@ public class PlayerMelee : MonoBehaviour
     private void Update()
     {
         cooldownTimer -= Time.deltaTime;
+        ShowTier(CurrentTier);
 
         if (input != null && input.Current.Attack && cooldownTimer <= 0f)
         {
@@ -46,8 +72,26 @@ public class PlayerMelee : MonoBehaviour
         AnimateWeapon();
     }
 
+    private void ShowTier(int tier)
+    {
+        if (tier == shownTier || tierVisuals == null)
+        {
+            return;
+        }
+
+        shownTier = tier;
+        for (int i = 0; i < tierVisuals.Length; i++)
+        {
+            if (tierVisuals[i] != null)
+            {
+                tierVisuals[i].SetActive(i == tier);
+            }
+        }
+    }
+
     private void Swing()
     {
+        MeleeTier tier = tiers[CurrentTier];
         Vector3 center = aimOrigin.position + aimOrigin.forward * reach;
         Collider[] hits = Physics.OverlapSphere(center, hitRadius, ~0, QueryTriggerInteraction.Ignore);
 
@@ -67,7 +111,13 @@ public class PlayerMelee : MonoBehaviour
                 direction = transform.forward;
             }
 
-            Vector3 launch = direction.normalized * knockbackSpeed + Vector3.up * knockbackLift;
+            EnemyHealth health = enemy.GetComponent<EnemyHealth>();
+            if (health != null && health.TakeDamage(tier.damage))
+            {
+                continue;
+            }
+
+            Vector3 launch = direction.normalized * tier.knockbackSpeed + Vector3.up * tier.knockbackLift;
             enemy.Knockback(launch);
         }
     }
