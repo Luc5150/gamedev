@@ -2,8 +2,10 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 public static class TestBuildTools
 {
@@ -39,9 +41,13 @@ public static class TestBuildTools
             return;
         }
 
-        foreach (string extra in Directory.GetDirectories(folder, "*DoNotShip*"))
+        foreach (string extra in Directory.GetDirectories(folder))
         {
-            Directory.Delete(extra, true);
+            string name = Path.GetFileName(extra);
+            if (name.Contains("DoNotShip") || name.Contains("DontShip") || name == "D3D12")
+            {
+                Directory.Delete(extra, true);
+            }
         }
 
         if (File.Exists(zipPath))
@@ -50,9 +56,10 @@ public static class TestBuildTools
         }
 
         ZipFile.CreateFromDirectory(folder, zipPath, System.IO.Compression.CompressionLevel.Optimal, true);
-        UnityEngine.Debug.Log("Zip for your friend is ready: " + zipPath);
+        string size = (new FileInfo(zipPath).Length / (1024f * 1024f)).ToString("0.0") + " MB";
+        UnityEngine.Debug.Log("Zip for your friend is ready (" + size + "): " + zipPath);
         Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + zipPath + "\"") { UseShellExecute = true });
-        EditorUtility.DisplayDialog("Build Zip For Friend", "Done! The zip is here:\n" + zipPath + "\n\nSend it to your friend. They unzip it and run SpaceGame.exe.", "OK");
+        EditorUtility.DisplayDialog("Build Zip For Friend", "Done! The zip is " + size + " and it is here:\n" + zipPath + "\n\nSend it to your friend. They unzip it and run SpaceGame.exe.", "OK");
     }
 
     private static bool BuildTo(string exePath)
@@ -76,6 +83,9 @@ public static class TestBuildTools
         PlayerSettings.runInBackground = true;
         PlayerSettings.forceSingleInstance = false;
         PlayerSettings.visibleInBackground = true;
+        PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.Standalone, ManagedStrippingLevel.Medium);
+        PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64, false);
+        PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64, new[] { GraphicsDeviceType.Direct3D11 });
 
         BuildPlayerOptions options = new BuildPlayerOptions
         {
