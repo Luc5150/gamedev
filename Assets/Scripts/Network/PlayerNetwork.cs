@@ -18,6 +18,8 @@ public class PlayerNetwork : NetworkBehaviour
 
     [SerializeField] private Behaviour[] localOnlyParts;
 
+    private const float FallLimit = -30f;
+
     private readonly NetworkVariable<int> playerIndex = new NetworkVariable<int>(-1);
     private PlayerMotor motor;
     private NetworkTransform networkTransform;
@@ -73,6 +75,14 @@ public class PlayerNetwork : NetworkBehaviour
             Local = this;
             Pose spot = CurrentSpawnSpot();
             motor.Teleport(spot.position, spot.rotation.eulerAngles.y);
+        }
+    }
+
+    private void Update()
+    {
+        if (IsSpawned && IsOwner && transform.position.y < FallLimit)
+        {
+            MoveToSpawn();
         }
     }
 

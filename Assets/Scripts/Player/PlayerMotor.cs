@@ -14,7 +14,10 @@ public class PlayerMotor : MonoBehaviour
     [SerializeField] private float coyoteTime = 0.12f;
     [SerializeField] private float jumpBufferTime = 0.12f;
 
+    private const float GroundWaitLimit = 5f;
+
     private CharacterController controller;
+    private float groundWaitTimer;
     private Vector3 horizontalVelocity;
     private float verticalVelocity;
     private float coyoteTimer;
@@ -29,6 +32,7 @@ public class PlayerMotor : MonoBehaviour
     public bool IsGrounded => controller.isGrounded;
     public bool IsLocallyControlled => locallyControlled;
     public bool Frozen { get; set; }
+    public bool WaitingForGround => groundWaitTimer > 0f;
     public PlayerHealth Health => health;
     public bool IsDown => health != null && health.IsDown;
 
@@ -59,6 +63,12 @@ public class PlayerMotor : MonoBehaviour
             return;
         }
 
+        if (groundWaitTimer > 0f)
+        {
+            groundWaitTimer = HasGroundBelow() ? 0f : groundWaitTimer - Time.deltaTime;
+            return;
+        }
+
         PlayerInputState state = input != null && input.enabled && !Frozen ? input.Current : default;
         Simulate(state, Time.deltaTime);
     }
@@ -75,8 +85,25 @@ public class PlayerMotor : MonoBehaviour
         controller.enabled = false;
         transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
         controller.enabled = true;
+        Physics.SyncTransforms();
         horizontalVelocity = Vector3.zero;
         verticalVelocity = 0f;
+        groundWaitTimer = GroundWaitLimit;
+    }
+
+    private bool HasGroundBelow()
+    {
+        Physics.SyncTransforms();
+        RaycastHit[] hits = Physics.RaycastAll(transform.position + Vector3.up, Vector3.down, 4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        foreach (RaycastHit hit in hits)
+        {
+            if (hit.collider != controller && !hit.collider.transform.IsChildOf(transform))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public void Simulate(PlayerInputState state, float deltaTime)
