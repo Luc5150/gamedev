@@ -63,7 +63,7 @@ public static class TurretSounds
             {
                 float time = (float)i / SampleRate;
                 float envelope = Mathf.Min(1f, i / 200f) * Mathf.Min(1f, (count - i) / 400f);
-                data[first + i] = Mathf.Sin(2f * Mathf.PI * pitch * time) * envelope * 0.45f;
+                data[first + i] = Mathf.Sin(2f * Mathf.PI * pitch * time) * envelope * 0.12f;
             }
         }
 

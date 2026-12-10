@@ -7,29 +7,56 @@ public class ReturnFlag : MonoBehaviour
 
     private void Update()
     {
-        if (MissionState.Instance == null || !MissionState.Instance.PartCollected)
+        MissionState mission = MissionState.Instance;
+        if (mission == null)
         {
             return;
         }
 
+        if (mission.PartCollected)
+        {
+            TryDeliverPart(mission);
+        }
+
+        if (mission.RunGoalReached && AnyPlayerAtFlag())
+        {
+            mission.CompleteRun();
+        }
+    }
+
+    private void TryDeliverPart(MissionState mission)
+    {
         foreach (ShipPartPickup pickup in ShipPartPickup.All)
         {
             PlayerMotor carrier = pickup.Carrier;
-            if (carrier == null)
-            {
-                continue;
-            }
-
-            Vector3 offset = carrier.transform.position - transform.position;
-            float heightDifference = Mathf.Abs(offset.y);
-            offset.y = 0f;
-            if (offset.magnitude <= deliverRadius && heightDifference <= deliverHeight)
+            if (carrier != null && IsAtFlag(carrier.transform.position))
             {
                 pickup.Deliver();
-                MissionState.Instance.DeliverPart();
+                mission.DeliverPart();
                 return;
             }
         }
+    }
+
+    private bool AnyPlayerAtFlag()
+    {
+        foreach (PlayerMotor player in PlayerMotor.All)
+        {
+            if (IsAtFlag(player.transform.position))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool IsAtFlag(Vector3 position)
+    {
+        Vector3 offset = position - transform.position;
+        float heightDifference = Mathf.Abs(offset.y);
+        offset.y = 0f;
+        return offset.magnitude <= deliverRadius && heightDifference <= deliverHeight;
     }
 
     private void OnDrawGizmos()
