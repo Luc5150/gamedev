@@ -41,14 +41,7 @@ public static class TestBuildTools
             return;
         }
 
-        foreach (string extra in Directory.GetDirectories(folder))
-        {
-            string name = Path.GetFileName(extra);
-            if (name.Contains("DoNotShip") || name.Contains("DontShip") || name == "D3D12")
-            {
-                Directory.Delete(extra, true);
-            }
-        }
+        RemoveExtras(folder);
 
         if (File.Exists(zipPath))
         {
@@ -62,7 +55,19 @@ public static class TestBuildTools
         EditorUtility.DisplayDialog("Build Zip For Friend", "Done! The zip is " + size + " and it is here:\n" + zipPath + "\n\nSend it to your friend. They unzip it and run SpaceGame.exe.", "OK");
     }
 
-    private static bool BuildTo(string exePath)
+    public static void RemoveExtras(string folder)
+    {
+        foreach (string extra in Directory.GetDirectories(folder))
+        {
+            string name = Path.GetFileName(extra);
+            if (name.Contains("DoNotShip") || name.Contains("DontShip") || name == "D3D12")
+            {
+                Directory.Delete(extra, true);
+            }
+        }
+    }
+
+    public static bool BuildTo(string exePath)
     {
         if (EditorApplication.isPlaying)
         {
