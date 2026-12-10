@@ -497,11 +497,18 @@ public class FacilityGenerator : MonoBehaviour
             order[swap] = temporary;
         }
 
+        int redCount = 0;
         for (int i = 0; i < order.Count; i++)
         {
             int spot = order[i];
             GameObject prefab = enemyPrefab;
             string kind = "Enemy";
+            bool special = i < stalkersPerRun + slimesPerRun;
+            if (!special && redCount++ % 2 == 1)
+            {
+                continue;
+            }
+
             if (i < stalkersPerRun && stalkerPrefab != null)
             {
                 prefab = stalkerPrefab;
@@ -524,6 +531,44 @@ public class FacilityGenerator : MonoBehaviour
             networkObject.Spawn(true);
             networkedSpawns.Add(networkObject);
         }
+    }
+
+    public List<Vector3> PatrolLoop(float height)
+    {
+        List<Vector3> points = new List<Vector3>();
+        if (Layout == null)
+        {
+            return points;
+        }
+
+        int floor = Mathf.Clamp(Mathf.RoundToInt(height / FloorHeight), 0, Layout.Floors - 1);
+        Vector3 middle = Vector3.zero;
+        foreach (FacilityRoom room in Layout.Rooms)
+        {
+            if (room.Floor != floor)
+            {
+                continue;
+            }
+
+            Vector3 center = Vector3.zero;
+            foreach (Vector2Int cell in room.Cells)
+            {
+                center += CellCenter(cell.x, cell.y, floor);
+            }
+
+            center /= room.Cells.Count;
+            points.Add(center);
+            middle += center;
+        }
+
+        if (points.Count == 0)
+        {
+            return points;
+        }
+
+        middle /= points.Count;
+        points.Sort((a, b) => Mathf.Atan2(a.z - middle.z, a.x - middle.x).CompareTo(Mathf.Atan2(b.z - middle.z, b.x - middle.x)));
+        return points;
     }
 
     public void SpawnSmallSlime(Vector3 position, Quaternion rotation)

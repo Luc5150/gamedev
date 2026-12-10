@@ -6,7 +6,7 @@ public class PlayerGrapple : NetworkBehaviour
     [SerializeField] private PlayerInputReader input;
     [SerializeField] private Transform aimOrigin;
     [SerializeField] private float range = 30f;
-    [SerializeField] private float cooldown = 4f;
+    [SerializeField] private float cooldown = 0f;
     [SerializeField] private float selfPullSpeed = 24f;
     [SerializeField] private float playerPullSpeed = 16f;
     [SerializeField] private float pullTimeLimit = 1.6f;
@@ -113,7 +113,7 @@ public class PlayerGrapple : NetworkBehaviour
         {
             ShowRope(origin + direction * range, null, 0.2f);
             RopeRpc(origin + direction * range, 0.2f);
-            cooldownTimer = 0.5f;
+            cooldownTimer = cooldown;
             return;
         }
 
