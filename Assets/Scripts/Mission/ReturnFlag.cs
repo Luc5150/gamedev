@@ -58,7 +58,7 @@ public class ReturnFlag : MonoBehaviour
         prompt.anchor = TextAnchor.MiddleCenter;
         prompt.alignment = TextAlignment.Center;
         prompt.color = new Color(1f, 0.9f, 0.3f);
-        promptObject.GetComponent<MeshRenderer>().sharedMaterial = font.material;
+        promptObject.GetComponent<MeshRenderer>().sharedMaterial = WorldTextMaterial.For(font);
     }
 
     private void OnDestroy()

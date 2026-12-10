@@ -320,7 +320,7 @@ public class ShipHub : MonoBehaviour
         label.anchor = TextAnchor.MiddleCenter;
         label.alignment = TextAlignment.Center;
         label.color = color;
-        labelObject.GetComponent<MeshRenderer>().sharedMaterial = font.material;
+        labelObject.GetComponent<MeshRenderer>().sharedMaterial = WorldTextMaterial.For(font);
         return label;
     }
 
