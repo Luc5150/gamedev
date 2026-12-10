@@ -5,9 +5,9 @@ using UnityEngine;
 public class SlimeEnemy : NetworkBehaviour, IEnemyGoal
 {
     [SerializeField] private Transform visual;
-    [SerializeField] private float gooInterval = 0.5f;
-    [SerializeField] private float gooSpacing = 1.6f;
-    [SerializeField] private float gooLifetime = 10f;
+    [SerializeField] private float gooInterval = 1.2f;
+    [SerializeField] private float gooSpacing = 4f;
+    [SerializeField] private float gooLifetime = 6f;
     [SerializeField] private float smallScale = 0.55f;
     [SerializeField] private float wobbleSpeed = 5f;
     [SerializeField] private float wobbleAmount = 0.08f;
