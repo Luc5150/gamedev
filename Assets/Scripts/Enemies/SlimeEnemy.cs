@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.AI;
 
 public class SlimeEnemy : NetworkBehaviour, IEnemyGoal
 {
@@ -13,7 +14,8 @@ public class SlimeEnemy : NetworkBehaviour, IEnemyGoal
     [SerializeField] private float wobbleAmount = 0.08f;
     [SerializeField] private float patrolSpeed = 2.8f;
     [SerializeField] private float alertPatrolSpeed = 4.5f;
-    [SerializeField] private float waypointReach = 2f;
+    [SerializeField] private float waypointReach = 3f;
+    [SerializeField] private float stuckTime = 2.5f;
 
     private readonly NetworkVariable<bool> isSmall = new NetworkVariable<bool>(false);
     private EnemyHealth health;
@@ -23,6 +25,8 @@ public class SlimeEnemy : NetworkBehaviour, IEnemyGoal
     private Vector3 visualBasePosition;
     private List<Vector3> patrol;
     private int patrolIndex;
+    private float stuckTimer;
+    private Vector3 stuckCheckPosition;
 
     public bool IsSmall => isSmall.Value;
 
@@ -80,11 +84,33 @@ public class SlimeEnemy : NetworkBehaviour, IEnemyGoal
                 return false;
             }
 
-            patrolIndex = ClosestPoint();
+            for (int i = 0; i < patrol.Count; i++)
+            {
+                if (NavMesh.SamplePosition(patrol[i], out NavMeshHit hit, 6f, NavMesh.AllAreas))
+                {
+                    patrol[i] = hit.position;
+                }
+            }
+
+            patrolIndex = (ClosestPoint() + 1) % patrol.Count;
+            stuckCheckPosition = transform.position;
+            stuckTimer = 0f;
         }
 
         Vector3 offset = patrol[patrolIndex] - transform.position;
         offset.y = 0f;
+        stuckTimer += Time.deltaTime;
+        if (stuckTimer >= stuckTime)
+        {
+            bool barelyMoved = (transform.position - stuckCheckPosition).magnitude < 1f;
+            stuckTimer = 0f;
+            stuckCheckPosition = transform.position;
+            if (barelyMoved)
+            {
+                patrolIndex = (patrolIndex + 1) % patrol.Count;
+            }
+        }
+
         if (offset.magnitude <= waypointReach)
         {
             patrolIndex = (patrolIndex + 1) % patrol.Count;
