@@ -21,7 +21,7 @@ public class PitKillZone : MonoBehaviour
 
         foreach (PlayerHealth player in PlayerHealth.All)
         {
-            if (!player.IsDown && IsInside(player.transform.position))
+            if (!player.IsDown && !player.IsGhost && IsInside(player.transform.position))
             {
                 player.Kill();
             }

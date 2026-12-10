@@ -22,6 +22,13 @@ public static class DevScreen
             DevSettings.SprintMultiplier = newSprint;
         }
 
+        PlayerNetwork local = PlayerNetwork.Local;
+        PlayerHealth localHealth = local != null ? local.GetComponent<PlayerHealth>() : null;
+        if (localHealth != null && GUILayout.Button(localHealth.IsGhost ? "Free cam: ON (click or press N to stop)" : "Free cam: OFF (click or press N to fly)"))
+        {
+            local.ToggleFreeCam();
+        }
+
         GUILayout.Space(10f);
         GUILayout.Label("MONSTERS PER RUN (host's values, next run)");
         DevSettings.RedEnemies = CountSlider("Red chasers", DevSettings.RedEnemies, 40);

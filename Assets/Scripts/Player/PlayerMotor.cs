@@ -81,6 +81,7 @@ public class PlayerMotor : MonoBehaviour
     public bool WaitingForGround => groundWaitTimer > 0f;
     public PlayerHealth Health => health;
     public bool IsDown => health != null && health.IsDown;
+    public bool IsGhost => health != null && health.IsGhost;
     public bool IsClimbing => climbing || mantling;
     public bool IsBeingPulled => pulled;
     public bool IsSliding => sliding;
@@ -118,6 +119,20 @@ public class PlayerMotor : MonoBehaviour
             return;
         }
 
+        if (IsGhost)
+        {
+            StepFly(input != null && input.enabled ? input.Current : default, Time.deltaTime);
+            return;
+        }
+
+        if (!controller.enabled)
+        {
+            controller.enabled = true;
+            Physics.SyncTransforms();
+            horizontalVelocity = Vector3.zero;
+            verticalVelocity = 0f;
+        }
+
         if (groundWaitTimer > 0f)
         {
             groundWaitTimer = HasGroundBelow() ? 0f : groundWaitTimer - Time.deltaTime;
@@ -126,6 +141,38 @@ public class PlayerMotor : MonoBehaviour
 
         PlayerInputState state = input != null && input.enabled && !Frozen ? input.Current : default;
         Simulate(state, Time.deltaTime);
+    }
+
+    private void StepFly(PlayerInputState state, float deltaTime)
+    {
+        if (controller.enabled)
+        {
+            EndMantle();
+            climbing = false;
+            pulled = false;
+            if (sliding)
+            {
+                EndSlide();
+            }
+
+            controller.enabled = false;
+        }
+
+        groundWaitTimer = 0f;
+        Transform view = cameraRoot != null ? cameraRoot : transform;
+        Vector3 move = view.forward * state.Move.y + view.right * state.Move.x;
+        if (state.JumpHeld)
+        {
+            move += Vector3.up;
+        }
+
+        if (state.SlideHeld)
+        {
+            move += Vector3.down;
+        }
+
+        float speed = state.Sprint ? 36f : 12f;
+        transform.position += Vector3.ClampMagnitude(move, 1f) * speed * deltaTime;
     }
 
     public void SetLocallyControlled(bool value)

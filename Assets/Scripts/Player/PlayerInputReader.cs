@@ -118,6 +118,7 @@ public class PlayerInputReader : MonoBehaviour
         state.Move = Vector2.ClampMagnitude(moveAction.ReadValue<Vector2>(), 1f);
         state.Sprint = sprintAction.IsPressed();
         state.Jump = jumpAction.WasPressedThisFrame();
+        state.JumpHeld = jumpAction.IsPressed();
         state.Interact = interactAction.WasPressedThisFrame();
         state.InteractHeld = interactAction.IsPressed();
         state.Slide = slideAction.WasPressedThisFrame();

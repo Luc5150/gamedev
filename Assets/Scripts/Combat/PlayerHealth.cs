@@ -12,6 +12,7 @@ public class PlayerHealth : NetworkBehaviour
     [SerializeField] private Transform bodyVisual;
 
     private readonly NetworkVariable<int> hitsLeft = new NetworkVariable<int>(5);
+    private readonly NetworkVariable<bool> ghost = new NetworkVariable<bool>(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
     private float invincibleTimer;
     private PlayerMotor motor;
     private Vector3 bodyStandingPosition;
@@ -22,6 +23,15 @@ public class PlayerHealth : NetworkBehaviour
     public int HitsLeft => hitsLeft.Value;
     public bool IsDown => hitsLeft.Value <= 0;
     public bool IsInvincible => invincibleTimer > 0f;
+    public bool IsGhost => ghost.Value;
+
+    public void SetGhost(bool value)
+    {
+        if (IsOwner && IsSpawned)
+        {
+            ghost.Value = value;
+        }
+    }
 
     public event Action Changed;
     public event Action Damaged;
@@ -78,7 +88,7 @@ public class PlayerHealth : NetworkBehaviour
 
     public bool TakeHit(int amount)
     {
-        if (!IsServer || !IsSpawned || IsDown || IsInvincible || amount <= 0)
+        if (!IsServer || !IsSpawned || IsDown || IsGhost || IsInvincible || amount <= 0)
         {
             return false;
         }
@@ -90,7 +100,7 @@ public class PlayerHealth : NetworkBehaviour
 
     public void Kill()
     {
-        if (!IsServer || IsDown)
+        if (!IsServer || IsDown || IsGhost)
         {
             return;
         }

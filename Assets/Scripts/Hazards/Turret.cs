@@ -184,7 +184,7 @@ public class Turret : MonoBehaviour
             TrackTarget();
         }
 
-        if (unseenTimer > loseSightGrace || target == null || target.IsDown)
+        if (unseenTimer > loseSightGrace || target == null || target.IsDown || target.IsGhost)
         {
             target = null;
             SetState(TurretState.Idle);
@@ -357,7 +357,7 @@ public class Turret : MonoBehaviour
         for (int i = 0; i < players.Count; i++)
         {
             PlayerHealth player = players[i];
-            if (player == null || player.IsDown)
+            if (player == null || player.IsDown || player.IsGhost)
             {
                 continue;
             }

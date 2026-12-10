@@ -123,7 +123,7 @@ public class ShipPartPickup : NetworkBehaviour
         foreach (PlayerNetwork player in PlayerNetwork.All)
         {
             PlayerMotor motor = player.Motor;
-            if (motor == null || motor.IsDown)
+            if (motor == null || motor.IsDown || motor.IsGhost)
             {
                 continue;
             }
@@ -148,7 +148,7 @@ public class ShipPartPickup : NetworkBehaviour
 
     public void GiveTo(PlayerNetwork player)
     {
-        if (!IsServer || IsCarried || player == null || player.Motor == null || player.Motor.IsDown)
+        if (!IsServer || IsCarried || player == null || player.Motor == null || player.Motor.IsDown || player.Motor.IsGhost)
         {
             return;
         }

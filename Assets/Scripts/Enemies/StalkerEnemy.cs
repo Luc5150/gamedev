@@ -118,7 +118,7 @@ public class StalkerEnemy : MonoBehaviour, IEnemyGoal
         Vector3 chest = transform.position + Vector3.up * 1.4f;
         foreach (PlayerMotor player in PlayerMotor.All)
         {
-            if (player.IsDown)
+            if (player.IsDown || player.IsGhost)
             {
                 continue;
             }

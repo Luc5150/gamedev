@@ -37,7 +37,7 @@ public class EnemyContactDamage : MonoBehaviour
 
         foreach (PlayerHealth player in PlayerHealth.All)
         {
-            if (player.IsDown)
+            if (player.IsDown || player.IsGhost)
             {
                 continue;
             }

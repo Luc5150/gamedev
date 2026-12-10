@@ -303,7 +303,7 @@ public class EnemyChaser : NetworkBehaviour
 
         foreach (PlayerMotor player in PlayerMotor.All)
         {
-            if (player.IsDown)
+            if (player.IsDown || player.IsGhost)
             {
                 continue;
             }

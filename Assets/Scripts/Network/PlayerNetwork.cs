@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Unity.Netcode;
 using Unity.Netcode.Components;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 public class PlayerNetwork : NetworkBehaviour
 {
@@ -80,6 +81,28 @@ public class PlayerNetwork : NetworkBehaviour
         }
     }
 
+    public void ToggleFreeCam()
+    {
+        PlayerHealth health = GetComponent<PlayerHealth>();
+        if (IsOwner && health != null)
+        {
+            health.SetGhost(!health.IsGhost);
+        }
+    }
+
+    private void OnGUI()
+    {
+        if (!IsSpawned || !IsOwner || motor == null || !motor.IsGhost)
+        {
+            return;
+        }
+
+        float scale = Mathf.Max(1f, Screen.height / 720f);
+        GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+        float width = Screen.width / scale;
+        GUI.Label(new Rect(width * 0.5f - 200f, 40f, 400f, 30f), "FREE CAM (N to exit)  WASD fly, Space up, Ctrl down, Shift fast");
+    }
+
     private void Update()
     {
         if (!IsSpawned || !IsOwner)
@@ -87,7 +110,12 @@ public class PlayerNetwork : NetworkBehaviour
             return;
         }
 
-        if (transform.position.y < FallLimit)
+        if (Keyboard.current != null && Keyboard.current.nKey.wasPressedThisFrame)
+        {
+            ToggleFreeCam();
+        }
+
+        if (transform.position.y < FallLimit && (motor == null || !motor.IsGhost))
         {
             MoveToSpawn();
         }

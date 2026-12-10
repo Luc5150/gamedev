@@ -39,7 +39,7 @@ public class SideItemPickup : MonoBehaviour
 
         foreach (PlayerMotor player in PlayerMotor.All)
         {
-            if (player.IsDown)
+            if (player.IsDown || player.IsGhost)
             {
                 continue;
             }
