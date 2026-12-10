@@ -338,6 +338,7 @@ MonoBehaviour:
   respawnDelay: 20
   pointsForKill: 2
   popColorSource: {fileID: 8140506458663708902}
+  respawns: 1
 --- !u!114 &3623379024368668810
 MonoBehaviour:
   m_ObjectHideFlags: 0
