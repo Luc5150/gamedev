@@ -10,7 +10,6 @@ public class ShipHub : MonoBehaviour
     private const float DoorHeight = 3f;
     private const float ButtonReach = 2.5f;
     private const int LeftWingRuns = 1;
-    private const int RightWingRuns = 2;
     private const int BackRoomRuns = 3;
 
     private static readonly Color ButtonReadyColor = new Color(0.9f, 0.15f, 0.1f);
@@ -28,6 +27,9 @@ public class ShipHub : MonoBehaviour
     private Transform grappleHook;
     private Renderer buttonRenderer;
     private TextMesh promptText;
+    private readonly Transform[] armoryRacks = new Transform[3];
+    private readonly Transform[] armoryModels = new Transform[3];
+    private readonly TextMesh[] armoryTexts = new TextMesh[3];
     private Material barrierMaterial;
     private Material buttonReadyMaterial;
     private Material buttonUsedMaterial;
@@ -119,7 +121,7 @@ public class ShipHub : MonoBehaviour
         Wall("RightWing_Wall_Out", new Vector3(wingFar, 0f, -5.5f), new Vector3(wingFar, 0f, 5.5f), false, wallMaterial);
         Wall("RightWing_Wall_N", new Vector3(edgeX, 0f, 5.5f), new Vector3(wingFar, 0f, 5.5f), false, wallMaterial);
         Wall("RightWing_Wall_S", new Vector3(edgeX, 0f, -5.5f), new Vector3(wingFar, 0f, -5.5f), false, wallMaterial);
-        Lock("RightWing", new Vector3(edgeX, 0f, 0f), Vector3.forward, Vector3.left, RightWingRuns, runs);
+        BuildArmory(wingFar, wallMaterial);
 
         float backFar = edgeZ + 8.5f;
         Block("BackRoom_Floor", new Vector3(0f, -0.25f, -(edgeZ + backFar) * 0.5f), new Vector3(11f, 0.5f, backFar - edgeZ), wingFloor);
@@ -159,6 +161,97 @@ public class ShipHub : MonoBehaviour
         Piece(hook.transform, new Vector3(0f, -0.12f, 0.35f), new Vector3(0.08f, 0.3f, 0.08f), Quaternion.Euler(-30f, 0f, 0f), hookMaterial);
 
         grappleText = Label("GrappleText", localPosition + new Vector3(1.2f, 2.1f, 0f), Quaternion.LookRotation(Vector3.left), "GRAPPLE HOOK\nPress E to take", 0.02f, BarrierTextColor);
+    }
+
+    private void BuildArmory(float wingFar, Material wallMaterial)
+    {
+        Label("Armory_Sign", new Vector3(wingFar - 0.3f, 3.3f, 0f), Quaternion.LookRotation(Vector3.right), "ARMORY", 0.03f, BarrierTextColor);
+
+        Material handle = Tinted(wallMaterial, new Color(0.15f, 0.15f, 0.18f), "ArmoryHandleDark");
+        Material batWood = Tinted(wallMaterial, new Color(0.45f, 0.28f, 0.12f), "ArmoryBatBrown");
+        Material clubHead = Tinted(wallMaterial, new Color(0.35f, 0.55f, 0.85f), "ArmoryClubBlue");
+        Material hammerHead = Tinted(wallMaterial, new Color(0.6f, 0.2f, 0.85f), "ArmoryHammerPurple");
+        float[] spots = { 3.5f, 0f, -3.5f };
+
+        for (int i = 0; i < 3; i++)
+        {
+            Vector3 basePosition = new Vector3(wingFar - 1.8f, 0f, spots[i]);
+            GameObject rack = Block("Armory_Rack_" + (i + 1), basePosition + Vector3.up * 0.45f, new Vector3(0.9f, 0.9f, 0.9f), wallMaterial);
+            armoryRacks[i] = rack.transform;
+
+            GameObject model = new GameObject("Armory_Weapon_" + (i + 1));
+            model.transform.SetParent(transform, false);
+            model.transform.localPosition = basePosition + Vector3.up * 1.35f;
+            armoryModels[i] = model.transform;
+
+            if (i == 0)
+            {
+                Piece(model.transform, Vector3.zero, new Vector3(0.08f, 0.08f, 0.9f), Quaternion.identity, batWood);
+            }
+            else if (i == 1)
+            {
+                Piece(model.transform, new Vector3(0f, 0f, -0.2f), new Vector3(0.07f, 0.07f, 0.6f), Quaternion.identity, handle);
+                Piece(model.transform, new Vector3(0f, 0f, 0.3f), new Vector3(0.2f, 0.2f, 0.45f), Quaternion.identity, clubHead);
+            }
+            else
+            {
+                Piece(model.transform, new Vector3(0f, 0f, -0.1f), new Vector3(0.08f, 0.08f, 0.9f), Quaternion.identity, handle);
+                Piece(model.transform, new Vector3(0f, 0f, 0.4f), new Vector3(0.6f, 0.3f, 0.3f), Quaternion.identity, hammerHead);
+            }
+
+            armoryTexts[i] = Label("Armory_Text_" + (i + 1), basePosition + Vector3.up * 2.35f, Quaternion.LookRotation(Vector3.right), string.Empty, 0.016f, BarrierTextColor);
+        }
+    }
+
+    private void UpdateArmory(PlayerNetwork local)
+    {
+        if (armoryRacks[0] == null)
+        {
+            return;
+        }
+
+        PlayerMelee melee = local != null ? local.GetComponent<PlayerMelee>() : null;
+        int closest = -1;
+        float closestDistance = ButtonReach;
+        for (int i = 0; i < armoryRacks.Length; i++)
+        {
+            armoryModels[i].Rotate(0f, 50f * Time.deltaTime, 0f, Space.World);
+            if (local == null)
+            {
+                continue;
+            }
+
+            Vector3 offset = local.transform.position - armoryRacks[i].position;
+            offset.y = 0f;
+            if (offset.magnitude <= closestDistance)
+            {
+                closestDistance = offset.magnitude;
+                closest = i;
+            }
+        }
+
+        for (int i = 0; i < armoryTexts.Length; i++)
+        {
+            string name = melee != null ? melee.TierName(i).ToUpperInvariant() : "WEAPON";
+            string damage = melee != null ? melee.TierDamage(i) + " damage" : string.Empty;
+            string state = melee != null && melee.ChosenTier == i ? "EQUIPPED" : "Press E to equip";
+            string text = name + "\n" + damage + "\n" + state;
+            if (armoryTexts[i].text != text)
+            {
+                armoryTexts[i].text = text;
+            }
+        }
+
+        if (closest < 0 || melee == null || local.Motor == null || local.Motor.IsDown)
+        {
+            return;
+        }
+
+        PlayerInputReader input = local.GetComponent<PlayerInputReader>();
+        if (input != null && input.enabled && input.Current.Interact)
+        {
+            melee.Choose(closest);
+        }
     }
 
     private void Piece(Transform parent, Vector3 localPosition, Vector3 scale, Quaternion rotation, Material material)
@@ -255,6 +348,7 @@ public class ShipHub : MonoBehaviour
         }
 
         UpdateGrappleStand(PlayerNetwork.Local);
+        UpdateArmory(PlayerNetwork.Local);
 
         bool launched = RunDirector.Instance != null && RunDirector.Instance.RunInProgress;
         if (launched != showingLaunched && button != null)

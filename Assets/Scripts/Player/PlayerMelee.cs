@@ -31,6 +31,9 @@ public class PlayerMelee : NetworkBehaviour
     [SerializeField] private Vector3 restAngles = new Vector3(-40f, -15f, 0f);
     [SerializeField] private Vector3 swingAngles = new Vector3(50f, -70f, 0f);
 
+    private const string ChosenKey = "ChosenWeapon";
+
+    private readonly NetworkVariable<int> chosenTier = new NetworkVariable<int>(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
     private readonly HashSet<EnemyChaser> enemiesHit = new HashSet<EnemyChaser>();
     private float cooldownTimer;
     private float lastServerSwingTime = -10f;
@@ -43,8 +46,52 @@ public class PlayerMelee : NetworkBehaviour
         get
         {
             int delivered = MissionState.Instance != null ? MissionState.Instance.PartsDelivered : 0;
-            return Mathf.Clamp(delivered, 0, tiers.Length - 1);
+            return Mathf.Clamp(chosenTier.Value + delivered, 0, tiers.Length - 1);
         }
+    }
+
+    public static PlayerMelee Local { get; private set; }
+    public int ChosenTier => chosenTier.Value;
+    public int TierCount => tiers.Length;
+
+    public string TierName(int tier)
+    {
+        return tiers[Mathf.Clamp(tier, 0, tiers.Length - 1)].name;
+    }
+
+    public int TierDamage(int tier)
+    {
+        return tiers[Mathf.Clamp(tier, 0, tiers.Length - 1)].damage;
+    }
+
+    public override void OnNetworkSpawn()
+    {
+        if (IsOwner)
+        {
+            Local = this;
+            chosenTier.Value = Mathf.Clamp(PlayerPrefs.GetInt(ChosenKey, 0), 0, tiers.Length - 1);
+        }
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        if (Local == this)
+        {
+            Local = null;
+        }
+    }
+
+    public void Choose(int tier)
+    {
+        if (!IsOwner)
+        {
+            return;
+        }
+
+        tier = Mathf.Clamp(tier, 0, tiers.Length - 1);
+        chosenTier.Value = tier;
+        PlayerPrefs.SetInt(ChosenKey, tier);
+        PlayerPrefs.Save();
     }
 
     private void Awake()
