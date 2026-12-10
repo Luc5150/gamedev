@@ -5,8 +5,8 @@ using UnityEngine;
 public class PlayerMotor : MonoBehaviour
 {
     [SerializeField] private PlayerInputReader input;
-    [SerializeField] private float runSpeed = 8f;
-    [SerializeField] private float sprintSpeed = 12f;
+    [SerializeField] private float runSpeed = 6.5f;
+    [SerializeField] private float sprintSpeed = 10f;
     [SerializeField] private float groundAcceleration = 80f;
     [SerializeField] private float airAcceleration = 30f;
     [SerializeField] private float jumpHeight = 1.5f;
@@ -202,6 +202,8 @@ public class PlayerMotor : MonoBehaviour
 
     public void Simulate(PlayerInputState state, float deltaTime)
     {
+        runSpeed = DevSettings.WalkSpeed;
+        sprintSpeed = runSpeed * DevSettings.SprintMultiplier;
         if (mantling)
         {
             StepMantle(deltaTime);

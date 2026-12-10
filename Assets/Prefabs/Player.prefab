@@ -593,8 +593,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerMotor
   input: {fileID: 796767347529952658}
-  runSpeed: 8
-  sprintSpeed: 12
+  runSpeed: 6.5
+  sprintSpeed: 10
   groundAcceleration: 80
   airAcceleration: 30
   jumpHeight: 1.5
