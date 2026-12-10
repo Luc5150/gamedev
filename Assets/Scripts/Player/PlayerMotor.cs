@@ -1,0 +1,88 @@
+using UnityEngine;
+
+[RequireComponent(typeof(CharacterController))]
+public class PlayerMotor : MonoBehaviour
+{
+    [SerializeField] private PlayerInputReader input;
+    [SerializeField] private float runSpeed = 8f;
+    [SerializeField] private float sprintSpeed = 12f;
+    [SerializeField] private float groundAcceleration = 80f;
+    [SerializeField] private float airAcceleration = 30f;
+    [SerializeField] private float jumpHeight = 1.5f;
+    [SerializeField] private float gravity = 28f;
+    [SerializeField] private float coyoteTime = 0.12f;
+    [SerializeField] private float jumpBufferTime = 0.12f;
+
+    private CharacterController controller;
+    private Vector3 horizontalVelocity;
+    private float verticalVelocity;
+    private float coyoteTimer;
+    private float jumpBufferTimer;
+
+    public Vector3 Velocity => horizontalVelocity + Vector3.up * verticalVelocity;
+    public bool IsGrounded => controller.isGrounded;
+
+    private void Awake()
+    {
+        controller = GetComponent<CharacterController>();
+        if (input == null)
+        {
+            input = GetComponent<PlayerInputReader>();
+        }
+    }
+
+    private void Update()
+    {
+        PlayerInputState state = input != null ? input.Current : default;
+        Simulate(state, Time.deltaTime);
+    }
+
+    public void Simulate(PlayerInputState state, float deltaTime)
+    {
+        bool grounded = controller.isGrounded;
+
+        if (grounded)
+        {
+            coyoteTimer = coyoteTime;
+            if (verticalVelocity < 0f)
+            {
+                verticalVelocity = -2f;
+            }
+        }
+        else
+        {
+            coyoteTimer -= deltaTime;
+        }
+
+        if (state.Jump)
+        {
+            jumpBufferTimer = jumpBufferTime;
+        }
+        else
+        {
+            jumpBufferTimer -= deltaTime;
+        }
+
+        Vector3 wishDirection = transform.right * state.Move.x + transform.forward * state.Move.y;
+        float speed = state.Sprint ? sprintSpeed : runSpeed;
+        Vector3 targetVelocity = wishDirection * speed;
+        float acceleration = grounded ? groundAcceleration : airAcceleration;
+        horizontalVelocity = Vector3.MoveTowards(horizontalVelocity, targetVelocity, acceleration * deltaTime);
+
+        if (jumpBufferTimer > 0f && coyoteTimer > 0f)
+        {
+            verticalVelocity = Mathf.Sqrt(2f * jumpHeight * gravity);
+            jumpBufferTimer = 0f;
+            coyoteTimer = 0f;
+        }
+
+        verticalVelocity -= gravity * deltaTime;
+
+        CollisionFlags flags = controller.Move((horizontalVelocity + Vector3.up * verticalVelocity) * deltaTime);
+
+        if ((flags & CollisionFlags.Above) != 0 && verticalVelocity > 0f)
+        {
+            verticalVelocity = 0f;
+        }
+    }
+}
