@@ -7,7 +7,7 @@ public class MissionState : MonoBehaviour
 {
     [SerializeField] private int pointsPerPart = 5;
     [SerializeField] private float resetDelay = 2f;
-    [SerializeField] private int scoreToFinishRun = 20;
+    [SerializeField] private int scoreToReturnToShip = 1;
 
     private bool resetting;
     private bool runEnding;
@@ -17,8 +17,8 @@ public class MissionState : MonoBehaviour
     public bool PartCollected { get; private set; }
     public int PartsDelivered { get; private set; }
     public int Score { get; private set; }
-    public int ScoreToFinishRun => scoreToFinishRun;
-    public bool RunGoalReached => Score >= scoreToFinishRun;
+    public int ScoreToFinishRun => scoreToReturnToShip;
+    public bool RunGoalReached => Score >= scoreToReturnToShip;
 
     public event Action PartCollectedChanged;
     public event Action PartDelivered;

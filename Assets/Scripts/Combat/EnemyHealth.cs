@@ -7,6 +7,7 @@ public class EnemyHealth : MonoBehaviour
     [SerializeField] private int maxHealth = 10;
     [SerializeField] private float flashTime = 0.1f;
     [SerializeField] private float respawnDelay = 20f;
+    [SerializeField] private int pointsForKill = 2;
     [SerializeField] private Renderer popColorSource;
 
     private Renderer[] renderers;
@@ -100,6 +101,11 @@ public class EnemyHealth : MonoBehaviour
         RestoreMaterials();
         Material popMaterial = popColorSource != null ? popColorSource.sharedMaterial : null;
         DeathPop.Spawn(transform.position + Vector3.up, popMaterial);
+        if (MissionState.Instance != null)
+        {
+            MissionState.Instance.AddScore(pointsForKill);
+        }
+
         Debug.Log(name + " was destroyed. It will come back in about " + respawnDelay + " seconds.");
         EnemyRespawner.GetOrCreate().Schedule(this, respawnDelay);
         gameObject.SetActive(false);
