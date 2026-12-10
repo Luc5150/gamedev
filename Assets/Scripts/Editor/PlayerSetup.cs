@@ -1,67 +1,12 @@
-using System.IO;
+using Unity.Netcode;
+using Unity.Netcode.Components;
 using UnityEditor;
-using UnityEditor.SceneManagement;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 public static class PlayerSetup
 {
     private const string PrefabFolder = "Assets/Prefabs";
     private const string PrefabPath = "Assets/Prefabs/Player.prefab";
-    private const string ScenePath = "Assets/Scenes/TestRoom.unity";
-    private const string SpawnerName = "PlayerSpawner";
-
-    [MenuItem("Tools/Set Up Player")]
-    public static void SetUp()
-    {
-        SetUpAndReport();
-    }
-
-    public static bool SetUpAndReport()
-    {
-        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
-        {
-            return false;
-        }
-
-        GameObject prefab = CreatePlayerPrefab();
-
-        if (!File.Exists(ScenePath))
-        {
-            TestRoomBuilder.Build();
-        }
-
-        Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
-
-        foreach (GameObject root in scene.GetRootGameObjects())
-        {
-            if (root.name == SpawnerName)
-            {
-                Object.DestroyImmediate(root);
-            }
-        }
-
-        AddSpawner(prefab);
-
-        EditorSceneManager.MarkSceneDirty(scene);
-        EditorSceneManager.SaveScene(scene);
-
-        Selection.activeObject = prefab;
-        Debug.Log("Player prefab saved to " + PrefabPath + " and PlayerSpawner added to TestRoom. Press Play to test.");
-        return true;
-    }
-
-    public static void AddSpawner(GameObject prefab)
-    {
-        GameObject spawner = new GameObject(SpawnerName);
-        LocalPlayerSpawner spawnerComponent = spawner.AddComponent<LocalPlayerSpawner>();
-        SerializedObject serialized = new SerializedObject(spawnerComponent);
-        serialized.FindProperty("playerPrefab").objectReferenceValue = prefab;
-        Camera sceneCamera = Camera.main;
-        serialized.FindProperty("sceneCamera").objectReferenceValue = sceneCamera != null ? sceneCamera.gameObject : null;
-        serialized.FindProperty("playerIndex").intValue = 0;
-        serialized.ApplyModifiedPropertiesWithoutUndo();
-    }
 
     public static GameObject CreatePlayerPrefab()
     {
@@ -71,6 +16,7 @@ public static class PlayerSetup
         }
 
         GameObject player = new GameObject("Player");
+        player.AddComponent<NetworkObject>();
 
         CharacterController controller = player.AddComponent<CharacterController>();
         controller.height = 2f;
@@ -94,7 +40,7 @@ public static class PlayerSetup
         Camera camera = cameraRoot.AddComponent<Camera>();
         camera.fieldOfView = 80f;
         camera.nearClipPlane = 0.05f;
-        cameraRoot.AddComponent<AudioListener>();
+        AudioListener listener = cameraRoot.AddComponent<AudioListener>();
 
         PlayerInputReader input = player.AddComponent<PlayerInputReader>();
 
@@ -143,14 +89,33 @@ public static class PlayerSetup
         meleeSerialized.ApplyModifiedPropertiesWithoutUndo();
 
         PlayerHealth health = player.AddComponent<PlayerHealth>();
+        SerializedObject healthSerialized = new SerializedObject(health);
+        healthSerialized.FindProperty("bodyVisual").objectReferenceValue = body.transform;
+        healthSerialized.ApplyModifiedPropertiesWithoutUndo();
+
         PlayerHud hud = player.AddComponent<PlayerHud>();
         SerializedObject hudSerialized = new SerializedObject(hud);
         hudSerialized.FindProperty("health").objectReferenceValue = health;
         hudSerialized.ApplyModifiedPropertiesWithoutUndo();
 
-        GameObject prefab = PrefabUtility.SaveAsPrefabAsset(player, PrefabPath);
-        Object.DestroyImmediate(player);
-        return prefab;
+        NetworkTransform networkTransform = player.AddComponent<NetworkTransform>();
+        networkTransform.AuthorityMode = NetworkTransform.AuthorityModes.Owner;
+        NetworkPrefabTools.SyncYawAndPositionOnly(networkTransform);
+
+        PlayerNetwork playerNetwork = player.AddComponent<PlayerNetwork>();
+        Behaviour[] localOnly = { input, look, hud, camera, listener };
+        SerializedObject networkSerialized = new SerializedObject(playerNetwork);
+        SerializedProperty parts = networkSerialized.FindProperty("localOnlyParts");
+        parts.arraySize = localOnly.Length;
+        for (int i = 0; i < localOnly.Length; i++)
+        {
+            parts.GetArrayElementAtIndex(i).objectReferenceValue = localOnly[i];
+            localOnly[i].enabled = false;
+        }
+
+        networkSerialized.ApplyModifiedPropertiesWithoutUndo();
+
+        return NetworkPrefabTools.SavePrefab(player, PrefabPath);
     }
 
     private static void CreateWeaponPart(string name, Transform parent, Vector3 position, Vector3 scale, string materialName, Color color)

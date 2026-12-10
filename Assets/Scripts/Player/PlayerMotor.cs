@@ -19,16 +19,23 @@ public class PlayerMotor : MonoBehaviour
     private float verticalVelocity;
     private float coyoteTimer;
     private float jumpBufferTimer;
+    private bool locallyControlled;
+    private PlayerHealth health;
 
     public static readonly List<PlayerMotor> All = new List<PlayerMotor>();
 
     public float RunSpeed => runSpeed;
     public Vector3 Velocity => horizontalVelocity + Vector3.up * verticalVelocity;
     public bool IsGrounded => controller.isGrounded;
+    public bool IsLocallyControlled => locallyControlled;
+    public bool Frozen { get; set; }
+    public PlayerHealth Health => health;
+    public bool IsDown => health != null && health.IsDown;
 
     private void Awake()
     {
         controller = GetComponent<CharacterController>();
+        health = GetComponent<PlayerHealth>();
         if (input == null)
         {
             input = GetComponent<PlayerInputReader>();
@@ -47,8 +54,20 @@ public class PlayerMotor : MonoBehaviour
 
     private void Update()
     {
-        PlayerInputState state = input != null ? input.Current : default;
+        if (!locallyControlled)
+        {
+            return;
+        }
+
+        PlayerInputState state = input != null && input.enabled && !Frozen ? input.Current : default;
         Simulate(state, Time.deltaTime);
+    }
+
+    public void SetLocallyControlled(bool value)
+    {
+        locallyControlled = value;
+        horizontalVelocity = Vector3.zero;
+        verticalVelocity = 0f;
     }
 
     public void Teleport(Vector3 position, float yaw)

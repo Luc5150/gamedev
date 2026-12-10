@@ -1,8 +1,10 @@
+using Unity.Netcode;
+using Unity.Netcode.Components;
 using UnityEngine;
 using UnityEngine.AI;
 
 [RequireComponent(typeof(Rigidbody))]
-public class EnemyChaser : MonoBehaviour
+public class EnemyChaser : NetworkBehaviour
 {
     [SerializeField] private float normalSpeedFraction = 0.5f;
     [SerializeField] private float alertSpeedFraction = 1f;
@@ -17,6 +19,8 @@ public class EnemyChaser : MonoBehaviour
 
     private Rigidbody body;
     private NavMeshAgent agent;
+    private EnemyHealth health;
+    private NetworkTransform networkTransform;
     private float stunTimer;
     private float repathTimer;
     private bool useAgent;
@@ -26,6 +30,8 @@ public class EnemyChaser : MonoBehaviour
     private void Awake()
     {
         body = GetComponent<Rigidbody>();
+        health = GetComponent<EnemyHealth>();
+        networkTransform = GetComponent<NetworkTransform>();
         body.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
         body.interpolation = RigidbodyInterpolation.Interpolate;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
@@ -40,8 +46,24 @@ public class EnemyChaser : MonoBehaviour
         }
     }
 
+    public override void OnNetworkSpawn()
+    {
+        if (!IsServer)
+        {
+            body.isKinematic = true;
+            body.interpolation = RigidbodyInterpolation.None;
+        }
+    }
+
+    private bool IsAlive => health == null || !health.IsDead;
+
     private void Start()
     {
+        if (!Net.IsServer)
+        {
+            return;
+        }
+
         if (!NavMesh.SamplePosition(transform.position, out NavMeshHit hit, navMeshSearchDistance, NavMesh.AllAreas))
         {
             return;
@@ -68,7 +90,7 @@ public class EnemyChaser : MonoBehaviour
 
     private void Update()
     {
-        if (!useAgent || stunTimer > 0f || !agent.enabled || !agent.isOnNavMesh)
+        if (!IsServer || !IsAlive || !useAgent || stunTimer > 0f || !agent.enabled || !agent.isOnNavMesh)
         {
             return;
         }
@@ -93,6 +115,11 @@ public class EnemyChaser : MonoBehaviour
 
     private void FixedUpdate()
     {
+        if (!IsServer || !IsAlive)
+        {
+            return;
+        }
+
         float deltaTime = Time.fixedDeltaTime;
         Vector3 velocity = body.linearVelocity;
         Vector3 horizontal = new Vector3(velocity.x, 0f, velocity.z);
@@ -122,8 +149,7 @@ public class EnemyChaser : MonoBehaviour
         PlayerMotor target = FindClosestPlayer();
         if (target != null)
         {
-            Vector3 point = RoomNavigator.NextPoint(transform.position, target.transform.position);
-            MoveTowards(point, CurrentSpeed(target), velocity);
+            MoveTowards(target.transform.position, CurrentSpeed(target), velocity);
             return;
         }
 
@@ -172,6 +198,11 @@ public class EnemyChaser : MonoBehaviour
 
     public void Knockback(Vector3 launchVelocity)
     {
+        if (!IsServer || !IsAlive)
+        {
+            return;
+        }
+
         if (useAgent)
         {
             agent.enabled = false;
@@ -183,20 +214,45 @@ public class EnemyChaser : MonoBehaviour
         stunTimer = knockbackStunTime;
     }
 
-    public void ResetAfterRespawn()
+    public void StopForDeath()
+    {
+        stunTimer = 0f;
+        if (agent != null)
+        {
+            agent.enabled = false;
+        }
+
+        if (!body.isKinematic)
+        {
+            body.linearVelocity = Vector3.zero;
+        }
+
+        body.isKinematic = true;
+    }
+
+    public void ResetAfterRespawn(Vector3 position, Quaternion rotation)
     {
         stunTimer = 0f;
         repathTimer = 0f;
 
+        if (agent != null)
+        {
+            agent.enabled = false;
+        }
+
+        body.isKinematic = true;
+        transform.SetPositionAndRotation(position, rotation);
+        if (networkTransform != null && networkTransform.IsSpawned)
+        {
+            networkTransform.Teleport(position, rotation, transform.localScale);
+        }
+
         if (!useAgent)
         {
             body.isKinematic = false;
-            body.linearVelocity = Vector3.zero;
             return;
         }
 
-        agent.enabled = false;
-        body.isKinematic = false;
         EnterAgentMode();
     }
 
@@ -214,6 +270,11 @@ public class EnemyChaser : MonoBehaviour
 
         foreach (PlayerMotor player in PlayerMotor.All)
         {
+            if (player.IsDown)
+            {
+                continue;
+            }
+
             float distance = (player.transform.position - transform.position).sqrMagnitude;
             if (distance < closestDistance)
             {

@@ -43,8 +43,9 @@ public class Turret : MonoBehaviour
     private PlayerHealth target;
 
     public bool IsOffline => state == TurretState.Offline;
+    public int Index { get; private set; }
 
-    public static Turret Create(Vector3 position, Quaternion facing, Transform parent, Material bodyMaterial)
+    public static Turret Create(Vector3 position, Quaternion facing, Transform parent, Material bodyMaterial, int index)
     {
         GameObject root = new GameObject("Turret");
         root.transform.SetParent(parent, false);
@@ -102,6 +103,7 @@ public class Turret : MonoBehaviour
         source.maxDistance = 30f;
 
         Turret turret = root.AddComponent<Turret>();
+        turret.Index = index;
         turret.head = pivot;
         turret.muzzle = muzzlePoint;
         turret.lampRenderer = lamp.GetComponent<Renderer>();
@@ -110,8 +112,8 @@ public class Turret : MonoBehaviour
         turret.idleMaterial = MakeLampMaterial(bodyMaterial, IdleColor, "TurretLampGreen");
         turret.warningMaterial = MakeLampMaterial(bodyMaterial, WarningColor, "TurretLampRed");
         turret.offlineMaterial = MakeLampMaterial(bodyMaterial, OfflineColor, "TurretLampOff");
-        turret.sweepClock = Random.value * 10f;
-        turret.SetState(TurretState.Idle);
+        turret.sweepClock = index * 2.3f;
+        turret.SetState(TurretState.Idle, false);
         return turret;
     }
 
@@ -135,10 +137,16 @@ public class Turret : MonoBehaviour
 
     private void Update()
     {
+        if (!Net.IsServer)
+        {
+            PuppetUpdate();
+            return;
+        }
+
         if (state == TurretState.Offline)
         {
             stateTimer -= Time.deltaTime;
-            head.localRotation = Quaternion.RotateTowards(head.localRotation, Quaternion.Euler(35f, head.localEulerAngles.y, 0f), 90f * Time.deltaTime);
+            Droop();
             if (stateTimer <= 0f)
             {
                 SetState(TurretState.Idle);
@@ -200,9 +208,46 @@ public class Turret : MonoBehaviour
         }
     }
 
+    private void PuppetUpdate()
+    {
+        switch (state)
+        {
+            case TurretState.Offline:
+                Droop();
+                break;
+            case TurretState.Idle:
+                Sweep();
+                break;
+            default:
+                if (target != null)
+                {
+                    TrackTarget();
+                }
+
+                break;
+        }
+    }
+
+    private void Droop()
+    {
+        head.localRotation = Quaternion.RotateTowards(head.localRotation, Quaternion.Euler(35f, head.localEulerAngles.y, 0f), 90f * Time.deltaTime);
+    }
+
+    public void ApplyRemoteState(int remoteState, ulong targetId)
+    {
+        target = targetId == ulong.MaxValue ? null : Net.FindSpawned<PlayerHealth>(targetId);
+        SetState((TurretState)remoteState, false);
+    }
+
+    public void ApplyRemoteShot(Vector3 position, Vector3 velocity)
+    {
+        TurretProjectile.Launch(position, velocity, transform, 0, warningMaterial);
+        audioSource.PlayOneShot(TurretSounds.Shot);
+    }
+
     public bool KnockOffline()
     {
-        if (state == TurretState.Offline)
+        if (!Net.IsServer || state == TurretState.Offline)
         {
             return false;
         }
@@ -214,8 +259,19 @@ public class Turret : MonoBehaviour
 
     private void SetState(TurretState next)
     {
+        SetState(next, true);
+    }
+
+    private void SetState(TurretState next, bool relay)
+    {
         state = next;
         unseenTimer = 0f;
+
+        if (relay && RunDirector.Instance != null)
+        {
+            ulong targetId = target != null ? target.NetworkObjectId : ulong.MaxValue;
+            RunDirector.Instance.ReportTurretState(Index, (int)next, targetId);
+        }
 
         switch (next)
         {
@@ -278,8 +334,13 @@ public class Turret : MonoBehaviour
             direction = head.forward;
         }
 
-        TurretProjectile.Launch(muzzle.position, direction.normalized * projectileSpeed, transform, damage, warningMaterial);
+        Vector3 velocity = direction.normalized * projectileSpeed;
+        TurretProjectile.Launch(muzzle.position, velocity, transform, damage, warningMaterial);
         audioSource.PlayOneShot(TurretSounds.Shot);
+        if (RunDirector.Instance != null)
+        {
+            RunDirector.Instance.ReportTurretShot(Index, muzzle.position, velocity);
+        }
     }
 
     private Vector3 AimPoint(PlayerHealth player)

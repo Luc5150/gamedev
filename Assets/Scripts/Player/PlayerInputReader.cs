@@ -18,6 +18,8 @@ public class PlayerInputReader : MonoBehaviour
     private InputAction unlockCursorAction;
     private InputAction lockCursorAction;
 
+    public static System.Func<bool> PointerOverMenu;
+
     public PlayerInputState Current { get; private set; }
 
     private void Awake()
@@ -86,7 +88,7 @@ public class PlayerInputReader : MonoBehaviour
         {
             LockCursor(false);
         }
-        else if (lockCursorAction.WasPressedThisFrame() && Cursor.lockState != CursorLockMode.Locked)
+        else if (lockCursorAction.WasPressedThisFrame() && Cursor.lockState != CursorLockMode.Locked && (PointerOverMenu == null || !PointerOverMenu()))
         {
             LockCursor(true);
         }

@@ -12,49 +12,47 @@ public class SideItemPickup : MonoBehaviour
 
     private Vector3 visualStartPosition;
     private float bobOffset;
+    private bool collected;
 
-    public void Configure(Transform itemVisual)
+    public int Index { get; private set; }
+
+    public void Configure(Transform itemVisual, int index)
     {
         visual = itemVisual;
         visualStartPosition = visual.localPosition;
-    }
-
-    private void Start()
-    {
-        if (visual == null)
-        {
-            visual = transform;
-        }
-
-        visualStartPosition = visual.localPosition;
-        bobOffset = Random.value * 10f;
+        Index = index;
+        bobOffset = index * 1.7f;
     }
 
     private void Update()
     {
-        visual.Rotate(0f, spinSpeed * Time.deltaTime, 0f, Space.World);
-        visual.localPosition = visualStartPosition + Vector3.up * Mathf.Sin((Time.time + bobOffset) * bobSpeed) * bobHeight;
+        if (visual != null)
+        {
+            visual.Rotate(0f, spinSpeed * Time.deltaTime, 0f, Space.World);
+            visual.localPosition = visualStartPosition + Vector3.up * Mathf.Sin((Time.time + bobOffset) * bobSpeed) * bobHeight;
+        }
+
+        if (collected || !Net.IsServer || RunDirector.Instance == null)
+        {
+            return;
+        }
 
         foreach (PlayerMotor player in PlayerMotor.All)
         {
+            if (player.IsDown)
+            {
+                continue;
+            }
+
             Vector3 offset = player.transform.position - transform.position;
             float heightDifference = Mathf.Abs(offset.y);
             offset.y = 0f;
             if (offset.magnitude <= pickupRadius && heightDifference <= pickupHeight)
             {
-                Collect();
+                collected = true;
+                RunDirector.Instance.ReportSideItemCollected(Index, points);
                 return;
             }
         }
-    }
-
-    private void Collect()
-    {
-        if (MissionState.Instance != null)
-        {
-            MissionState.Instance.AddScore(points);
-        }
-
-        Destroy(gameObject);
     }
 }

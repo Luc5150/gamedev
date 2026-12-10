@@ -12,7 +12,8 @@ public class PlayerHud : MonoBehaviour
     private Image[] segments;
     private Image flash;
     private Text scoreText;
-    private MissionState mission;
+    private int shownScore = -1;
+    private bool downShown;
     private float flashTimer;
 
     private void Awake()
@@ -30,13 +31,7 @@ public class PlayerHud : MonoBehaviour
         if (health != null)
         {
             health.Damaged += OnDamaged;
-            health.Downed += OnDowned;
-        }
-
-        mission = MissionState.Instance;
-        if (mission != null)
-        {
-            mission.ScoreChanged += RefreshScore;
+            health.Changed += RefreshHealth;
         }
 
         RefreshHealth();
@@ -48,19 +43,30 @@ public class PlayerHud : MonoBehaviour
         if (health != null)
         {
             health.Damaged -= OnDamaged;
-            health.Downed -= OnDowned;
-        }
-
-        if (mission != null)
-        {
-            mission.ScoreChanged -= RefreshScore;
+            health.Changed -= RefreshHealth;
         }
     }
 
     private void Update()
     {
-        if (flash == null || health == null || health.IsDown || flashTimer <= 0f)
+        RefreshScore();
+
+        if (flash == null || health == null)
         {
+            return;
+        }
+
+        if (health.IsDown)
+        {
+            Color downColor = flashColor;
+            downColor.a = 0.6f;
+            flash.color = downColor;
+            return;
+        }
+
+        if (flashTimer <= 0f)
+        {
+            flash.color = Color.clear;
             return;
         }
 
@@ -73,15 +79,6 @@ public class PlayerHud : MonoBehaviour
     private void OnDamaged()
     {
         flashTimer = flashFadeTime;
-        flash.color = flashColor;
-        RefreshHealth();
-    }
-
-    private void OnDowned()
-    {
-        Color color = flashColor;
-        color.a = 0.6f;
-        flash.color = color;
     }
 
     private void RefreshHealth()
@@ -104,9 +101,19 @@ public class PlayerHud : MonoBehaviour
             return;
         }
 
+        MissionState mission = MissionState.Instance;
         int score = mission != null ? mission.Score : 0;
-        scoreText.text = "Score: " + score;
+        if (score == shownScore && downShown == IsDown)
+        {
+            return;
+        }
+
+        shownScore = score;
+        downShown = IsDown;
+        scoreText.text = "Score: " + score + (downShown ? "\nYou are down. Hang on, team!" : string.Empty);
     }
+
+    private bool IsDown => health != null && health.IsDown;
 
     private void BuildHud()
     {
@@ -144,7 +151,7 @@ public class PlayerHud : MonoBehaviour
         textRect.anchorMax = Vector2.one;
         textRect.pivot = Vector2.one;
         textRect.anchoredPosition = new Vector2(-40f, -30f);
-        textRect.sizeDelta = new Vector2(400f, 60f);
+        textRect.sizeDelta = new Vector2(700f, 120f);
         scoreText = textObject.AddComponent<Text>();
         scoreText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         scoreText.fontSize = 40;

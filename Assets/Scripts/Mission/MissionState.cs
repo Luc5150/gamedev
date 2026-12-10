@@ -1,42 +1,32 @@
-using System;
 using System.Collections;
+using Unity.Netcode;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
-public class MissionState : MonoBehaviour
+public class MissionState : NetworkBehaviour
 {
     [SerializeField] private int pointsPerPart = 5;
     [SerializeField] private float resetDelay = 2f;
     [SerializeField] private int scoreToReturnToShip = 1;
 
+    private readonly NetworkVariable<int> score = new NetworkVariable<int>(0);
+    private readonly NetworkVariable<int> partsDelivered = new NetworkVariable<int>(0);
+    private readonly NetworkVariable<bool> partCollected = new NetworkVariable<bool>(false);
     private bool resetting;
-    private bool runEnding;
 
     public static MissionState Instance { get; private set; }
 
-    public bool PartCollected { get; private set; }
-    public int PartsDelivered { get; private set; }
-    public int Score { get; private set; }
+    public bool PartCollected => partCollected.Value;
+    public int PartsDelivered => partsDelivered.Value;
+    public int Score => score.Value;
     public int ScoreToFinishRun => scoreToReturnToShip;
     public bool RunGoalReached => Score >= scoreToReturnToShip;
 
-    public event Action PartCollectedChanged;
-    public event Action PartDelivered;
-    public event Action ScoreChanged;
-
-    private void Awake()
+    public override void OnNetworkSpawn()
     {
-        if (Instance != null && Instance != this)
-        {
-            Debug.LogWarning("There is more than one MissionState in the scene. Removing the extra one.");
-            Destroy(this);
-            return;
-        }
-
         Instance = this;
     }
 
-    private void OnDestroy()
+    public override void OnNetworkDespawn()
     {
         if (Instance == this)
         {
@@ -46,59 +36,74 @@ public class MissionState : MonoBehaviour
 
     public void CollectPart()
     {
-        if (PartCollected)
+        if (!IsServer || partCollected.Value)
         {
             return;
         }
 
-        PartCollected = true;
+        partCollected.Value = true;
         Debug.Log("Ship part collected. Enemies are now faster! Bring it back to the flag.");
-        PartCollectedChanged?.Invoke();
+    }
+
+    public void DropPart()
+    {
+        if (IsServer)
+        {
+            partCollected.Value = false;
+        }
     }
 
     public bool DeliverPart()
     {
-        if (!PartCollected)
+        if (!IsServer || !partCollected.Value)
         {
             return false;
         }
 
-        PartCollected = false;
-        PartsDelivered++;
-        Debug.Log("Ship part delivered! Total delivered: " + PartsDelivered + ". Enemies are back to normal speed.");
-        PartCollectedChanged?.Invoke();
-        PartDelivered?.Invoke();
+        partCollected.Value = false;
+        partsDelivered.Value++;
+        Debug.Log("Ship part delivered! Total delivered: " + partsDelivered.Value + ". Enemies are back to normal speed.");
         AddScore(pointsPerPart);
         return true;
     }
 
     public void AddScore(int amount)
     {
-        if (amount <= 0)
+        if (!IsServer || amount <= 0)
         {
             return;
         }
 
-        Score += amount;
-        ScoreChanged?.Invoke();
+        score.Value += amount;
+    }
+
+    public void ResetForNewRun()
+    {
+        if (!IsServer)
+        {
+            return;
+        }
+
+        StopAllCoroutines();
+        resetting = false;
+        score.Value = 0;
+        partsDelivered.Value = 0;
+        partCollected.Value = false;
     }
 
     public void CompleteRun()
     {
-        if (runEnding || resetting)
+        if (!IsServer || resetting || RunDirector.Instance == null)
         {
             return;
         }
 
-        runEnding = true;
-        RunCounter.AddCompletedRun();
-        Debug.Log("Run complete with " + Score + " points! Runs completed so far: " + RunCounter.Completed + ". Back to the ship.");
-        ResetGameNow();
+        RunDirector.Instance.EndRun(true);
     }
 
     public void ReportPlayerDown()
     {
-        if (resetting || runEnding)
+        if (!IsServer || resetting)
         {
             return;
         }
@@ -112,18 +117,17 @@ public class MissionState : MonoBehaviour
         }
 
         resetting = true;
-        Debug.Log("Everyone is down. Resetting the game in " + resetDelay + " seconds.");
+        Debug.Log("Everyone is down. Going back to the ship in " + resetDelay + " seconds.");
         StartCoroutine(ResetAfterDelay());
     }
 
     private IEnumerator ResetAfterDelay()
     {
         yield return new WaitForSeconds(resetDelay);
-        ResetGameNow();
-    }
-
-    public static void ResetGameNow()
-    {
-        SceneManager.LoadScene(SceneManager.GetActiveScene().path);
+        resetting = false;
+        if (RunDirector.Instance != null)
+        {
+            RunDirector.Instance.EndRun(false);
+        }
     }
 }

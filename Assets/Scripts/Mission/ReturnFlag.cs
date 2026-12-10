@@ -8,7 +8,7 @@ public class ReturnFlag : MonoBehaviour
     private void Update()
     {
         MissionState mission = MissionState.Instance;
-        if (mission == null)
+        if (mission == null || !Net.IsServer || RunDirector.Instance == null || !RunDirector.Instance.RunInProgress)
         {
             return;
         }
@@ -31,8 +31,8 @@ public class ReturnFlag : MonoBehaviour
             PlayerMotor carrier = pickup.Carrier;
             if (carrier != null && IsAtFlag(carrier.transform.position))
             {
-                pickup.Deliver();
                 mission.DeliverPart();
+                pickup.Deliver();
                 return;
             }
         }
@@ -42,7 +42,7 @@ public class ReturnFlag : MonoBehaviour
     {
         foreach (PlayerMotor player in PlayerMotor.All)
         {
-            if (IsAtFlag(player.transform.position))
+            if (!player.IsDown && IsAtFlag(player.transform.position))
             {
                 return true;
             }

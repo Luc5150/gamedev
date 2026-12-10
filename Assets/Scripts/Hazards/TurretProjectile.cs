@@ -68,7 +68,7 @@ public class TurretProjectile : MonoBehaviour
         if (nearest != null)
         {
             PlayerHealth player = nearest.Value.collider.GetComponentInParent<PlayerHealth>();
-            if (player != null)
+            if (player != null && damage > 0 && Net.IsServer)
             {
                 player.TakeHit(damage);
             }
