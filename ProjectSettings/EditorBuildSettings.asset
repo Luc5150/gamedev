@@ -8,14 +8,5 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/FacilityTwoFloors.unity
     guid: 491b85964a233dc4789909eccd846b4b
-  - enabled: 0
-    path: Assets/Scenes/Facility.unity
-    guid: 47bf19baa6ac8e64db38c89eb4fdb66b
-  - enabled: 0
-    path: Assets/Scenes/TestRoom.unity
-    guid: d491d226a59a7be4a9e7c6c37a1b2185
-  - enabled: 0
-    path: Assets/Scenes/SampleScene.unity
-    guid: 99c9720ab356a0642a771bea13969a05
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
