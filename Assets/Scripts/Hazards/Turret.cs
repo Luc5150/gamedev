@@ -228,7 +228,6 @@ public class Turret : MonoBehaviour
                 stateTimer = warningTime;
                 ShowLamp(warningMaterial, WarningColor, 3f);
                 audioSource.Stop();
-                audioSource.PlayOneShot(TurretSounds.Warning);
                 break;
             case TurretState.Reloading:
                 stateTimer = reloadTime;
