@@ -39,6 +39,7 @@ public static class FacilityMapBuilder
         GameObject enemiesParent = new GameObject("Enemies");
         GameObject partPointsParent = new GameObject("PartSpawnPoints");
         List<Transform> partPoints = new List<Transform>();
+        RoomArea[,] rooms = new RoomArea[Columns, Rows];
 
         for (int row = 0; row < Rows; row++)
         {
@@ -57,11 +58,10 @@ public static class FacilityMapBuilder
                 roomSerialized.ApplyModifiedPropertiesWithoutUndo();
 
                 Vector3 enemyPosition = isStart ? center + new Vector3(6f, 0f, 6f) : center;
+                rooms[column, row] = room;
+
                 GameObject enemy = EnemyTestSetup.CreateEnemy("Enemy_Room_" + number, enemyPosition);
                 enemy.transform.SetParent(enemiesParent.transform);
-                SerializedObject enemySerialized = new SerializedObject(enemy.GetComponent<EnemyChaser>());
-                enemySerialized.FindProperty("room").objectReferenceValue = room;
-                enemySerialized.ApplyModifiedPropertiesWithoutUndo();
 
                 if (!isStart)
                 {
@@ -72,6 +72,8 @@ public static class FacilityMapBuilder
                 }
             }
         }
+
+        BuildDoorways(rooms);
 
         Vector3 startCenter = RoomCenter(0, 0);
 
@@ -115,6 +117,42 @@ public static class FacilityMapBuilder
     private static Vector3 RoomCenter(int column, int row)
     {
         return new Vector3(column * RoomSize, 0f, row * RoomSize);
+    }
+
+    private static void BuildDoorways(RoomArea[,] rooms)
+    {
+        GameObject parent = new GameObject("Doorways");
+        float half = RoomSize * 0.5f;
+
+        for (int row = 1; row < Rows; row++)
+        {
+            for (int column = 0; column < Columns; column++)
+            {
+                Vector3 position = new Vector3(column * RoomSize, 0f, row * RoomSize - half);
+                CreateDoorway(parent.transform, position, rooms[column, row - 1], rooms[column, row]);
+            }
+        }
+
+        for (int column = 1; column < Columns; column++)
+        {
+            for (int row = 0; row < Rows; row++)
+            {
+                Vector3 position = new Vector3(column * RoomSize - half, 0f, row * RoomSize);
+                CreateDoorway(parent.transform, position, rooms[column - 1, row], rooms[column, row]);
+            }
+        }
+    }
+
+    private static void CreateDoorway(Transform parent, Vector3 position, RoomArea roomA, RoomArea roomB)
+    {
+        GameObject doorObject = new GameObject("Doorway_" + roomA.name + "_" + roomB.name);
+        doorObject.transform.SetParent(parent);
+        doorObject.transform.position = position;
+        Doorway door = doorObject.AddComponent<Doorway>();
+        SerializedObject serialized = new SerializedObject(door);
+        serialized.FindProperty("roomA").objectReferenceValue = roomA;
+        serialized.FindProperty("roomB").objectReferenceValue = roomB;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
     }
 
     private static void BuildFloors(Transform parent)
