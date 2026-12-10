@@ -12,6 +12,8 @@ public static class ProceduralFacilityBuilder
     public const string ScenePath = "Assets/Scenes/FacilityTwoFloors.unity";
     private const string NetworkFolder = "Assets/Prefabs/Network";
     private const string EnemyPrefabPath = "Assets/Prefabs/Enemy.prefab";
+    private const string SlimePrefabPath = "Assets/Prefabs/Slime.prefab";
+    private const string StalkerPrefabPath = "Assets/Prefabs/Stalker.prefab";
     private const string PartPrefabPath = "Assets/Prefabs/Network/ShipPart.prefab";
     private const string SessionPrefabPath = "Assets/Prefabs/Network/GameSession.prefab";
 
@@ -43,6 +45,8 @@ public static class ProceduralFacilityBuilder
         GameObject playerPrefab = PlayerSetup.CreatePlayerPrefab();
         GameObject enemyPrefab = CreateEnemyPrefab();
         GameObject partPrefab = CreatePartPrefab();
+        GameObject slimePrefab = CreateSlimePrefab();
+        GameObject stalkerPrefab = CreateStalkerPrefab();
         GameObject sessionPrefab = CreateSessionPrefab();
 
         CreateFlag(new Vector3(-6f, 0f, -6f));
@@ -52,6 +56,8 @@ public static class ProceduralFacilityBuilder
         SerializedObject serialized = new SerializedObject(generator);
         serialized.FindProperty("enemyPrefab").objectReferenceValue = enemyPrefab;
         serialized.FindProperty("partPrefab").objectReferenceValue = partPrefab;
+        serialized.FindProperty("slimePrefab").objectReferenceValue = slimePrefab;
+        serialized.FindProperty("stalkerPrefab").objectReferenceValue = stalkerPrefab;
         AssignMaterials(serialized);
         serialized.ApplyModifiedPropertiesWithoutUndo();
 
@@ -62,7 +68,7 @@ public static class ProceduralFacilityBuilder
             camera.transform.rotation = Quaternion.Euler(35f, 0f, 0f);
         }
 
-        CreateNetwork(playerPrefab, sessionPrefab, new[] { enemyPrefab, partPrefab }, camera != null ? camera.gameObject : null);
+        CreateNetwork(playerPrefab, sessionPrefab, new[] { enemyPrefab, partPrefab, slimePrefab, stalkerPrefab }, camera != null ? camera.gameObject : null);
 
         Selection.activeGameObject = generatorObject;
         EditorSceneManager.MarkSceneDirty(scene);
@@ -155,6 +161,132 @@ public static class ProceduralFacilityBuilder
         NetworkPrefabTools.SyncYawAndPositionOnly(networkTransform);
 
         return NetworkPrefabTools.SavePrefab(enemy, EnemyPrefabPath);
+    }
+
+    private static GameObject CreateSlimePrefab()
+    {
+        GameObject slime = new GameObject("Slime");
+        slime.AddComponent<NetworkObject>();
+
+        CapsuleCollider collider = slime.AddComponent<CapsuleCollider>();
+        collider.height = 1.4f;
+        collider.radius = 0.7f;
+        collider.center = new Vector3(0f, 0.7f, 0f);
+
+        Rigidbody body = slime.AddComponent<Rigidbody>();
+        body.mass = 1f;
+
+        GameObject visual = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        visual.name = "Body";
+        visual.transform.SetParent(slime.transform, false);
+        visual.transform.localPosition = new Vector3(0f, 0.65f, 0f);
+        visual.transform.localScale = new Vector3(1.5f, 1.3f, 1.5f);
+        Object.DestroyImmediate(visual.GetComponent<Collider>());
+        Renderer bodyRenderer = visual.GetComponent<Renderer>();
+        bodyRenderer.sharedMaterial = GreyboxMaterials.GetOrCreate("SlimeGreen", new Color(0.3f, 0.85f, 0.2f), bodyRenderer);
+
+        foreach (float side in new[] { -0.25f, 0.25f })
+        {
+            GameObject eye = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            eye.name = "Eye";
+            eye.transform.SetParent(visual.transform, false);
+            eye.transform.localPosition = new Vector3(side, 0.15f, 0.45f);
+            eye.transform.localScale = new Vector3(0.15f, 0.18f, 0.1f);
+            Object.DestroyImmediate(eye.GetComponent<Collider>());
+            Renderer eyeRenderer = eye.GetComponent<Renderer>();
+            eyeRenderer.sharedMaterial = GreyboxMaterials.GetOrCreate("EnemyFaceBlack", new Color(0.05f, 0.05f, 0.05f), eyeRenderer);
+        }
+
+        EnemyChaser chaser = slime.AddComponent<EnemyChaser>();
+        SerializedObject chaserSerialized = new SerializedObject(chaser);
+        chaserSerialized.FindProperty("normalSpeedFraction").floatValue = 0.35f;
+        chaserSerialized.FindProperty("alertSpeedFraction").floatValue = 0.6f;
+        chaserSerialized.ApplyModifiedPropertiesWithoutUndo();
+
+        EnemyHealth health = slime.AddComponent<EnemyHealth>();
+        SerializedObject healthSerialized = new SerializedObject(health);
+        healthSerialized.FindProperty("popColorSource").objectReferenceValue = bodyRenderer;
+        healthSerialized.FindProperty("maxHealth").intValue = 4;
+        healthSerialized.ApplyModifiedPropertiesWithoutUndo();
+        slime.AddComponent<EnemyContactDamage>();
+
+        SlimeEnemy slimeEnemy = slime.AddComponent<SlimeEnemy>();
+        SerializedObject slimeSerialized = new SerializedObject(slimeEnemy);
+        slimeSerialized.FindProperty("visual").objectReferenceValue = visual.transform;
+        slimeSerialized.ApplyModifiedPropertiesWithoutUndo();
+
+        NetworkTransform networkTransform = slime.AddComponent<NetworkTransform>();
+        networkTransform.AuthorityMode = NetworkTransform.AuthorityModes.Server;
+        NetworkPrefabTools.SyncYawAndPositionOnly(networkTransform);
+
+        return NetworkPrefabTools.SavePrefab(slime, SlimePrefabPath);
+    }
+
+    private static GameObject CreateStalkerPrefab()
+    {
+        GameObject stalker = new GameObject("Stalker");
+        stalker.AddComponent<NetworkObject>();
+
+        CapsuleCollider collider = stalker.AddComponent<CapsuleCollider>();
+        collider.height = 2.6f;
+        collider.radius = 0.4f;
+        collider.center = new Vector3(0f, 1.3f, 0f);
+
+        Rigidbody body = stalker.AddComponent<Rigidbody>();
+        body.mass = 1f;
+
+        GameObject visual = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+        visual.name = "Body";
+        visual.transform.SetParent(stalker.transform, false);
+        visual.transform.localPosition = new Vector3(0f, 1.3f, 0f);
+        visual.transform.localScale = new Vector3(0.6f, 1.3f, 0.6f);
+        Object.DestroyImmediate(visual.GetComponent<Collider>());
+        Renderer bodyRenderer = visual.GetComponent<Renderer>();
+        bodyRenderer.sharedMaterial = GreyboxMaterials.GetOrCreate("StalkerDark", new Color(0.12f, 0.1f, 0.16f), bodyRenderer);
+
+        foreach (float side in new[] { -0.12f, 0.12f })
+        {
+            GameObject eye = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            eye.name = "Eye";
+            eye.transform.SetParent(stalker.transform, false);
+            eye.transform.localPosition = new Vector3(side, 2.25f, 0.27f);
+            eye.transform.localScale = new Vector3(0.1f, 0.05f, 0.05f);
+            Object.DestroyImmediate(eye.GetComponent<Collider>());
+            Renderer eyeRenderer = eye.GetComponent<Renderer>();
+            eyeRenderer.sharedMaterial = GreyboxMaterials.GetOrCreate("StalkerEyesYellow", new Color(1f, 0.9f, 0.2f), eyeRenderer);
+        }
+
+        foreach (float side in new[] { -0.4f, 0.4f })
+        {
+            GameObject arm = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            arm.name = "Arm";
+            arm.transform.SetParent(stalker.transform, false);
+            arm.transform.localPosition = new Vector3(side, 1.3f, 0.1f);
+            arm.transform.localScale = new Vector3(0.12f, 1.4f, 0.12f);
+            Object.DestroyImmediate(arm.GetComponent<Collider>());
+            arm.GetComponent<Renderer>().sharedMaterial = bodyRenderer.sharedMaterial;
+        }
+
+        stalker.AddComponent<EnemyChaser>();
+        EnemyHealth health = stalker.AddComponent<EnemyHealth>();
+        SerializedObject healthSerialized = new SerializedObject(health);
+        healthSerialized.FindProperty("popColorSource").objectReferenceValue = bodyRenderer;
+        healthSerialized.FindProperty("pointsForKill").intValue = 3;
+        healthSerialized.ApplyModifiedPropertiesWithoutUndo();
+
+        EnemyContactDamage contact = stalker.AddComponent<EnemyContactDamage>();
+        SerializedObject contactSerialized = new SerializedObject(contact);
+        contactSerialized.FindProperty("damage").intValue = 2;
+        contactSerialized.FindProperty("heightReach").floatValue = 2.4f;
+        contactSerialized.ApplyModifiedPropertiesWithoutUndo();
+
+        stalker.AddComponent<StalkerEnemy>();
+
+        NetworkTransform networkTransform = stalker.AddComponent<NetworkTransform>();
+        networkTransform.AuthorityMode = NetworkTransform.AuthorityModes.Server;
+        NetworkPrefabTools.SyncYawAndPositionOnly(networkTransform);
+
+        return NetworkPrefabTools.SavePrefab(stalker, StalkerPrefabPath);
     }
 
     private static GameObject CreatePartPrefab()

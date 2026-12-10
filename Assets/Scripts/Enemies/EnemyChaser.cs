@@ -26,6 +26,13 @@ public class EnemyChaser : NetworkBehaviour
     private bool useAgent;
 
     public bool IsStunned => stunTimer > 0f;
+    public IEnemyGoal GoalOverride { get; set; }
+
+    public void SetSpeedFractions(float normal, float alert)
+    {
+        normalSpeedFraction = normal;
+        alertSpeedFraction = alert;
+    }
 
     private void Awake()
     {
@@ -92,6 +99,27 @@ public class EnemyChaser : NetworkBehaviour
     {
         if (!IsServer || !IsAlive || !useAgent || stunTimer > 0f || !agent.enabled || !agent.isOnNavMesh)
         {
+            return;
+        }
+
+        if (GoalOverride != null)
+        {
+            if (!GoalOverride.TryGetGoal(out Vector3 goal, out float goalSpeed))
+            {
+                agent.isStopped = true;
+                agent.velocity = Vector3.zero;
+                return;
+            }
+
+            agent.isStopped = false;
+            agent.speed = goalSpeed;
+            repathTimer -= Time.deltaTime;
+            if (repathTimer <= 0f)
+            {
+                repathTimer = repathInterval;
+                agent.SetDestination(goal);
+            }
+
             return;
         }
 
@@ -263,7 +291,12 @@ public class EnemyChaser : NetworkBehaviour
         return playerSpeed * (alert ? alertSpeedFraction : normalSpeedFraction);
     }
 
-    private PlayerMotor FindClosestPlayer()
+    public void ForceRepath()
+    {
+        repathTimer = 0f;
+    }
+
+    public PlayerMotor FindClosestPlayer()
     {
         PlayerMotor closest = null;
         float closestDistance = float.MaxValue;

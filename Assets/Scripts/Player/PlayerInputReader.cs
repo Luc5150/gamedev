@@ -15,6 +15,8 @@ public class PlayerInputReader : MonoBehaviour
     private InputAction sprintAction;
     private InputAction attackAction;
     private InputAction interactAction;
+    private InputAction climbAction;
+    private InputAction grappleAction;
     private InputAction unlockCursorAction;
     private InputAction lockCursorAction;
 
@@ -47,6 +49,12 @@ public class PlayerInputReader : MonoBehaviour
         interactAction = new InputAction("Interact", InputActionType.Button, "<Keyboard>/e");
         interactAction.AddBinding("<Gamepad>/buttonWest");
 
+        climbAction = new InputAction("Climb", InputActionType.Button, "<Mouse>/rightButton");
+        climbAction.AddBinding("<Gamepad>/leftTrigger");
+
+        grappleAction = new InputAction("Grapple", InputActionType.Button, "<Keyboard>/q");
+        grappleAction.AddBinding("<Gamepad>/rightShoulder");
+
         unlockCursorAction = new InputAction("UnlockCursor", InputActionType.Button, "<Keyboard>/escape");
         lockCursorAction = new InputAction("LockCursor", InputActionType.Button, "<Mouse>/leftButton");
     }
@@ -76,6 +84,8 @@ public class PlayerInputReader : MonoBehaviour
         sprintAction.Dispose();
         attackAction.Dispose();
         interactAction.Dispose();
+        climbAction.Dispose();
+        grappleAction.Dispose();
         unlockCursorAction.Dispose();
         lockCursorAction.Dispose();
     }
@@ -105,6 +115,8 @@ public class PlayerInputReader : MonoBehaviour
             Vector2 stick = stickLookAction.ReadValue<Vector2>() * stickLookSpeed * Time.deltaTime;
             state.Look = mouse + stick;
             state.Attack = wasLocked && attackAction.WasPressedThisFrame();
+            state.Climb = climbAction.IsPressed();
+            state.Grapple = wasLocked && grappleAction.WasPressedThisFrame();
         }
 
         Current = state;
@@ -112,7 +124,7 @@ public class PlayerInputReader : MonoBehaviour
 
     private void SetActionsEnabled(bool enabled)
     {
-        InputAction[] actions = { moveAction, mouseLookAction, stickLookAction, jumpAction, sprintAction, attackAction, interactAction, unlockCursorAction, lockCursorAction };
+        InputAction[] actions = { moveAction, mouseLookAction, stickLookAction, jumpAction, sprintAction, attackAction, interactAction, climbAction, grappleAction, unlockCursorAction, lockCursorAction };
         foreach (InputAction action in actions)
         {
             if (enabled)

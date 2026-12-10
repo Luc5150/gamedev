@@ -23,6 +23,9 @@ public class ShipHub : MonoBehaviour
     private static readonly Color WingFloorColor = new Color(0.45f, 0.62f, 0.75f);
 
     private Transform button;
+    private Transform grappleStand;
+    private TextMesh grappleText;
+    private Transform grappleHook;
     private Renderer buttonRenderer;
     private TextMesh promptText;
     private Material barrierMaterial;
@@ -110,6 +113,7 @@ public class ShipHub : MonoBehaviour
         Wall("LeftWing_Wall_N", new Vector3(-wingFar, 0f, 5.5f), new Vector3(-edgeX, 0f, 5.5f), false, wallMaterial);
         Wall("LeftWing_Wall_S", new Vector3(-wingFar, 0f, -5.5f), new Vector3(-edgeX, 0f, -5.5f), false, wallMaterial);
         Lock("LeftWing", new Vector3(-edgeX, 0f, 0f), Vector3.forward, Vector3.right, LeftWingRuns, runs);
+        BuildGrappleStand(new Vector3(-wingFar + 2f, 0f, 0f), wallMaterial);
 
         Block("RightWing_Floor", new Vector3((edgeX + wingFar) * 0.5f, -0.25f, 0f), new Vector3(wingFar - edgeX, 0.5f, 11f), wingFloor);
         Wall("RightWing_Wall_Out", new Vector3(wingFar, 0f, -5.5f), new Vector3(wingFar, 0f, 5.5f), false, wallMaterial);
@@ -138,6 +142,64 @@ public class ShipHub : MonoBehaviour
         Block("RunScreen", new Vector3(0f, 2.7f, HallHalfLength - 0.05f), new Vector3(5f, 1.8f, 0.1f), Tinted(wallMaterial, ScreenColor, "ShipScreenDark"));
         Label("RunCounterText", new Vector3(0f, 2.7f, HallHalfLength - 0.15f), Quaternion.identity, "RUNS COMPLETED\n" + runs, 0.045f, ScreenTextColor);
         promptText = Label("PromptText", new Vector3(0f, 1.6f, 7f), Quaternion.identity, "Press E to launch", 0.018f, PromptTextColor);
+    }
+
+    private void BuildGrappleStand(Vector3 localPosition, Material wallMaterial)
+    {
+        GameObject stand = Block("GrappleStand", localPosition + Vector3.up * 0.5f, new Vector3(1f, 1f, 1f), wallMaterial);
+        grappleStand = stand.transform;
+
+        Material hookMaterial = Tinted(wallMaterial, new Color(0.2f, 0.9f, 1f), "GrappleHookCyan");
+        GameObject hook = new GameObject("GrappleHook");
+        hook.transform.SetParent(transform, false);
+        hook.transform.localPosition = localPosition + Vector3.up * 1.4f;
+        grappleHook = hook.transform;
+        Piece(hook.transform, new Vector3(0f, 0f, 0f), new Vector3(0.12f, 0.12f, 0.7f), Quaternion.identity, hookMaterial);
+        Piece(hook.transform, new Vector3(0f, 0.12f, 0.35f), new Vector3(0.08f, 0.3f, 0.08f), Quaternion.Euler(30f, 0f, 0f), hookMaterial);
+        Piece(hook.transform, new Vector3(0f, -0.12f, 0.35f), new Vector3(0.08f, 0.3f, 0.08f), Quaternion.Euler(-30f, 0f, 0f), hookMaterial);
+
+        grappleText = Label("GrappleText", localPosition + new Vector3(1.2f, 2.1f, 0f), Quaternion.LookRotation(Vector3.left), "GRAPPLE HOOK\nPress E to take", 0.02f, BarrierTextColor);
+    }
+
+    private void Piece(Transform parent, Vector3 localPosition, Vector3 scale, Quaternion rotation, Material material)
+    {
+        GameObject piece = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        Destroy(piece.GetComponent<Collider>());
+        piece.transform.SetParent(parent, false);
+        piece.transform.localPosition = localPosition;
+        piece.transform.localRotation = rotation;
+        piece.transform.localScale = scale;
+        piece.GetComponent<Renderer>().sharedMaterial = material;
+    }
+
+    private void UpdateGrappleStand(PlayerNetwork local)
+    {
+        if (grappleStand == null)
+        {
+            return;
+        }
+
+        grappleHook.Rotate(0f, 60f * Time.deltaTime, 0f, Space.World);
+        PlayerGrapple grapple = local != null ? local.GetComponent<PlayerGrapple>() : null;
+        bool owned = grapple != null && grapple.HasGrapple;
+        string text = owned ? "GRAPPLE HOOK\nYou have it! Press Q to use" : "GRAPPLE HOOK\nPress E to take";
+        if (grappleText.text != text)
+        {
+            grappleText.text = text;
+        }
+
+        if (owned || local == null || local.Motor == null || local.Motor.IsDown)
+        {
+            return;
+        }
+
+        Vector3 offset = local.transform.position - grappleStand.position;
+        offset.y = 0f;
+        PlayerInputReader input = local.GetComponent<PlayerInputReader>();
+        if (offset.magnitude <= ButtonReach && input != null && input.enabled && input.Current.Interact)
+        {
+            grapple.Give();
+        }
     }
 
     private void Wall(string wallName, Vector3 from, Vector3 to, bool hasDoor, Material material)
@@ -191,6 +253,8 @@ public class ShipHub : MonoBehaviour
             Rebuild(runs);
             return;
         }
+
+        UpdateGrappleStand(PlayerNetwork.Local);
 
         bool launched = RunDirector.Instance != null && RunDirector.Instance.RunInProgress;
         if (launched != showingLaunched && button != null)

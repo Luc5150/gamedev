@@ -88,6 +88,12 @@ public static class PlayerSetup
         visuals.GetArrayElementAtIndex(2).objectReferenceValue = hammer;
         meleeSerialized.ApplyModifiedPropertiesWithoutUndo();
 
+        PlayerGrapple grapple = player.AddComponent<PlayerGrapple>();
+        SerializedObject grappleSerialized = new SerializedObject(grapple);
+        grappleSerialized.FindProperty("input").objectReferenceValue = input;
+        grappleSerialized.FindProperty("aimOrigin").objectReferenceValue = cameraRoot.transform;
+        grappleSerialized.ApplyModifiedPropertiesWithoutUndo();
+
         PlayerHealth health = player.AddComponent<PlayerHealth>();
         SerializedObject healthSerialized = new SerializedObject(health);
         healthSerialized.FindProperty("bodyVisual").objectReferenceValue = body.transform;

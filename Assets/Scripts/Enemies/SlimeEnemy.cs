@@ -1,0 +1,115 @@
+using Unity.Netcode;
+using UnityEngine;
+
+public class SlimeEnemy : NetworkBehaviour
+{
+    [SerializeField] private Transform visual;
+    [SerializeField] private float gooInterval = 0.5f;
+    [SerializeField] private float gooSpacing = 1.6f;
+    [SerializeField] private float gooLifetime = 10f;
+    [SerializeField] private float smallScale = 0.55f;
+    [SerializeField] private float wobbleSpeed = 5f;
+    [SerializeField] private float wobbleAmount = 0.08f;
+
+    private readonly NetworkVariable<bool> isSmall = new NetworkVariable<bool>(false);
+    private EnemyHealth health;
+    private float gooTimer;
+    private Vector3 lastGoo = Vector3.one * 99999f;
+    private Vector3 visualBaseScale;
+    private Vector3 visualBasePosition;
+
+    public bool IsSmall => isSmall.Value;
+
+    private void Awake()
+    {
+        health = GetComponent<EnemyHealth>();
+        if (visual != null)
+        {
+            visualBaseScale = visual.localScale;
+            visualBasePosition = visual.localPosition;
+        }
+    }
+
+    public void MakeSmall()
+    {
+        isSmall.Value = true;
+    }
+
+    public override void OnNetworkSpawn()
+    {
+        isSmall.OnValueChanged += OnSizeChanged;
+        ApplySize();
+        if (IsServer && health != null)
+        {
+            health.Died += OnDied;
+        }
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        isSmall.OnValueChanged -= OnSizeChanged;
+        if (health != null)
+        {
+            health.Died -= OnDied;
+        }
+    }
+
+    private void OnSizeChanged(bool previous, bool current)
+    {
+        ApplySize();
+    }
+
+    private void ApplySize()
+    {
+        transform.localScale = Vector3.one * (isSmall.Value ? smallScale : 1f);
+    }
+
+    private void Update()
+    {
+        if (visual != null)
+        {
+            float wobble = Mathf.Sin(Time.time * wobbleSpeed + NetworkObjectId) * wobbleAmount;
+            visual.localScale = new Vector3(visualBaseScale.x * (1f + wobble), visualBaseScale.y * (1f - wobble), visualBaseScale.z * (1f + wobble));
+            visual.localPosition = visualBasePosition + Vector3.up * (visualBaseScale.y * -wobble * 0.5f);
+        }
+
+        if (!IsServer || !IsSpawned || (health != null && health.IsDead))
+        {
+            return;
+        }
+
+        gooTimer -= Time.deltaTime;
+        if (gooTimer > 0f)
+        {
+            return;
+        }
+
+        gooTimer = gooInterval;
+        Vector3 here = transform.position;
+        if ((here - lastGoo).sqrMagnitude < gooSpacing * gooSpacing)
+        {
+            return;
+        }
+
+        lastGoo = here;
+        DropGooRpc(here);
+    }
+
+    [Rpc(SendTo.Everyone)]
+    private void DropGooRpc(Vector3 position)
+    {
+        SlimeGoo.Create(position, isSmall.Value ? gooLifetime * 0.5f : gooLifetime, null);
+    }
+
+    private void OnDied()
+    {
+        if (isSmall.Value || FacilityGenerator.Instance == null)
+        {
+            return;
+        }
+
+        Vector3 side = transform.right * 1.2f;
+        FacilityGenerator.Instance.SpawnSmallSlime(transform.position + side, transform.rotation);
+        FacilityGenerator.Instance.SpawnSmallSlime(transform.position - side, transform.rotation);
+    }
+}
