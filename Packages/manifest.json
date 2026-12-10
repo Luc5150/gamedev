@@ -45,6 +45,7 @@
     "com.unity.modules.xr": "1.0.0",
     "com.unity.netcode.gameobjects": "3.0.0",
     "com.unity.render-pipelines.universal": "17.7.0",
+    "com.unity.services.multiplayer": "2.5.1",
     "com.unity.ugui": "2.7.0"
   }
 }
