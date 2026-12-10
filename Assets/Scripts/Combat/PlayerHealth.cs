@@ -109,6 +109,17 @@ public class PlayerHealth : NetworkBehaviour
         hitsLeft.Value = maxHits;
     }
 
+    public void ReviveFromDown()
+    {
+        if (!IsServer || !IsSpawned || !IsDown)
+        {
+            return;
+        }
+
+        invincibleTimer = invincibleTime * 2f;
+        hitsLeft.Value = Mathf.Max(1, Mathf.CeilToInt(maxHits * 0.5f));
+    }
+
     private void OnHitsChanged(int previous, int current)
     {
         if (current < previous)

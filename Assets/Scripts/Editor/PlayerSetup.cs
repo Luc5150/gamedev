@@ -99,6 +99,11 @@ public static class PlayerSetup
         healthSerialized.FindProperty("bodyVisual").objectReferenceValue = body.transform;
         healthSerialized.ApplyModifiedPropertiesWithoutUndo();
 
+        PlayerRevive revive = player.AddComponent<PlayerRevive>();
+        SerializedObject reviveSerialized = new SerializedObject(revive);
+        reviveSerialized.FindProperty("input").objectReferenceValue = input;
+        reviveSerialized.ApplyModifiedPropertiesWithoutUndo();
+
         PlayerHud hud = player.AddComponent<PlayerHud>();
         SerializedObject hudSerialized = new SerializedObject(hud);
         hudSerialized.FindProperty("health").objectReferenceValue = health;

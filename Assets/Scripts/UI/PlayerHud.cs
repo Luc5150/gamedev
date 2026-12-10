@@ -121,7 +121,7 @@ public class PlayerHud : MonoBehaviour
 
         shownScore = score;
         downShown = IsDown;
-        scoreText.text = "Score: " + score + (downShown ? "\nYou are down. Hang on, team!" : string.Empty);
+        scoreText.text = "Score: " + score + (downShown ? "\nYou are down. A teammate can hold E next to you to revive you." : string.Empty);
     }
 
     private void RefreshStamina()
