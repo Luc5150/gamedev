@@ -368,7 +368,7 @@ public class FacilityGenerator : MonoBehaviour
 
     private void BuildWallLine(Vector3 baseCenter, Vector3 along, bool door, int floor, bool fill)
     {
-        float height = fill ? FloorHeight : WallHeight;
+        float height = fill ? WallHeight + SlabThickness * 0.5f : WallHeight;
         float baseY = floor * FloorHeight;
         Vector3 center = new Vector3(baseCenter.x, baseY + height * 0.5f, baseCenter.z);
 
