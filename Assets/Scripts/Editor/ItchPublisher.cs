@@ -25,7 +25,7 @@ public class ItchPublisher : EditorWindow
 
     private void OnEnable()
     {
-        pageUrl = EditorPrefs.GetString(PageKey, string.Empty);
+        pageUrl = EditorPrefs.GetString(PageKey, "https://squiimbus.itch.io/spacegame");
     }
 
     private void OnGUI()
