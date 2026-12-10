@@ -31,6 +31,10 @@ public class FacilityGenerator : MonoBehaviour
     [SerializeField] private int sideItemCount = 5;
     [SerializeField] private int turretCount = 3;
 
+    [Header("Ship")]
+    [SerializeField] private bool startInShip = true;
+    [SerializeField] private Vector3 shipPosition = new Vector3(-40f, 0f, -10f);
+
     [Header("Materials")]
     [SerializeField] private Material floorMaterial;
     [SerializeField] private Material upperFloorMaterial;
@@ -50,9 +54,31 @@ public class FacilityGenerator : MonoBehaviour
     private readonly List<Vector3> turretFacingTargets = new List<Vector3>();
 
     public FacilityLayout Layout { get; private set; }
+    public bool HasGenerated { get; private set; }
 
     private void Awake()
     {
+        if (!startInShip)
+        {
+            GenerateNewRun();
+        }
+    }
+
+    private void Start()
+    {
+        if (startInShip)
+        {
+            ShipHub.Create(this, shipPosition, floorMaterial, wallMaterial);
+        }
+    }
+
+    public void GenerateNewRun()
+    {
+        if (HasGenerated)
+        {
+            return;
+        }
+
         int chosenSeed = newLayoutEveryPlay ? System.Environment.TickCount & int.MaxValue : seed;
         Generate(chosenSeed);
     }
@@ -68,6 +94,7 @@ public class FacilityGenerator : MonoBehaviour
     public void Generate(int layoutSeed)
     {
         seed = layoutSeed;
+        HasGenerated = true;
         Layout = FacilityLayout.Generate(layoutSeed, columns, rows, stairwells, hallsPerFloor, extraDoorChance);
         decorRandom = new System.Random(layoutSeed ^ 0x5f3759df);
         partPoints.Clear();

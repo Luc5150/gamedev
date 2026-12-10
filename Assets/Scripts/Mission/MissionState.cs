@@ -7,14 +7,18 @@ public class MissionState : MonoBehaviour
 {
     [SerializeField] private int pointsPerPart = 5;
     [SerializeField] private float resetDelay = 2f;
+    [SerializeField] private int scoreToFinishRun = 20;
 
     private bool resetting;
+    private bool runEnding;
 
     public static MissionState Instance { get; private set; }
 
     public bool PartCollected { get; private set; }
     public int PartsDelivered { get; private set; }
     public int Score { get; private set; }
+    public int ScoreToFinishRun => scoreToFinishRun;
+    public bool RunGoalReached => Score >= scoreToFinishRun;
 
     public event Action PartCollectedChanged;
     public event Action PartDelivered;
@@ -79,9 +83,22 @@ public class MissionState : MonoBehaviour
         ScoreChanged?.Invoke();
     }
 
+    public void CompleteRun()
+    {
+        if (runEnding || resetting)
+        {
+            return;
+        }
+
+        runEnding = true;
+        RunCounter.AddCompletedRun();
+        Debug.Log("Run complete with " + Score + " points! Runs completed so far: " + RunCounter.Completed + ". Back to the ship.");
+        ResetGameNow();
+    }
+
     public void ReportPlayerDown()
     {
-        if (resetting)
+        if (resetting || runEnding)
         {
             return;
         }

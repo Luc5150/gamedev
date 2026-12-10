@@ -14,6 +14,7 @@ public class PlayerInputReader : MonoBehaviour
     private InputAction jumpAction;
     private InputAction sprintAction;
     private InputAction attackAction;
+    private InputAction interactAction;
     private InputAction unlockCursorAction;
     private InputAction lockCursorAction;
 
@@ -40,6 +41,9 @@ public class PlayerInputReader : MonoBehaviour
 
         attackAction = new InputAction("Attack", InputActionType.Button, "<Mouse>/leftButton");
         attackAction.AddBinding("<Gamepad>/rightTrigger");
+
+        interactAction = new InputAction("Interact", InputActionType.Button, "<Keyboard>/e");
+        interactAction.AddBinding("<Gamepad>/buttonWest");
 
         unlockCursorAction = new InputAction("UnlockCursor", InputActionType.Button, "<Keyboard>/escape");
         lockCursorAction = new InputAction("LockCursor", InputActionType.Button, "<Mouse>/leftButton");
@@ -69,6 +73,7 @@ public class PlayerInputReader : MonoBehaviour
         jumpAction.Dispose();
         sprintAction.Dispose();
         attackAction.Dispose();
+        interactAction.Dispose();
         unlockCursorAction.Dispose();
         lockCursorAction.Dispose();
     }
@@ -90,6 +95,7 @@ public class PlayerInputReader : MonoBehaviour
         state.Move = Vector2.ClampMagnitude(moveAction.ReadValue<Vector2>(), 1f);
         state.Sprint = sprintAction.IsPressed();
         state.Jump = jumpAction.WasPressedThisFrame();
+        state.Interact = interactAction.WasPressedThisFrame();
 
         if (Cursor.lockState == CursorLockMode.Locked)
         {
@@ -104,7 +110,7 @@ public class PlayerInputReader : MonoBehaviour
 
     private void SetActionsEnabled(bool enabled)
     {
-        InputAction[] actions = { moveAction, mouseLookAction, stickLookAction, jumpAction, sprintAction, attackAction, unlockCursorAction, lockCursorAction };
+        InputAction[] actions = { moveAction, mouseLookAction, stickLookAction, jumpAction, sprintAction, attackAction, interactAction, unlockCursorAction, lockCursorAction };
         foreach (InputAction action in actions)
         {
             if (enabled)

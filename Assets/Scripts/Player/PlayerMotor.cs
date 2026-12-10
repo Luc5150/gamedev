@@ -51,6 +51,15 @@ public class PlayerMotor : MonoBehaviour
         Simulate(state, Time.deltaTime);
     }
 
+    public void Teleport(Vector3 position, float yaw)
+    {
+        controller.enabled = false;
+        transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
+        controller.enabled = true;
+        horizontalVelocity = Vector3.zero;
+        verticalVelocity = 0f;
+    }
+
     public void Simulate(PlayerInputState state, float deltaTime)
     {
         bool grounded = controller.isGrounded;

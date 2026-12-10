@@ -7,4 +7,5 @@ public struct PlayerInputState
     public bool Jump;
     public bool Sprint;
     public bool Attack;
+    public bool Interact;
 }
