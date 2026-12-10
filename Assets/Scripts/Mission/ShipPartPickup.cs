@@ -6,6 +6,7 @@ public class ShipPartPickup : MonoBehaviour
     private static readonly List<ShipPartPickup> all = new List<ShipPartPickup>();
 
     [SerializeField] private float pickupRadius = 1.5f;
+    [SerializeField] private float pickupHeight = 2f;
     [SerializeField] private float spinSpeed = 90f;
     [SerializeField] private float bobHeight = 0.2f;
     [SerializeField] private float bobSpeed = 2f;
@@ -70,8 +71,9 @@ public class ShipPartPickup : MonoBehaviour
         foreach (PlayerMotor player in PlayerMotor.All)
         {
             Vector3 offset = player.transform.position - transform.position;
+            float heightDifference = Mathf.Abs(offset.y);
             offset.y = 0f;
-            if (offset.magnitude <= pickupRadius)
+            if (offset.magnitude <= pickupRadius && heightDifference <= pickupHeight)
             {
                 Collect(player);
                 return;
@@ -129,7 +131,11 @@ public class ShipPartPickup : MonoBehaviour
         isCarried = false;
         carrier = null;
         Vector3 position = transform.position;
-        position.y = 0f;
+        if (Physics.Raycast(position + Vector3.up * 0.5f, Vector3.down, out RaycastHit hit, 30f, ~0, QueryTriggerInteraction.Ignore))
+        {
+            position.y = hit.point.y;
+        }
+
         transform.position = position;
         visual.localScale = visualStartScale;
     }

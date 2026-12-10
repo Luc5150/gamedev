@@ -3,6 +3,7 @@ using UnityEngine;
 public class ReturnFlag : MonoBehaviour
 {
     [SerializeField] private float deliverRadius = 2.5f;
+    [SerializeField] private float deliverHeight = 2f;
 
     private void Update()
     {
@@ -20,8 +21,9 @@ public class ReturnFlag : MonoBehaviour
             }
 
             Vector3 offset = carrier.transform.position - transform.position;
+            float heightDifference = Mathf.Abs(offset.y);
             offset.y = 0f;
-            if (offset.magnitude <= deliverRadius)
+            if (offset.magnitude <= deliverRadius && heightDifference <= deliverHeight)
             {
                 pickup.Deliver();
                 MissionState.Instance.DeliverPart();

@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.AI;
 
 [RequireComponent(typeof(Rigidbody))]
 public class EnemyChaser : MonoBehaviour
@@ -10,9 +11,16 @@ public class EnemyChaser : MonoBehaviour
     [SerializeField] private float turnSpeed = 720f;
     [SerializeField] private float knockbackStunTime = 0.6f;
     [SerializeField] private float knockbackSlowdown = 18f;
+    [SerializeField] private float repathInterval = 0.25f;
+    [SerializeField] private float cornerReachedDistance = 0.75f;
+    [SerializeField] private float groundCheckDistance = 0.6f;
 
     private Rigidbody body;
     private float stunTimer;
+    private NavMeshPath path;
+    private float repathTimer;
+    private bool hasPath;
+    private int cornerIndex;
 
     public bool IsStunned => stunTimer > 0f;
 
@@ -22,6 +30,7 @@ public class EnemyChaser : MonoBehaviour
         body.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
         body.interpolation = RigidbodyInterpolation.Interpolate;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        path = new NavMeshPath();
 
         PhysicsMaterial slippery = new PhysicsMaterial("EnemySlippery");
         slippery.dynamicFriction = 0f;
@@ -50,7 +59,7 @@ public class EnemyChaser : MonoBehaviour
         PlayerMotor target = FindClosestPlayer();
         if (target != null)
         {
-            Vector3 point = RoomNavigator.NextPoint(transform.position, target.transform.position);
+            Vector3 point = NextPoint(target.transform.position, deltaTime);
             MoveTowards(point, CurrentSpeed(target), velocity);
             return;
         }
@@ -72,10 +81,63 @@ public class EnemyChaser : MonoBehaviour
 
         Vector3 direction = toPoint / distance;
         Vector3 desired = direction * speed;
-        body.linearVelocity = new Vector3(desired.x, velocity.y, desired.z);
+        if (Physics.Raycast(transform.position + Vector3.up * 0.3f, Vector3.down, out RaycastHit ground, groundCheckDistance, ~0, QueryTriggerInteraction.Ignore) && velocity.y < 1f)
+        {
+            body.linearVelocity = Vector3.ProjectOnPlane(desired, ground.normal).normalized * speed;
+        }
+        else
+        {
+            body.linearVelocity = new Vector3(desired.x, velocity.y, desired.z);
+        }
 
         Quaternion facing = Quaternion.LookRotation(direction, Vector3.up);
         body.MoveRotation(Quaternion.RotateTowards(body.rotation, facing, turnSpeed * Time.fixedDeltaTime));
+    }
+
+    private Vector3 NextPoint(Vector3 targetPosition, float deltaTime)
+    {
+        repathTimer -= deltaTime;
+        if (repathTimer <= 0f)
+        {
+            repathTimer = repathInterval;
+            hasPath = TryBuildPath(targetPosition);
+            cornerIndex = 1;
+        }
+
+        if (!hasPath)
+        {
+            return RoomNavigator.NextPoint(transform.position, targetPosition);
+        }
+
+        Vector3[] corners = path.corners;
+        while (cornerIndex < corners.Length)
+        {
+            Vector3 offset = corners[cornerIndex] - transform.position;
+            offset.y = 0f;
+            if (offset.magnitude > cornerReachedDistance)
+            {
+                return corners[cornerIndex];
+            }
+
+            cornerIndex++;
+        }
+
+        return targetPosition;
+    }
+
+    private bool TryBuildPath(Vector3 targetPosition)
+    {
+        if (!NavMesh.SamplePosition(transform.position, out NavMeshHit start, 2f, NavMesh.AllAreas))
+        {
+            return false;
+        }
+
+        if (!NavMesh.SamplePosition(targetPosition, out NavMeshHit end, 3f, NavMesh.AllAreas))
+        {
+            return false;
+        }
+
+        return NavMesh.CalculatePath(start.position, end.position, NavMesh.AllAreas, path) && path.status != NavMeshPathStatus.PathInvalid && path.corners.Length > 0;
     }
 
     public void Knockback(Vector3 launchVelocity)

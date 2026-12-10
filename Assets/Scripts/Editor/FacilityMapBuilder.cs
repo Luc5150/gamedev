@@ -236,7 +236,7 @@ public static class FacilityMapBuilder
         return block;
     }
 
-    private static void CreateSpawnPoint(string name, Transform parent, Vector3 position, int playerIndex)
+    public static void CreateSpawnPoint(string name, Transform parent, Vector3 position, int playerIndex)
     {
         GameObject point = new GameObject(name);
         point.transform.SetParent(parent);
@@ -249,7 +249,7 @@ public static class FacilityMapBuilder
         serialized.ApplyModifiedPropertiesWithoutUndo();
     }
 
-    private static void CreateFlag(Vector3 position)
+    public static void CreateFlag(Vector3 position)
     {
         GameObject flag = new GameObject("ReturnFlag");
         flag.transform.position = position;

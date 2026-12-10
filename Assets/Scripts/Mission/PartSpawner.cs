@@ -7,6 +7,12 @@ public class PartSpawner : MonoBehaviour
 
     private int lastIndex = -1;
 
+    public void Configure(ShipPartPickup partPickup, Transform[] points)
+    {
+        pickup = partPickup;
+        spawnPoints = points;
+    }
+
     private void Start()
     {
         if (MissionState.Instance != null)
