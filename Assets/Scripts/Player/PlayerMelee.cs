@@ -17,8 +17,8 @@ public class PlayerMelee : MonoBehaviour
     [SerializeField] private Transform aimOrigin;
     [SerializeField] private Transform weaponPivot;
     [SerializeField] private float cooldown = 0.45f;
-    [SerializeField] private float reach = 1.6f;
-    [SerializeField] private float hitRadius = 1f;
+    [SerializeField] private float reach = 2.3f;
+    [SerializeField] private float hitRadius = 1.2f;
     [SerializeField] private MeleeTier[] tiers =
     {
         new MeleeTier { name = "Bat", damage = 2, knockbackSpeed = 16f, knockbackLift = 5f },
