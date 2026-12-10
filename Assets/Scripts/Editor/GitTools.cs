@@ -48,8 +48,8 @@ public static class GitTools
             return;
         }
 
+        AfterUpdate.Schedule();
         AssetDatabase.Refresh();
-        EditorUtility.DisplayDialog("Get Latest Update", "Done! You have the latest version. If Unity asks to reload the scene, click Reload.", "OK");
     }
 
     private static bool PrepareAndCommit(StringBuilder log)
