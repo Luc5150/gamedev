@@ -40,7 +40,7 @@ public class SlimeGoo : MonoBehaviour
         return 1f;
     }
 
-    public static void Create(Vector3 position, float lifetime, Transform parent)
+    public static SlimeGoo Create(Vector3 position, float lifetime, Transform parent)
     {
         GameObject root = new GameObject("SlimeGoo");
         root.transform.SetParent(parent, true);
@@ -66,6 +66,13 @@ public class SlimeGoo : MonoBehaviour
         goo.visual = puddle.transform;
         goo.lifeLeft = lifetime;
         goo.lifeTotal = lifetime;
+        return goo;
+    }
+
+    public void FadeOut()
+    {
+        lifeLeft = Mathf.Min(lifeLeft, 0.4f);
+        lifeTotal = Mathf.Min(lifeTotal, 0.4f);
     }
 
     private void OnEnable()

@@ -1,28 +1,34 @@
 using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.AI;
 
 public class SlimeEnemy : NetworkBehaviour, IEnemyGoal
 {
     [SerializeField] private Transform visual;
-    [SerializeField] private float gooInterval = 1.2f;
-    [SerializeField] private float gooSpacing = 4f;
-    [SerializeField] private float gooLifetime = 6f;
+    [SerializeField] private float gooInterval = 0.3f;
+    [SerializeField] private float gooSpacing = 1.8f;
+    [SerializeField] private float gooLifetime = 20f;
+    [SerializeField] private int maxPuddles = 3;
     [SerializeField] private float smallScale = 0.55f;
     [SerializeField] private float wobbleSpeed = 5f;
     [SerializeField] private float wobbleAmount = 0.08f;
     [SerializeField] private float patrolSpeed = 2.8f;
     [SerializeField] private float alertPatrolSpeed = 4.5f;
-    [SerializeField] private float waypointReach = 2f;
+    [SerializeField] private float waypointReach = 3f;
+    [SerializeField] private float stuckTime = 2.5f;
 
     private readonly NetworkVariable<bool> isSmall = new NetworkVariable<bool>(false);
     private EnemyHealth health;
     private float gooTimer;
     private Vector3 lastGoo = Vector3.one * 99999f;
+    private readonly Queue<SlimeGoo> puddles = new Queue<SlimeGoo>();
     private Vector3 visualBaseScale;
     private Vector3 visualBasePosition;
     private List<Vector3> patrol;
     private int patrolIndex;
+    private float stuckTimer;
+    private Vector3 stuckCheckPosition;
 
     public bool IsSmall => isSmall.Value;
 
@@ -80,11 +86,33 @@ public class SlimeEnemy : NetworkBehaviour, IEnemyGoal
                 return false;
             }
 
-            patrolIndex = ClosestPoint();
+            for (int i = 0; i < patrol.Count; i++)
+            {
+                if (NavMesh.SamplePosition(patrol[i], out NavMeshHit hit, 6f, NavMesh.AllAreas))
+                {
+                    patrol[i] = hit.position;
+                }
+            }
+
+            patrolIndex = (ClosestPoint() + 1) % patrol.Count;
+            stuckCheckPosition = transform.position;
+            stuckTimer = 0f;
         }
 
         Vector3 offset = patrol[patrolIndex] - transform.position;
         offset.y = 0f;
+        stuckTimer += Time.deltaTime;
+        if (stuckTimer >= stuckTime)
+        {
+            bool barelyMoved = (transform.position - stuckCheckPosition).magnitude < 1f;
+            stuckTimer = 0f;
+            stuckCheckPosition = transform.position;
+            if (barelyMoved)
+            {
+                patrolIndex = (patrolIndex + 1) % patrol.Count;
+            }
+        }
+
         if (offset.magnitude <= waypointReach)
         {
             patrolIndex = (patrolIndex + 1) % patrol.Count;
@@ -152,7 +180,15 @@ public class SlimeEnemy : NetworkBehaviour, IEnemyGoal
     [Rpc(SendTo.Everyone)]
     private void DropGooRpc(Vector3 position)
     {
-        SlimeGoo.Create(position, isSmall.Value ? gooLifetime * 0.5f : gooLifetime, null);
+        puddles.Enqueue(SlimeGoo.Create(position, gooLifetime, null));
+        while (puddles.Count > maxPuddles)
+        {
+            SlimeGoo oldest = puddles.Dequeue();
+            if (oldest != null)
+            {
+                oldest.FadeOut();
+            }
+        }
     }
 
     private void OnDied()
