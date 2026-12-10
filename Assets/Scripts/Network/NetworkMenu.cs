@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
@@ -25,6 +26,9 @@ public class NetworkMenu : MonoBehaviour
     private string localAddresses;
     private Rect pauseBoxScreen;
     private bool pauseBoxVisible;
+    private bool busy;
+    private string joinCode;
+    private GUIStyle bigLabel;
 
     private void Awake()
     {
@@ -125,30 +129,120 @@ public class NetworkMenu : MonoBehaviour
         }
     }
 
-    private void Host()
+    private async void HostOnline()
     {
+        busy = true;
+        status = "Getting a join code...";
+        string code = null;
+        try
+        {
+            code = await RelayConnector.PrepareHost(transport, SpawnSpots.MaxPlayers - 1);
+        }
+        catch (Exception error)
+        {
+            Debug.LogWarning("Relay hosting failed, hosting on the local network instead. " + error.Message);
+        }
+
+        busy = false;
+        if (this == null)
+        {
+            return;
+        }
+
+        if (code == null)
+        {
+            HostLocal();
+            if (manager.IsListening)
+            {
+                status = "Could not get a join code (is the project linked to Unity Cloud with Relay on?). Hosting for the same Wi-Fi only.";
+            }
+
+            return;
+        }
+
+        joinCode = code;
+        if (manager.StartHost())
+        {
+            status = string.Empty;
+        }
+        else
+        {
+            joinCode = null;
+            status = "Could not start hosting.";
+        }
+    }
+
+    private void HostLocal()
+    {
+        joinCode = null;
         transport.SetConnectionData("127.0.0.1", port, "0.0.0.0");
         status = manager.StartHost() ? string.Empty : "Could not start hosting. Is another copy of the game already hosting on this PC?";
     }
 
     private void Join()
     {
-        string address = joinAddress.Trim();
-        if (!IPAddress.TryParse(address, out IPAddress parsed) || parsed.AddressFamily != AddressFamily.InterNetwork)
+        string typed = joinAddress.Trim();
+        if (IPAddress.TryParse(typed, out IPAddress parsed) && parsed.AddressFamily == AddressFamily.InterNetwork)
         {
-            status = "That address does not look right. It should look like 192.168.1.20";
+            Remember(typed);
+            joinCode = null;
+            transport.SetConnectionData(typed, port);
+            status = manager.StartClient() ? "Connecting to " + typed + "..." : "Could not start joining.";
             return;
         }
 
-        PlayerPrefs.SetString(AddressKey, address);
+        string code = typed.Replace(" ", string.Empty).Replace("-", string.Empty).ToUpperInvariant();
+        if (code.Length < 4)
+        {
+            status = "Type the join code your friend sees on their screen.";
+            return;
+        }
+
+        Remember(code);
+        JoinOnline(code);
+    }
+
+    private async void JoinOnline(string code)
+    {
+        busy = true;
+        status = "Finding the game " + code + "...";
+        bool ready = false;
+        try
+        {
+            await RelayConnector.PrepareJoin(transport, code);
+            ready = true;
+        }
+        catch (Exception error)
+        {
+            Debug.LogWarning("Relay join failed. " + error.Message);
+        }
+
+        busy = false;
+        if (this == null)
+        {
+            return;
+        }
+
+        if (!ready)
+        {
+            status = "That join code did not work. Check it, and that your friend is still hosting.";
+            return;
+        }
+
+        joinCode = code;
+        status = manager.StartClient() ? "Connecting to " + code + "..." : "Could not start joining.";
+    }
+
+    private void Remember(string value)
+    {
+        PlayerPrefs.SetString(AddressKey, value);
         PlayerPrefs.Save();
-        transport.SetConnectionData(address, port);
-        status = manager.StartClient() ? "Connecting to " + address + "..." : "Could not start joining.";
     }
 
     private void Leave()
     {
         manager.Shutdown();
+        joinCode = null;
         status = "You left the game.";
     }
 
@@ -173,7 +267,7 @@ public class NetworkMenu : MonoBehaviour
         }
 
         string reason = manager.DisconnectReason;
-        status = string.IsNullOrEmpty(reason) ? "Disconnected. Check the address, and that the host is running and allowed through the Windows firewall." : reason;
+        status = string.IsNullOrEmpty(reason) ? "Disconnected. Check the code or address, and that the host is still running." : reason;
     }
 
     private void ApproveConnection(NetworkManager.ConnectionApprovalRequest request, NetworkManager.ConnectionApprovalResponse response)
@@ -246,6 +340,11 @@ public class NetworkMenu : MonoBehaviour
             return;
         }
 
+        if (manager.IsHost && !string.IsNullOrEmpty(joinCode))
+        {
+            GUI.Label(new Rect(width - 260f, 10f, 250f, 30f), "Join code: " + joinCode);
+        }
+
         if (Cursor.lockState != CursorLockMode.Locked)
         {
             DrawPauseBox(scale);
@@ -254,25 +353,32 @@ public class NetworkMenu : MonoBehaviour
 
     private void DrawMainMenu(float width, float height)
     {
-        Rect box = new Rect(width * 0.5f - 200f, height * 0.5f - 150f, 400f, 300f);
+        Rect box = new Rect(width * 0.5f - 210f, height * 0.5f - 190f, 420f, 380f);
         GUILayout.BeginArea(box, GUI.skin.box);
         GUILayout.Label("CO-OP");
         GUILayout.Space(6f);
-        if (GUILayout.Button("Host a game", GUILayout.Height(40f)))
+        GUI.enabled = !busy;
+        if (GUILayout.Button("Host a game (online, gives a join code)", GUILayout.Height(40f)))
         {
-            Host();
+            HostOnline();
+        }
+
+        if (GUILayout.Button("Host on this Wi-Fi only", GUILayout.Height(26f)))
+        {
+            HostLocal();
         }
 
         GUILayout.Space(14f);
-        GUILayout.Label("Join a friend: type the host's address");
+        GUILayout.Label("Join a friend: type their join code (or an address)");
         joinAddress = GUILayout.TextField(joinAddress, 40);
         if (GUILayout.Button("Join", GUILayout.Height(34f)))
         {
             Join();
         }
 
+        GUI.enabled = true;
         GUILayout.Space(10f);
-        GUILayout.Label("Testing on one PC? Join 127.0.0.1");
+        GUILayout.Label("Testing on one PC? Host on this Wi-Fi only, then join 127.0.0.1");
         if (!string.IsNullOrEmpty(status))
         {
             GUILayout.Label(status);
@@ -296,13 +402,27 @@ public class NetworkMenu : MonoBehaviour
 
     private void DrawPauseBox(float scale)
     {
-        Rect box = new Rect(20f, 120f, 420f, 170f);
+        Rect box = new Rect(20f, 120f, 420f, 230f);
         pauseBoxScreen = new Rect(box.x * scale, box.y * scale, box.width * scale, box.height * scale);
         pauseBoxVisible = true;
         GUILayout.BeginArea(box, GUI.skin.box);
-        if (manager.IsHost)
+        if (manager.IsHost && !string.IsNullOrEmpty(joinCode))
         {
-            GUILayout.Label("You are hosting. Friends join with:");
+            if (bigLabel == null)
+            {
+                bigLabel = new GUIStyle(GUI.skin.label) { fontSize = 28, fontStyle = FontStyle.Bold };
+            }
+
+            GUILayout.Label("You are hosting. Friends join with this code:");
+            GUILayout.Label(joinCode, bigLabel);
+            if (GUILayout.Button("Copy code", GUILayout.Height(26f)))
+            {
+                GUIUtility.systemCopyBuffer = joinCode;
+            }
+        }
+        else if (manager.IsHost)
+        {
+            GUILayout.Label("You are hosting. Friends on the same Wi-Fi join with:");
             GUILayout.Label(localAddresses);
         }
         else
