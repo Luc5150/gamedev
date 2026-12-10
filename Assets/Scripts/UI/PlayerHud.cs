@@ -11,6 +11,12 @@ public class PlayerHud : MonoBehaviour
 
     private Image[] segments;
     private Image flash;
+    private Image staminaBack;
+    private RectTransform staminaFill;
+    private Text toolText;
+    private string shownTool;
+    private PlayerMotor motor;
+    private PlayerGrapple grapple;
     private Text scoreText;
     private int shownScore = -1;
     private bool downShown;
@@ -22,6 +28,9 @@ public class PlayerHud : MonoBehaviour
         {
             health = GetComponent<PlayerHealth>();
         }
+
+        motor = GetComponent<PlayerMotor>();
+        grapple = GetComponent<PlayerGrapple>();
     }
 
     private void Start()
@@ -50,6 +59,8 @@ public class PlayerHud : MonoBehaviour
     private void Update()
     {
         RefreshScore();
+        RefreshStamina();
+        RefreshTool();
 
         if (flash == null || health == null)
         {
@@ -113,6 +124,40 @@ public class PlayerHud : MonoBehaviour
         scoreText.text = "Score: " + score + (downShown ? "\nYou are down. Hang on, team!" : string.Empty);
     }
 
+    private void RefreshStamina()
+    {
+        if (staminaBack == null || motor == null)
+        {
+            return;
+        }
+
+        float amount = motor.Stamina01;
+        bool show = motor.IsClimbing || amount < 0.999f;
+        staminaBack.enabled = show;
+        staminaFill.gameObject.SetActive(show);
+        staminaFill.anchorMax = new Vector2(Mathf.Clamp01(amount), 1f);
+    }
+
+    private void RefreshTool()
+    {
+        if (toolText == null)
+        {
+            return;
+        }
+
+        string text = string.Empty;
+        if (grapple != null && grapple.HasGrapple)
+        {
+            text = grapple.Cooldown01 > 0f ? "Grapple recharging..." : "Grapple ready (Q)";
+        }
+
+        if (text != shownTool)
+        {
+            shownTool = text;
+            toolText.text = text;
+        }
+    }
+
     private bool IsDown => health != null && health.IsDown;
 
     private void BuildHud()
@@ -143,6 +188,29 @@ public class PlayerHud : MonoBehaviour
             float left = gap + i * (segmentWidth + gap);
             segments[i] = CreateImage("Segment_" + (i + 1), background.transform, Vector2.zero, Vector2.zero, new Vector2(left, gap), new Vector2(left + segmentWidth, 36f - gap));
         }
+
+        staminaBack = CreateImage("StaminaBar", canvasObject.transform, Vector2.zero, Vector2.zero, new Vector2(40f, 84f), new Vector2(40f + barWidth, 100f));
+        staminaBack.color = new Color(0f, 0f, 0f, 0.5f);
+        Image fill = CreateImage("StaminaFill", staminaBack.transform, Vector2.zero, Vector2.one, new Vector2(3f, 3f), new Vector2(-3f, -3f));
+        fill.color = new Color(1f, 0.8f, 0.15f);
+        staminaFill = fill.rectTransform;
+        staminaBack.enabled = false;
+        staminaFill.gameObject.SetActive(false);
+
+        GameObject toolObject = new GameObject("Tool");
+        toolObject.transform.SetParent(canvasObject.transform, false);
+        RectTransform toolRect = toolObject.AddComponent<RectTransform>();
+        toolRect.anchorMin = Vector2.zero;
+        toolRect.anchorMax = Vector2.zero;
+        toolRect.pivot = Vector2.zero;
+        toolRect.anchoredPosition = new Vector2(40f, 108f);
+        toolRect.sizeDelta = new Vector2(600f, 50f);
+        toolText = toolObject.AddComponent<Text>();
+        toolText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        toolText.fontSize = 30;
+        toolText.color = new Color(0.6f, 0.9f, 1f);
+        toolText.raycastTarget = false;
+        toolObject.AddComponent<Outline>().effectColor = Color.black;
 
         GameObject textObject = new GameObject("Score");
         textObject.transform.SetParent(canvasObject.transform, false);

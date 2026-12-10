@@ -8,4 +8,6 @@ public struct PlayerInputState
     public bool Sprint;
     public bool Attack;
     public bool Interact;
+    public bool Climb;
+    public bool Grapple;
 }

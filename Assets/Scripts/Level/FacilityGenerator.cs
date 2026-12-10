@@ -16,6 +16,7 @@ public class FacilityGenerator : MonoBehaviour
     public const float RampRun = 14f;
     public const float RampHalfWidth = 2.25f;
     public const float RampThickness = 0.4f;
+    public const float LedgeHeight = 3.3f;
 
     [Header("Layout")]
     [SerializeField] private bool newLayoutEveryPlay = true;
@@ -338,19 +339,28 @@ public class FacilityGenerator : MonoBehaviour
         {
             case FacilityRoomKind.Start:
                 return;
+            case FacilityRoomKind.Plain:
+                CreateBlock("Mezzanine", geometryRoot, center + turn * new Vector3(6.25f, LedgeHeight - 0.2f, 6.25f), turn, new Vector3(6.5f, 0.4f, 6.5f), crateMaterial);
+                CreateBlock("MezzaninePost", geometryRoot, center + turn * new Vector3(3.5f, (LedgeHeight - 0.4f) * 0.5f, 3.5f), turn, new Vector3(0.6f, LedgeHeight - 0.4f, 0.6f), wallMaterial);
+                sideLocal = new Vector3(6.5f, LedgeHeight, 6.5f);
+                turretLocal = new Vector3(6.5f, 0f, -6.5f);
+                break;
             case FacilityRoomKind.Pillars:
                 foreach (Vector3 corner in new[] { new Vector3(5f, 0f, 5f), new Vector3(-5f, 0f, 5f), new Vector3(5f, 0f, -5f), new Vector3(-5f, 0f, -5f) })
                 {
                     CreateBlock("Pillar", geometryRoot, center + corner + Vector3.up * WallHeight * 0.5f, Quaternion.identity, new Vector3(1.5f, WallHeight, 1.5f), wallMaterial);
                 }
 
+                CreateBlock("Catwalk", geometryRoot, center + turn * new Vector3(0f, LedgeHeight - 0.15f, 5f), turn, new Vector3(10f, 0.3f, 1.5f), crateMaterial);
                 partLocal = new Vector3(-7.5f, 0f, 7.5f);
-                sideLocal = new Vector3(7.5f, 0f, -7.5f);
+                sideLocal = new Vector3(0f, LedgeHeight, 5f);
                 turretLocal = new Vector3(7.5f, 0f, 7.5f);
                 break;
             case FacilityRoomKind.Crates:
                 BuildCrates(center, turn);
-                sideLocal = new Vector3(-3f, 0f, 3f);
+                CreateBlock("TallCrate", geometryRoot, center + turn * new Vector3(-5f, 1.1f, 5f), turn, new Vector3(2.6f, 2.2f, 2.6f), crateMaterial);
+                CreateBlock("TallCrateTop", geometryRoot, center + turn * new Vector3(-5f, 2.9f, 5f), turn * Quaternion.Euler(0f, 20f, 0f), new Vector3(1.8f, 1.4f, 1.8f), crateMaterial);
+                sideLocal = new Vector3(-5f, 3.6f, 5f);
                 turretLocal = new Vector3(-1.5f, 0f, 7.5f);
                 break;
             case FacilityRoomKind.Hall:

@@ -144,6 +144,22 @@ public class ShipPartPickup : NetworkBehaviour
         }
     }
 
+    public bool IsCarried => carrierId.Value != NoCarrier;
+
+    public void GiveTo(PlayerNetwork player)
+    {
+        if (!IsServer || IsCarried || player == null || player.Motor == null || player.Motor.IsDown)
+        {
+            return;
+        }
+
+        carrierId.Value = player.NetworkObjectId;
+        if (MissionState.Instance != null)
+        {
+            MissionState.Instance.CollectPart();
+        }
+    }
+
     public void PlaceAt(Vector3 position)
     {
         if (!IsServer)
