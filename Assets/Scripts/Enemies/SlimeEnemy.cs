@@ -6,9 +6,10 @@ using UnityEngine.AI;
 public class SlimeEnemy : NetworkBehaviour, IEnemyGoal
 {
     [SerializeField] private Transform visual;
-    [SerializeField] private float gooInterval = 1.2f;
-    [SerializeField] private float gooSpacing = 4f;
-    [SerializeField] private float gooLifetime = 6f;
+    [SerializeField] private float gooInterval = 0.3f;
+    [SerializeField] private float gooSpacing = 1.8f;
+    [SerializeField] private float gooLifetime = 20f;
+    [SerializeField] private int maxPuddles = 3;
     [SerializeField] private float smallScale = 0.55f;
     [SerializeField] private float wobbleSpeed = 5f;
     [SerializeField] private float wobbleAmount = 0.08f;
@@ -21,6 +22,7 @@ public class SlimeEnemy : NetworkBehaviour, IEnemyGoal
     private EnemyHealth health;
     private float gooTimer;
     private Vector3 lastGoo = Vector3.one * 99999f;
+    private readonly Queue<SlimeGoo> puddles = new Queue<SlimeGoo>();
     private Vector3 visualBaseScale;
     private Vector3 visualBasePosition;
     private List<Vector3> patrol;
@@ -178,7 +180,15 @@ public class SlimeEnemy : NetworkBehaviour, IEnemyGoal
     [Rpc(SendTo.Everyone)]
     private void DropGooRpc(Vector3 position)
     {
-        SlimeGoo.Create(position, isSmall.Value ? gooLifetime * 0.5f : gooLifetime, null);
+        puddles.Enqueue(SlimeGoo.Create(position, gooLifetime, null));
+        while (puddles.Count > maxPuddles)
+        {
+            SlimeGoo oldest = puddles.Dequeue();
+            if (oldest != null)
+            {
+                oldest.FadeOut();
+            }
+        }
     }
 
     private void OnDied()
