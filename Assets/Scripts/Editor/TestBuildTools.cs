@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
@@ -8,20 +9,64 @@ public static class TestBuildTools
 {
     private const string BuildFolder = "Builds/Windows";
     private const string ExeName = "GameTest.exe";
+    private const string FriendFolder = "Builds/Friend/SpaceGame";
+    private const string FriendExeName = "SpaceGame.exe";
+    private const string FriendZipName = "Builds/SpaceGame_ForFriend.zip";
 
     [MenuItem("Tools/Multiplayer Test/Build And Open Second Player")]
     public static void BuildAndRun()
     {
+        if (BuildTo(ExePath()))
+        {
+            OpenSecondPlayer();
+        }
+    }
+
+    [MenuItem("Tools/Multiplayer Test/Build Zip For Friend")]
+    public static void BuildZipForFriend()
+    {
+        string projectFolder = Directory.GetParent(Application.dataPath).FullName;
+        string folder = Path.Combine(projectFolder, FriendFolder);
+        string zipPath = Path.Combine(projectFolder, FriendZipName);
+
+        if (Directory.Exists(folder))
+        {
+            Directory.Delete(folder, true);
+        }
+
+        if (!BuildTo(Path.Combine(folder, FriendExeName)))
+        {
+            return;
+        }
+
+        foreach (string extra in Directory.GetDirectories(folder, "*DoNotShip*"))
+        {
+            Directory.Delete(extra, true);
+        }
+
+        if (File.Exists(zipPath))
+        {
+            File.Delete(zipPath);
+        }
+
+        ZipFile.CreateFromDirectory(folder, zipPath, System.IO.Compression.CompressionLevel.Optimal, true);
+        UnityEngine.Debug.Log("Zip for your friend is ready: " + zipPath);
+        Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + zipPath + "\"") { UseShellExecute = true });
+        EditorUtility.DisplayDialog("Build Zip For Friend", "Done! The zip is here:\n" + zipPath + "\n\nSend it to your friend. They unzip it and run SpaceGame.exe.", "OK");
+    }
+
+    private static bool BuildTo(string exePath)
+    {
         if (EditorApplication.isPlaying)
         {
             EditorUtility.DisplayDialog("Multiplayer Test", "Stop Play mode first, then try again.", "OK");
-            return;
+            return false;
         }
 
         if (!File.Exists(ProceduralFacilityBuilder.ScenePath))
         {
             EditorUtility.DisplayDialog("Multiplayer Test", "Run Tools > Build Two Floor Facility first.", "OK");
-            return;
+            return false;
         }
 
         PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
@@ -35,7 +80,7 @@ public static class TestBuildTools
         BuildPlayerOptions options = new BuildPlayerOptions
         {
             scenes = new[] { ProceduralFacilityBuilder.ScenePath },
-            locationPathName = ExePath(),
+            locationPathName = exePath,
             target = BuildTarget.StandaloneWindows64,
             options = BuildOptions.None
         };
@@ -43,11 +88,11 @@ public static class TestBuildTools
         BuildReport report = BuildPipeline.BuildPlayer(options);
         if (report.summary.result != BuildResult.Succeeded)
         {
-            EditorUtility.DisplayDialog("Multiplayer Test", "The test build failed. Check the Console for red errors and send them to Claude.", "OK");
-            return;
+            EditorUtility.DisplayDialog("Multiplayer Test", "The build failed. Check the Console for red errors and send them to Claude.", "OK");
+            return false;
         }
 
-        OpenSecondPlayer();
+        return true;
     }
 
     [MenuItem("Tools/Multiplayer Test/Open Second Player Again")]
