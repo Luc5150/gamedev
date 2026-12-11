@@ -49,6 +49,8 @@ public partial class TeamTrain
     private float stationKnown;
     private float stowedMass;
     private float saleTimer;
+    private float departTimer;
+    private const float DepartSeconds = 8f;
     private bool localStationOpen;
     private bool localNet;
     private bool plungeSent;
@@ -561,6 +563,7 @@ public partial class TeamTrain
 
         TryBoardPassengers(mask);
         TrySell(deltaTime);
+        TryDepart(deltaTime);
         TryRespawns(deltaTime);
         TryPlunge();
     }
@@ -630,6 +633,7 @@ public partial class TeamTrain
         }
 
         saleTimer = 0f;
+        departTimer = DepartSeconds;
         int vips = (RunDirector.Instance != null ? RunDirector.Instance.Vips : 0) + CountBits(BoardedMask);
         int earned = Mathf.RoundToInt(stowedMass) + vips * VipBonus;
         if (MissionState.Instance != null)
@@ -649,8 +653,33 @@ public partial class TeamTrain
         else
         {
             localStationOpen = true;
-            localNet = true;
             ClearCargo();
+        }
+    }
+
+    private void TryDepart(float deltaTime)
+    {
+        if (!StationOpen || NetOn)
+        {
+            return;
+        }
+
+        departTimer -= deltaTime;
+        if (departTimer > 0f)
+        {
+            return;
+        }
+
+        int towardPlunge = activeRoute == 0 ? 1 : -1;
+        if (Networked)
+        {
+            TrainNet.Instance.ServerDepart(towardPlunge);
+        }
+        else
+        {
+            localNet = true;
+            localDirection = towardPlunge;
+            localRunning = true;
         }
     }
 
@@ -773,6 +802,11 @@ public partial class TeamTrain
         if (!LocalRunActive() || GuideConsole.IsOpen)
         {
             return;
+        }
+
+        if (StationOpen && !NetOn)
+        {
+            ScreenPrompt.Show("Cargo sold!  Get on the train: the net drops and it leaves for the next level in a few seconds", new Color(1f, 0.85f, 0.4f));
         }
 
         ticketBig ??= new GUIStyle(GUI.skin.label) { fontSize = 26, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleRight };

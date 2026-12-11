@@ -148,8 +148,19 @@ public class TrainNet : NetworkBehaviour
         }
 
         stationOpen.Value = true;
-        netOn.Value = true;
         SoldRpc(mass, earned);
+    }
+
+    public void ServerDepart(int towardPlunge)
+    {
+        if (!IsServer || !IsSpawned)
+        {
+            return;
+        }
+
+        netOn.Value = true;
+        direction.Value = towardPlunge;
+        running.Value = true;
     }
 
     [Rpc(SendTo.Everyone)]
