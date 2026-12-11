@@ -358,6 +358,17 @@ public static class ProceduralFacilityBuilder
         serialized.FindProperty("rampMaterial").objectReferenceValue = GreyboxMaterials.GetOrCreate("RampOrange", new Color(0.95f, 0.55f, 0.15f), renderer);
         serialized.FindProperty("crateMaterial").objectReferenceValue = GreyboxMaterials.GetOrCreate("CrateBrown", new Color(0.5f, 0.35f, 0.2f), renderer);
         serialized.FindProperty("sideItemMaterial").objectReferenceValue = GreyboxMaterials.GetOrCreate("SideItemCyan", new Color(0.1f, 0.9f, 0.95f), renderer);
+        serialized.FindProperty("rockMaterial").objectReferenceValue = GreyboxMaterials.GetOrCreate("MoonRock", new Color(0.38f, 0.37f, 0.42f), renderer);
+        serialized.FindProperty("rockCeilingMaterial").objectReferenceValue = GreyboxMaterials.GetOrCreate("MoonRockCeiling", new Color(0.29f, 0.28f, 0.33f), renderer);
+        serialized.FindProperty("surfaceMaterial").objectReferenceValue = GreyboxMaterials.GetOrCreate("MoonSurfaceDust", new Color(0.62f, 0.62f, 0.66f), renderer);
+
+        Material crystal = GreyboxMaterials.GetOrCreate("CrystalGlow", new Color(0.3f, 0.95f, 1f), renderer);
+        crystal.EnableKeyword("_EMISSION");
+        crystal.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+        crystal.SetColor("_EmissionColor", new Color(0.3f, 0.95f, 1f) * 1.6f);
+        EditorUtility.SetDirty(crystal);
+        AssetDatabase.SaveAssets();
+        serialized.FindProperty("crystalMaterial").objectReferenceValue = crystal;
 
         Object.DestroyImmediate(template);
     }

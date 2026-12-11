@@ -38,6 +38,14 @@ public static class DevScreen
             DevSettings.GroundDeceleration = newDecel;
         }
 
+        float cave = DevSettings.CaveBrightness;
+        GUILayout.Label("Cave brightness: x" + cave.ToString("0.0"));
+        float newCave = Mathf.Round(GUILayout.HorizontalSlider(cave, 0.2f, 3f) * 10f) / 10f;
+        if (!Mathf.Approximately(newCave, cave))
+        {
+            DevSettings.CaveBrightness = newCave;
+        }
+
         PlayerNetwork local = PlayerNetwork.Local;
         PlayerHealth localHealth = local != null ? local.GetComponent<PlayerHealth>() : null;
         if (localHealth != null && GUILayout.Button(localHealth.IsGhost ? "Free cam: ON (click or press N to stop)" : "Free cam: OFF (click or press N to fly)"))

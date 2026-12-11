@@ -2,41 +2,14 @@ using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.Rendering;
 
 [DefaultExecutionOrder(-100)]
 public class FacilityGenerator : MonoBehaviour
 {
-    public const float CellSize = 28f;
-    public const float FloorHeight = 6f;
-    public const float SlabThickness = 0.5f;
-    public const float WallHeight = FloorHeight - SlabThickness;
-    public const float WallThickness = 1f;
-    public const float HallwayLength = 8f;
-    public const float CellPitch = CellSize + HallwayLength;
-    public const float DoorWidth = 4f;
-    public const float DoorHeight = 3.5f;
-    public const float RampRun = 14f;
-    public const float RampHalfWidth = 2.25f;
-    public const float RampThickness = 0.4f;
-    public const float LedgeHeight = 3.3f;
-    public const float BalconyWidth = 3.5f;
-    public const float PitHalf = 6f;
-    public const float PitDepth = 10f;
-    public const float DropHoleHalf = 2f;
-    private static readonly Vector2 LadderHoleMin = new Vector2(-1.3f, -2.6f);
-    private static readonly Vector2 LadderHoleMax = new Vector2(1.3f, 0f);
-
-    [Header("Layout")]
-    [SerializeField] private bool newLayoutEveryPlay = true;
-    [SerializeField] private int seed = 12345;
-    [SerializeField] private int columns = 7;
-    [SerializeField] private int rows = 4;
-    [SerializeField] private int floors = 4;
-    [SerializeField] private int hallsPerFloor = 1;
-    [SerializeField] private int branchesPerFloor = 2;
-    [SerializeField] private int atriums = 2;
-    [SerializeField] [Range(0f, 1f)] private float dropHoleChance = 0.6f;
-    [SerializeField] [Range(0f, 1f)] private float extraDoorChance = 0.3f;
+    public const uint CaveLightLayer = 2u;
+    public const uint OutdoorLightLayers = 3u;
+    private const float ElementSpotClearance = 7.2f;
 
     [Header("Spawning")]
     [SerializeField] private GameObject enemyPrefab;
@@ -57,10 +30,22 @@ public class FacilityGenerator : MonoBehaviour
     [SerializeField] private Material rampMaterial;
     [SerializeField] private Material crateMaterial;
     [SerializeField] private Material sideItemMaterial;
+    [SerializeField] private Material rockMaterial;
+    [SerializeField] private Material rockCeilingMaterial;
+    [SerializeField] private Material surfaceMaterial;
+    [SerializeField] private Material crystalMaterial;
 
     private static readonly Vector3 StartSpotCenter = new Vector3(0f, 0.05f, -7f);
+    private static readonly Color CaveAmbient = new Color(0.2f, 0.2f, 0.26f);
+    private static readonly Color[] CrystalColors =
+    {
+        new Color(0.3f, 0.95f, 1f),
+        new Color(0.75f, 0.4f, 1f),
+        new Color(0.45f, 1f, 0.6f)
+    };
 
     private Transform geometryRoot;
+    private Transform surfaceRoot;
     private Transform markersRoot;
     private Transform itemsRoot;
     private bool spawnNetworked;
@@ -75,10 +60,27 @@ public class FacilityGenerator : MonoBehaviour
     private readonly List<Vector3> turretFacingTargets = new List<Vector3>();
     private readonly List<Pose> enemySpots = new List<Pose>();
     private readonly List<string> enemySpotNames = new List<string>();
+    private readonly List<Pose> elementSpots = new List<Pose>();
+    private readonly List<Vector3> keepClear = new List<Vector3>();
+    private readonly List<Light> caveLights = new List<Light>();
+    private readonly List<float> caveLightBase = new List<float>();
+    private readonly List<Material> runMaterials = new List<Material>();
+    private Material rockFloor;
+    private Material rockCeiling;
+    private Material surface;
+    private Material boulderMaterial;
+    private Material[] crystals;
+    private bool ambientSaved;
+    private AmbientMode savedAmbientMode;
+    private Color savedAmbientLight;
+    private float savedAmbientIntensity;
+    private float appliedBrightness = -1f;
+    private uint decorLayers = CaveLightLayer;
 
     public static FacilityGenerator Instance { get; private set; }
-    public FacilityLayout Layout { get; private set; }
+    public CavernLayout Layout { get; private set; }
     public bool HasGenerated { get; private set; }
+    public IReadOnlyList<Pose> ElementSpots => elementSpots;
 
     private void Awake()
     {
@@ -101,6 +103,22 @@ public class FacilityGenerator : MonoBehaviour
         {
             navMeshInstance.Remove();
         }
+
+        RestoreAmbient();
+    }
+
+    private void Update()
+    {
+        if (!HasGenerated)
+        {
+            return;
+        }
+
+        float brightness = DevSettings.CaveBrightness;
+        if (!Mathf.Approximately(brightness, appliedBrightness))
+        {
+            ApplyBrightness(brightness);
+        }
     }
 
     public static Pose StartSpot(int playerIndex)
@@ -108,7 +126,7 @@ public class FacilityGenerator : MonoBehaviour
         Vector3 origin = Vector3.zero;
         if (Instance != null && Instance.Layout != null)
         {
-            origin = CellCenter(Instance.Layout.StartCell.x, Instance.Layout.StartCell.y, 0);
+            origin = Instance.Layout.Mouth.FloorPoint(Instance.Layout.Mouth.Center);
         }
 
         return new Pose(origin + StartSpotCenter + SpawnSpots.Offset(playerIndex), Quaternion.Euler(0f, 90f, 0f));
@@ -122,10 +140,9 @@ public class FacilityGenerator : MonoBehaviour
             ClearRun();
         }
 
-        seed = layoutSeed;
         spawnNetworked = isServer;
         HasGenerated = true;
-        Layout = FacilityLayout.Generate(layoutSeed, columns, rows, floors, hallsPerFloor, atriums, dropHoleChance, extraDoorChance, branchesPerFloor);
+        Layout = CavernLayout.Generate(layoutSeed);
         decorRandom = new System.Random(layoutSeed ^ 0x5f3759df);
         partPoints.Clear();
         sideItemPoints.Clear();
@@ -133,20 +150,32 @@ public class FacilityGenerator : MonoBehaviour
         turretFacingTargets.Clear();
         enemySpots.Clear();
         enemySpotNames.Clear();
+        elementSpots.Clear();
+        keepClear.Clear();
+        caveLights.Clear();
+        caveLightBase.Clear();
 
         geometryRoot = new GameObject("Geometry").transform;
         geometryRoot.SetParent(transform, false);
+        surfaceRoot = new GameObject("MoonSurface").transform;
+        surfaceRoot.SetParent(transform, false);
         markersRoot = new GameObject("PartSpawnPoints").transform;
         markersRoot.SetParent(transform, false);
 
-        BuildFloors();
-        BuildWalls();
+        PrepareMaterials();
+        BuildShell();
         PlaceFlags();
+        ReserveSpots();
+        BuildBridges();
+        BuildLedges();
 
-        foreach (FacilityRoom room in Layout.Rooms)
+        foreach (CavernChamber chamber in Layout.Chambers)
         {
-            BuildRoomContents(room);
+            BuildChamberDecor(chamber);
         }
+
+        BuildTunnelDecor();
+        BuildStalactites();
 
         SpawnTurrets();
         if (spawnNetworked)
@@ -157,34 +186,10 @@ public class FacilityGenerator : MonoBehaviour
 
         SpawnSideItems();
         SpawnPart();
+        SaveAmbient();
+        ApplyBrightness(DevSettings.CaveBrightness);
 
-        Debug.Log("Facility generated with seed " + layoutSeed + ": " + Layout.Rooms.Count + " rooms on " + Layout.Floors + " floors.");
-    }
-
-    private void PlaceFlags()
-    {
-        ReturnFlag template = null;
-        foreach (ReturnFlag flag in ReturnFlag.All)
-        {
-            if (flag != null && !flag.IsCopy)
-            {
-                template = flag;
-                break;
-            }
-        }
-
-        if (template == null)
-        {
-            return;
-        }
-
-        Vector3 start = CellCenter(Layout.StartCell.x, Layout.StartCell.y, 0);
-        template.transform.position = start + new Vector3(-6f, 0f, 6f);
-
-        Vector3 end = CellCenter(Layout.EndCell.x, Layout.EndCell.y, 0);
-        ReturnFlag copy = Instantiate(template, end + new Vector3(6f, 0f, 6f), template.transform.rotation, geometryRoot);
-        copy.name = "ReturnFlag_B";
-        copy.MarkAsCopy();
+        Debug.Log("Moon cavern generated with seed " + layoutSeed + ": " + Layout.Chambers.Count + " caves, " + Layout.Tunnels.Count + " tunnels, " + Layout.Bridges.Count + " bridges.");
     }
 
     public void ClearRun()
@@ -203,28 +208,36 @@ public class FacilityGenerator : MonoBehaviour
         turrets.Clear();
         sideItems.Clear();
         partPoints.Clear();
+        caveLights.Clear();
+        caveLightBase.Clear();
+        elementSpots.Clear();
 
-        if (geometryRoot != null)
+        foreach (Transform root in new[] { geometryRoot, surfaceRoot, markersRoot, itemsRoot })
         {
-            Destroy(geometryRoot.gameObject);
+            if (root != null)
+            {
+                Destroy(root.gameObject);
+            }
         }
 
-        if (markersRoot != null)
+        foreach (Material material in runMaterials)
         {
-            Destroy(markersRoot.gameObject);
+            if (material != null)
+            {
+                Destroy(material);
+            }
         }
 
-        if (itemsRoot != null)
-        {
-            Destroy(itemsRoot.gameObject);
-        }
+        runMaterials.Clear();
 
         if (navMeshInstance.valid)
         {
             navMeshInstance.Remove();
         }
 
+        RestoreAmbient();
         HasGenerated = false;
+        appliedBrightness = -1f;
     }
 
     public Turret GetTurret(int index)
@@ -248,441 +261,935 @@ public class FacilityGenerator : MonoBehaviour
             return avoid;
         }
 
-        float middleX = (Layout.Columns - 1) * CellPitch * 0.5f;
-        List<Transform> central = new List<Transform>();
+        Vector3 mouth = Layout.Mouth.FloorPoint(Layout.Mouth.Center);
+        List<Transform> far = new List<Transform>();
         foreach (Transform point in partPoints)
         {
-            if (Mathf.Abs(point.position.x - middleX) <= CellPitch * 1.1f && (point.position - avoid).sqrMagnitude >= 1f)
+            Vector3 offset = point.position - mouth;
+            offset.y = 0f;
+            if (offset.magnitude >= CavernLayout.Width * 0.3f && (point.position - avoid).sqrMagnitude >= 1f)
             {
-                central.Add(point);
+                far.Add(point);
             }
         }
 
-        if (central.Count == 0)
+        if (far.Count == 0)
         {
-            central.AddRange(partPoints);
+            far.AddRange(partPoints);
         }
 
-        Transform chosen = central[Random.Range(0, central.Count)];
+        Transform chosen = far[Random.Range(0, far.Count)];
         Debug.Log("A new ship part appeared in " + chosen.name + ".");
         return chosen.position;
     }
 
-    public static Vector3 CellCenter(int column, int row, int floor)
+    public List<Vector3> PatrolLoop(float height)
     {
-        return new Vector3(column * CellPitch, floor * FloorHeight, row * CellPitch);
+        List<Vector3> points = new List<Vector3>();
+        if (Layout == null)
+        {
+            return points;
+        }
+
+        foreach (float range in new[] { 3f, 7f, 100f })
+        {
+            points.Clear();
+            foreach (CavernChamber chamber in Layout.Chambers)
+            {
+                if (chamber != Layout.Mouth && Mathf.Abs(chamber.Floor - height) <= range)
+                {
+                    points.Add(chamber.FloorPoint(chamber.Center));
+                }
+            }
+
+            foreach (CavernTunnel tunnel in Layout.Tunnels)
+            {
+                float middle = tunnel.Length * 0.5f;
+                float floor = tunnel.FloorAt(middle);
+                if (!tunnel.Cliff && !tunnel.Rift && Mathf.Abs(floor - height) <= range)
+                {
+                    Vector2 point = tunnel.PointAt(middle);
+                    points.Add(new Vector3(point.x, floor, point.y));
+                }
+            }
+
+            if (points.Count >= 3)
+            {
+                break;
+            }
+        }
+
+        if (points.Count == 0)
+        {
+            return points;
+        }
+
+        Vector3 centre = Vector3.zero;
+        foreach (Vector3 point in points)
+        {
+            centre += point;
+        }
+
+        centre /= points.Count;
+        points.Sort((a, b) => Mathf.Atan2(a.z - centre.z, a.x - centre.x).CompareTo(Mathf.Atan2(b.z - centre.z, b.x - centre.x)));
+        return points;
     }
 
-    private const float Half = CellSize * 0.5f;
-
-    private void BuildFloors()
+    public void SpawnSmallSlime(Vector3 position, Quaternion rotation)
     {
-        for (int floor = 0; floor < Layout.Floors; floor++)
+        if (!spawnNetworked || slimePrefab == null || !HasGenerated)
         {
-            for (int row = 0; row < Layout.Rows; row++)
+            return;
+        }
+
+        GameObject slime = Instantiate(slimePrefab, position, rotation);
+        slime.name = "SmallSlime";
+        EnemyHealth slimeHealth = slime.GetComponent<EnemyHealth>();
+        if (slimeHealth != null)
+        {
+            slimeHealth.ConfigureAsSplitChild(1, 1);
+        }
+
+        EnemyChaser chaser = slime.GetComponent<EnemyChaser>();
+        if (chaser != null)
+        {
+            chaser.SetSpeedFractions(0.45f, 0.7f);
+        }
+
+        SlimeEnemy slimeEnemy = slime.GetComponent<SlimeEnemy>();
+        if (slimeEnemy != null)
+        {
+            slimeEnemy.MakeSmall();
+        }
+
+        NetworkObject networkObject = slime.GetComponent<NetworkObject>();
+        networkObject.Spawn(true);
+        networkedSpawns.Add(networkObject);
+    }
+
+    private void PrepareMaterials()
+    {
+        Material basis = wallMaterial != null ? wallMaterial : floorMaterial;
+        rockFloor = rockMaterial != null ? rockMaterial : RunMaterial(basis, new Color(0.38f, 0.37f, 0.42f));
+        rockCeiling = rockCeilingMaterial != null ? rockCeilingMaterial : RunMaterial(basis, new Color(0.29f, 0.28f, 0.33f));
+        surface = surfaceMaterial != null ? surfaceMaterial : RunMaterial(basis, new Color(0.62f, 0.62f, 0.66f));
+        boulderMaterial = RunMaterial(rockFloor, new Color(0.44f, 0.42f, 0.47f));
+        crystals = new Material[CrystalColors.Length];
+        for (int i = 0; i < CrystalColors.Length; i++)
+        {
+            Material source = crystalMaterial != null ? crystalMaterial : basis;
+            Material crystal = RunMaterial(source, CrystalColors[i]);
+            crystal.EnableKeyword("_EMISSION");
+            crystal.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+            crystal.SetColor("_EmissionColor", CrystalColors[i] * 1.6f);
+            crystals[i] = crystal;
+        }
+    }
+
+    private Material RunMaterial(Material source, Color color)
+    {
+        Material material = source != null ? new Material(source) : new Material(Shader.Find("Universal Render Pipeline/Lit"));
+        material.color = color;
+        runMaterials.Add(material);
+        return material;
+    }
+
+    private class MeshBuffer
+    {
+        public readonly List<Vector3> Vertices = new List<Vector3>();
+        public readonly List<int> Triangles = new List<int>();
+
+        public void Add(Vector3 a, Vector3 b, Vector3 c)
+        {
+            int start = Vertices.Count;
+            Vertices.Add(a);
+            Vertices.Add(b);
+            Vertices.Add(c);
+            Triangles.Add(start);
+            Triangles.Add(start + 1);
+            Triangles.Add(start + 2);
+        }
+
+        public void AddQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        {
+            int start = Vertices.Count;
+            Vertices.Add(a);
+            Vertices.Add(b);
+            Vertices.Add(c);
+            Vertices.Add(d);
+            Triangles.Add(start);
+            Triangles.Add(start + 1);
+            Triangles.Add(start + 2);
+            Triangles.Add(start);
+            Triangles.Add(start + 2);
+            Triangles.Add(start + 3);
+        }
+    }
+
+    private void BuildShell()
+    {
+        CavernLayout layout = Layout;
+        MeshBuffer caveFloor = new MeshBuffer();
+        MeshBuffer outdoorFloor = new MeshBuffer();
+        MeshBuffer ceiling = new MeshBuffer();
+        MeshBuffer lid = new MeshBuffer();
+        float outdoorReach = layout.Exit.OuterRadius + 3f;
+        float top = CavernLayout.RockTop;
+
+        for (int z = 0; z < layout.Rows - 1; z++)
+        {
+            int runStart = -1;
+            for (int x = 0; x < layout.Columns - 1; x++)
             {
-                for (int column = 0; column < Layout.Columns; column++)
+                Vector2Int a = new Vector2Int(x, z);
+                Vector2Int b = new Vector2Int(x, z + 1);
+                Vector2Int c = new Vector2Int(x + 1, z + 1);
+                Vector2Int d = new Vector2Int(x + 1, z);
+
+                ShellTriangle(a, b, c, caveFloor, outdoorFloor, ceiling, outdoorReach);
+                ShellTriangle(a, c, d, caveFloor, outdoorFloor, ceiling, outdoorReach);
+
+                bool skyCell = layout.Sky[a.x, a.y] || layout.Sky[b.x, b.y] || layout.Sky[c.x, c.y] || layout.Sky[d.x, d.y];
+                if (!skyCell)
                 {
-                    FacilityRoom room = Layout.RoomAt(column, row, floor);
-                    if (room == null)
+                    if (runStart < 0)
                     {
-                        continue;
+                        runStart = x;
                     }
 
-                    Vector3 center = CellCenter(column, row, floor) + Vector3.down * SlabThickness * 0.5f;
-                    Material material = floor % 2 == 0 ? floorMaterial : upperFloorMaterial;
-                    Quaternion turn = Quaternion.Euler(0f, room.Rotation * 90f, 0f);
-
-                    switch (room.Kind)
-                    {
-                        case FacilityRoomKind.Start:
-                            BuildSlab(center, turn, Vector2.zero, Vector2.zero, startFloorMaterial);
-                            break;
-                        case FacilityRoomKind.Atrium when floor > room.Floor:
-                            float inner = Half - BalconyWidth;
-                            BuildSlab(center, Quaternion.identity, new Vector2(-inner, -inner), new Vector2(inner, inner), material);
-                            break;
-                        case FacilityRoomKind.Stairwell when room.IsUpperStairwell:
-                            BuildSlab(center, turn, new Vector2(-RampRun * 0.5f, -RampHalfWidth), new Vector2(RampRun * 0.5f, RampHalfWidth), material);
-                            break;
-                        case FacilityRoomKind.LadderTop:
-                            BuildSlab(center, turn, LadderHoleMin, LadderHoleMax, material);
-                            break;
-                        case FacilityRoomKind.DropHole:
-                            BuildSlab(center, turn, new Vector2(-DropHoleHalf, -DropHoleHalf), new Vector2(DropHoleHalf, DropHoleHalf), material);
-                            break;
-                        case FacilityRoomKind.Pit:
-                            BuildSlab(center, Quaternion.identity, new Vector2(-PitHalf, -PitHalf), new Vector2(PitHalf, PitHalf), material);
-                            break;
-                        default:
-                            BuildSlab(center, turn, Vector2.zero, Vector2.zero, material);
-                            break;
-                    }
+                    continue;
                 }
+
+                if (runStart >= 0)
+                {
+                    LidRun(lid, runStart, x - 1, z, top);
+                    runStart = -1;
+                }
+
+                LidTriangle(lid, a, b, c, top);
+                LidTriangle(lid, a, c, d, top);
+            }
+
+            if (runStart >= 0)
+            {
+                LidRun(lid, runStart, layout.Columns - 2, z, top);
+            }
+        }
+
+        MakeMeshObject("CaveFloor", caveFloor, rockFloor, geometryRoot, CaveLightLayer, ShadowCastingMode.On);
+        MakeMeshObject("SinkholeFloor", outdoorFloor, rockFloor, geometryRoot, OutdoorLightLayers, ShadowCastingMode.On);
+        MakeMeshObject("CaveCeiling", ceiling, rockCeiling, geometryRoot, CaveLightLayer, ShadowCastingMode.TwoSided);
+        MakeMeshObject("MoonSurface", lid, surface, surfaceRoot, 1u, ShadowCastingMode.TwoSided);
+
+        float height = top - CavernLayout.BottomLimit + 6f;
+        float middleY = (top + 0.6f + CavernLayout.BottomLimit - 5.4f) * 0.5f;
+        float width = CavernLayout.Width;
+        float depth = CavernLayout.Depth;
+        CreateBlock("MoonCliff", surfaceRoot, new Vector3(-0.6f, middleY, depth * 0.5f), Quaternion.identity, new Vector3(1.2f, height, depth + 2.4f), surface);
+        CreateBlock("MoonCliff", surfaceRoot, new Vector3(width + 0.6f, middleY, depth * 0.5f), Quaternion.identity, new Vector3(1.2f, height, depth + 2.4f), surface);
+        CreateBlock("MoonCliff", surfaceRoot, new Vector3(width * 0.5f, middleY, -0.6f), Quaternion.identity, new Vector3(width, height, 1.2f), surface);
+        CreateBlock("MoonCliff", surfaceRoot, new Vector3(width * 0.5f, middleY, depth + 0.6f), Quaternion.identity, new Vector3(width, height, 1.2f), surface);
+    }
+
+    private void ShellTriangle(Vector2Int a, Vector2Int b, Vector2Int c, MeshBuffer caveFloor, MeshBuffer outdoorFloor, MeshBuffer ceiling, float outdoorReach)
+    {
+        CavernLayout layout = Layout;
+        if (!layout.Open[a.x, a.y] && !layout.Open[b.x, b.y] && !layout.Open[c.x, c.y])
+        {
+            return;
+        }
+
+        Vector2 centroid = (CavernLayout.VertexPoint(a.x, a.y) + CavernLayout.VertexPoint(b.x, b.y) + CavernLayout.VertexPoint(c.x, c.y)) / 3f;
+        MeshBuffer floor = (centroid - layout.Exit.Center).magnitude <= outdoorReach ? outdoorFloor : caveFloor;
+        floor.Add(FloorVertex(a), FloorVertex(b), FloorVertex(c));
+
+        float skyLine = CavernLayout.RockTop - 0.01f;
+        if (layout.Ceiling[a.x, a.y] >= skyLine && layout.Ceiling[b.x, b.y] >= skyLine && layout.Ceiling[c.x, c.y] >= skyLine)
+        {
+            return;
+        }
+
+        ceiling.Add(CeilingVertex(a), CeilingVertex(c), CeilingVertex(b));
+    }
+
+    private Vector3 FloorVertex(Vector2Int cell)
+    {
+        Vector2 point = CavernLayout.VertexPoint(cell.x, cell.y);
+        return new Vector3(point.x, Layout.Floor[cell.x, cell.y], point.y);
+    }
+
+    private Vector3 CeilingVertex(Vector2Int cell)
+    {
+        Vector2 point = CavernLayout.VertexPoint(cell.x, cell.y);
+        return new Vector3(point.x, Layout.Ceiling[cell.x, cell.y], point.y);
+    }
+
+    private void LidRun(MeshBuffer lid, int fromColumn, int toColumn, int row, float top)
+    {
+        Vector2 a = CavernLayout.VertexPoint(fromColumn, row);
+        Vector2 c = CavernLayout.VertexPoint(toColumn + 1, row + 1);
+        lid.AddQuad(new Vector3(a.x, top, a.y), new Vector3(a.x, top, c.y), new Vector3(c.x, top, c.y), new Vector3(c.x, top, a.y));
+    }
+
+    private void LidTriangle(MeshBuffer lid, Vector2Int a, Vector2Int b, Vector2Int c, float top)
+    {
+        if (Layout.Sky[a.x, a.y] || Layout.Sky[b.x, b.y] || Layout.Sky[c.x, c.y])
+        {
+            return;
+        }
+
+        Vector2 pa = CavernLayout.VertexPoint(a.x, a.y);
+        Vector2 pb = CavernLayout.VertexPoint(b.x, b.y);
+        Vector2 pc = CavernLayout.VertexPoint(c.x, c.y);
+        lid.Add(new Vector3(pa.x, top, pa.y), new Vector3(pb.x, top, pb.y), new Vector3(pc.x, top, pc.y));
+    }
+
+    private static void MakeMeshObject(string name, MeshBuffer buffer, Material material, Transform parent, uint lightLayers, ShadowCastingMode shadows)
+    {
+        if (buffer.Triangles.Count == 0)
+        {
+            return;
+        }
+
+        Mesh mesh = new Mesh { name = name, indexFormat = IndexFormat.UInt32 };
+        mesh.SetVertices(buffer.Vertices);
+        mesh.SetTriangles(buffer.Triangles, 0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+
+        GameObject shell = new GameObject(name);
+        shell.transform.SetParent(parent, false);
+        shell.AddComponent<MeshFilter>().sharedMesh = mesh;
+        MeshRenderer renderer = shell.AddComponent<MeshRenderer>();
+        renderer.sharedMaterial = material;
+        renderer.renderingLayerMask = lightLayers;
+        renderer.shadowCastingMode = shadows;
+        shell.AddComponent<MeshCollider>().sharedMesh = mesh;
+        shell.AddComponent<MeshCleanup>().Track(mesh);
+    }
+
+    private void PlaceFlags()
+    {
+        ReturnFlag template = null;
+        foreach (ReturnFlag flag in ReturnFlag.All)
+        {
+            if (flag != null && !flag.IsCopy)
+            {
+                template = flag;
+                break;
+            }
+        }
+
+        CavernChamber mouth = Layout.Mouth;
+        Vector3 start = mouth.FloorPoint(mouth.Center + new Vector2(-4f, 5f));
+        AddKeepClear(new Vector2(mouth.Center.x, mouth.Center.y - 6f), 4.5f);
+        AddKeepClear(new Vector2(start.x, start.z), 2.5f);
+
+        CavernChamber exit = Layout.Exit;
+        Vector2 exitSpot = exit.Center + new Vector2(-exit.InnerRadius * 0.55f, 0f);
+        Vector3 end = exit.FloorPoint(exitSpot);
+        AddKeepClear(exitSpot, 3f);
+
+        AddLight(mouth.FloorPoint(mouth.Center + new Vector2(-5f, 0f)) + Vector3.up * 6f, new Color(1f, 0.88f, 0.7f), 24f, 2.4f);
+
+        if (template == null)
+        {
+            return;
+        }
+
+        template.transform.position = start;
+        ReturnFlag copy = Instantiate(template, end, template.transform.rotation, geometryRoot);
+        copy.name = "ReturnFlag_B";
+        copy.MarkAsCopy();
+    }
+
+    private void ReserveSpots()
+    {
+        foreach (CavernChamber chamber in Layout.Chambers)
+        {
+            if (chamber.Kind == CavernChamberKind.Mouth || chamber.Kind == CavernChamberKind.Geode)
+            {
+                continue;
+            }
+
+            int count = chamber.Kind == CavernChamberKind.Hollow ? 2 : 1;
+            for (int i = 0; i < count; i++)
+            {
+                TryAddElementSpot(chamber, i);
+            }
+        }
+
+        foreach (CavernChamber chamber in Layout.Chambers)
+        {
+            string label = chamber.Kind + "_Cave_" + chamber.Id;
+            if (chamber.Kind == CavernChamberKind.Mouth)
+            {
+                continue;
+            }
+
+            if (chamber.Kind == CavernChamberKind.Sinkhole)
+            {
+                if (PickSpot(chamber, 0.25f, 0.7f, 2f, out Vector2 exitEnemy))
+                {
+                    AddEnemySpot(chamber.FloorPoint(exitEnemy), label);
+                }
+
+                if (PickSpot(chamber, 0.3f, 0.8f, 1.5f, out Vector2 exitItem))
+                {
+                    sideItemPoints.Add(chamber.FloorPoint(exitItem));
+                }
+
+                continue;
+            }
+
+            bool hollow = chamber.Kind == CavernChamberKind.Hollow;
+            for (int i = 0; i < (hollow ? 4 : 2); i++)
+            {
+                if (PickSpot(chamber, 0.15f, 0.7f, 2f, out Vector2 spot))
+                {
+                    AddEnemySpot(chamber.FloorPoint(spot), label);
+                }
+            }
+
+            for (int i = 0; i < (hollow ? 3 : 2); i++)
+            {
+                if (PickSpot(chamber, 0.2f, 0.75f, 1.5f, out Vector2 spot))
+                {
+                    AddPartPoint(chamber.FloorPoint(spot), label);
+                }
+            }
+
+            if (PickSpot(chamber, 0.4f, 0.85f, 1.5f, out Vector2 item))
+            {
+                sideItemPoints.Add(chamber.FloorPoint(item));
+            }
+
+            for (int i = 0; i < (hollow ? 2 : 1); i++)
+            {
+                if (PickSpot(chamber, 0.7f, 0.88f, 1.5f, out Vector2 turret))
+                {
+                    turretPoints.Add(chamber.FloorPoint(turret));
+                    turretFacingTargets.Add(chamber.FloorPoint(chamber.Center));
+                }
+            }
+        }
+
+        foreach (CavernTunnel tunnel in Layout.Tunnels)
+        {
+            if (tunnel.Cliff || tunnel.Rift)
+            {
+                continue;
+            }
+
+            float middle = tunnel.Length * 0.5f;
+            Vector2 point = tunnel.PointAt(middle);
+            if (Mathf.Abs(Layout.SampleFloor(point) - tunnel.FloorAt(middle)) < 0.3f)
+            {
+                AddEnemySpot(new Vector3(point.x, tunnel.FloorAt(middle), point.y), "Tunnel_" + tunnel.From + "_" + tunnel.To);
+                AddKeepClear(point, 2f);
             }
         }
     }
 
-    private void BuildSlab(Vector3 center, Quaternion turn, Vector2 holeMin, Vector2 holeMax, Material material)
+    private void TryAddElementSpot(CavernChamber chamber, int index)
     {
-        if (holeMax.x - holeMin.x <= 0f || holeMax.y - holeMin.y <= 0f)
-        {
-            CreateBlock("Floor", geometryRoot, center, Quaternion.identity, new Vector3(CellSize, SlabThickness, CellSize), material);
-            return;
-        }
-
-        SlabPiece(center, turn, new Vector2(-Half, -Half), new Vector2(Half, holeMin.y), material);
-        SlabPiece(center, turn, new Vector2(-Half, holeMax.y), new Vector2(Half, Half), material);
-        SlabPiece(center, turn, new Vector2(-Half, holeMin.y), new Vector2(holeMin.x, holeMax.y), material);
-        SlabPiece(center, turn, new Vector2(holeMax.x, holeMin.y), new Vector2(Half, holeMax.y), material);
-    }
-
-    private void SlabPiece(Vector3 center, Quaternion turn, Vector2 min, Vector2 max, Material material)
-    {
-        float width = max.x - min.x;
-        float depth = max.y - min.y;
-        if (width <= 0.01f || depth <= 0.01f)
+        float reach = chamber.InnerRadius - 1f - ElementSpotClearance;
+        if (reach < 0f)
         {
             return;
         }
 
-        Vector3 local = new Vector3((min.x + max.x) * 0.5f, 0f, (min.y + max.y) * 0.5f);
-        CreateBlock("Floor", geometryRoot, center + turn * local, turn, new Vector3(width, SlabThickness, depth), material);
-    }
-
-    private void BuildWalls()
-    {
-        for (int floor = 0; floor < Layout.Floors; floor++)
+        float bestAngle = 0f;
+        float bestScore = float.MinValue;
+        for (int i = 0; i < 12; i++)
         {
-            for (int row = 0; row < Layout.Rows; row++)
+            float angle = i * Mathf.PI / 6f + index * 0.26f;
+            Vector2 candidate = chamber.Center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * reach;
+            float score = Mathf.Min(DistanceToTunnels(candidate), DistanceToKeepClear(candidate));
+            if (score > bestScore)
             {
-                for (int column = 0; column < Layout.Columns; column++)
-                {
-                    FacilityRoom room = Layout.RoomAt(column, row, floor);
-                    if (room == null)
-                    {
-                        continue;
-                    }
-
-                    Vector3 center = CellCenter(column, row, floor);
-                    float height = IsTallBelowTop(room, floor) ? WallHeight + SlabThickness * 0.5f : WallHeight;
-                    float inset = Half - WallThickness * 0.5f;
-
-                    BuildCellSide(room, column, row, floor, new Vector2Int(0, 1), center + Vector3.forward * inset, Vector3.right, CellSize, height);
-                    BuildCellSide(room, column, row, floor, new Vector2Int(0, -1), center + Vector3.back * inset, Vector3.right, CellSize, height);
-                    BuildCellSide(room, column, row, floor, new Vector2Int(1, 0), center + Vector3.right * inset, Vector3.forward, CellSize - WallThickness * 2f, height);
-                    BuildCellSide(room, column, row, floor, new Vector2Int(-1, 0), center + Vector3.left * inset, Vector3.forward, CellSize - WallThickness * 2f, height);
-                }
+                bestScore = score;
+                bestAngle = angle;
             }
         }
+
+        Vector2 direction = new Vector2(Mathf.Cos(bestAngle), Mathf.Sin(bestAngle));
+        Vector2 spot = chamber.Center + direction * reach;
+        if (DistanceToKeepClear(spot) < ElementSpotClearance)
+        {
+            return;
+        }
+
+        Vector3 forward = reach > 0.5f ? new Vector3(-direction.x, 0f, -direction.y) : new Vector3(direction.x, 0f, direction.y);
+        elementSpots.Add(new Pose(chamber.FloorPoint(spot), Quaternion.LookRotation(forward)));
+        AddKeepClear(spot, ElementSpotClearance);
     }
 
-    private void BuildCellSide(FacilityRoom room, int column, int row, int floor, Vector2Int step, Vector3 wallCenter, Vector3 along, float length, float height)
+    private bool PickSpot(CavernChamber chamber, float minFraction, float maxFraction, float clearance, out Vector2 spot)
     {
-        FacilityRoom neighbour = Layout.RoomAt(column + step.x, row + step.y, floor);
-        bool positive = step.x > 0 || step.y > 0;
-
-        if (neighbour == room)
+        for (int attempt = 0; attempt < 40; attempt++)
         {
-            if (positive)
+            float angle = (float)decorRandom.NextDouble() * Mathf.PI * 2f;
+            float limit = chamber.RadiusAtAngle(angle) - 1.5f - clearance;
+            float distance = Mathf.Lerp(minFraction, maxFraction, (float)decorRandom.NextDouble()) * limit;
+            spot = chamber.Center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * distance;
+            if (DistanceToKeepClear(spot) >= clearance && DistanceToBridges(spot) >= clearance + 1.5f)
             {
-                BuildRoomBridge(room, column, row, floor, step, height);
+                AddKeepClear(spot, clearance);
+                return true;
+            }
+        }
+
+        spot = chamber.Center;
+        return false;
+    }
+
+    private void AddKeepClear(Vector2 point, float radius)
+    {
+        keepClear.Add(new Vector3(point.x, point.y, radius));
+    }
+
+    private float DistanceToKeepClear(Vector2 point)
+    {
+        float best = float.MaxValue;
+        foreach (Vector3 circle in keepClear)
+        {
+            best = Mathf.Min(best, (new Vector2(circle.x, circle.y) - point).magnitude - circle.z);
+        }
+
+        return best;
+    }
+
+    private float DistanceToTunnels(Vector2 point)
+    {
+        float best = float.MaxValue;
+        foreach (CavernTunnel tunnel in Layout.Tunnels)
+        {
+            best = Mathf.Min(best, tunnel.DistanceTo(point, out _) - tunnel.Width * 0.5f);
+        }
+
+        return best;
+    }
+
+    private float DistanceToBridges(Vector2 point)
+    {
+        float best = float.MaxValue;
+        foreach (CavernBridge bridge in Layout.Bridges)
+        {
+            Vector2 a = new Vector2(bridge.Start.x, bridge.Start.z);
+            Vector2 b = new Vector2(bridge.End.x, bridge.End.z);
+            Vector2 ab = b - a;
+            float t = ab.sqrMagnitude > 0.0001f ? Mathf.Clamp01(Vector2.Dot(point - a, ab) / ab.sqrMagnitude) : 0f;
+            best = Mathf.Min(best, (point - (a + ab * t)).magnitude - bridge.Width * 0.5f);
+        }
+
+        return best;
+    }
+
+    private bool DecorFits(Vector2 point, float radius)
+    {
+        return Layout.IsOpenAt(point) && DistanceToKeepClear(point) >= radius && DistanceToTunnels(point) >= radius + 1.5f && DistanceToBridges(point) >= radius + 1f;
+    }
+
+    private bool PickDecorSpot(CavernChamber chamber, float minFraction, float maxFraction, float radius, out Vector2 spot)
+    {
+        for (int attempt = 0; attempt < 30; attempt++)
+        {
+            float angle = (float)decorRandom.NextDouble() * Mathf.PI * 2f;
+            float limit = chamber.RadiusAtAngle(angle) - 1f - radius;
+            float distance = Mathf.Lerp(minFraction, maxFraction, (float)decorRandom.NextDouble()) * limit;
+            spot = chamber.Center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * distance;
+            if (DecorFits(spot, radius))
+            {
+                AddKeepClear(spot, radius);
+                return true;
+            }
+        }
+
+        spot = chamber.Center;
+        return false;
+    }
+
+    private void BuildBridges()
+    {
+        foreach (CavernBridge bridge in Layout.Bridges)
+        {
+            Vector3 along = bridge.End - bridge.Start;
+            Vector3 middle = (bridge.Start + bridge.End) * 0.5f;
+            Quaternion facing = Quaternion.LookRotation(along.normalized);
+            const float thickness = 0.7f;
+            Vector3 center = middle + facing * (Vector3.up * (0.08f - thickness * 0.5f));
+            CreateBlock("RockBridge", geometryRoot, center, facing, new Vector3(bridge.Width, thickness, along.magnitude), boulderMaterial, decorLayers);
+            sideItemPoints.Add(middle + Vector3.up * 0.08f);
+        }
+    }
+
+    private void BuildLedges()
+    {
+        foreach (CavernLedge ledge in Layout.Ledges)
+        {
+            Vector3 outward = new Vector3(ledge.Direction.x, 0f, ledge.Direction.y);
+            Quaternion facing = Quaternion.LookRotation(outward);
+            Vector3 center = ledge.Center + outward * 0.3f + Vector3.down * 0.25f;
+            CreateBlock("RestLedge", geometryRoot, center, facing, new Vector3(3f, 0.5f, 2.2f), boulderMaterial, decorLayers);
+        }
+    }
+
+    private void BuildChamberDecor(CavernChamber chamber)
+    {
+        decorLayers = chamber.OpenSky ? OutdoorLightLayers : CaveLightLayer;
+        Color crystalColor = CrystalColors[decorRandom.Next(CrystalColors.Length)];
+
+        switch (chamber.Kind)
+        {
+            case CavernChamberKind.Mouth:
+                ScatterBoulders(chamber, 3, 1.5f, 3f, 0.6f, 0.9f);
+                break;
+            case CavernChamberKind.Sinkhole:
+                ScatterBoulders(chamber, 4, 1.5f, 3.5f, 0.45f, 0.9f);
+                ScatterStalagmites(chamber, 2, 2f, 4f);
+                break;
+            case CavernChamberKind.Hollow:
+                BuildNeedle(chamber);
+                ScatterStalagmites(chamber, 6, 2.5f, 7f);
+                ScatterBoulders(chamber, 4, 2f, 4.5f, 0.4f, 0.9f);
+                ScatterCrystals(chamber, 3, crystalColor, 2);
+                break;
+            case CavernChamberKind.Grotto:
+                ScatterCrystals(chamber, 5, crystalColor, 3);
+                ScatterStalagmites(chamber, 4, 2f, 5f);
+                break;
+            case CavernChamberKind.Spires:
+                ScatterStalagmites(chamber, 11, 3f, 8f);
+                ScatterCrystals(chamber, 1, crystalColor, 1);
+                break;
+            case CavernChamberKind.Boulders:
+                ScatterBoulders(chamber, 8, 2.5f, 5.5f, 0.2f, 0.9f);
+                ScatterCrystals(chamber, 1, crystalColor, 1);
+                break;
+            case CavernChamberKind.Geode:
+                ScatterCrystals(chamber, 7, CrystalColors[1], 2);
+                break;
+            case CavernChamberKind.Columns:
+                ScatterColumns(chamber, 5);
+                ScatterCrystals(chamber, 1, crystalColor, 1);
+                break;
+        }
+
+        decorLayers = CaveLightLayer;
+    }
+
+    private void ScatterBoulders(CavernChamber chamber, int count, float minSize, float maxSize, float minFraction, float maxFraction)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            float size = Mathf.Lerp(minSize, maxSize, (float)decorRandom.NextDouble());
+            if (!PickDecorSpot(chamber, minFraction, maxFraction, size * 0.75f, out Vector2 spot))
+            {
+                continue;
             }
 
-            return;
-        }
-
-        bool door = false;
-        if (neighbour != null)
-        {
-            Vector2Int lowCell = positive ? new Vector2Int(column, row) : new Vector2Int(column + step.x, row + step.y);
-            door = Layout.HasDoor(floor, lowCell, step.x != 0);
-        }
-
-        BuildWallLine(wallCenter, along, length, door, floor, height);
-
-        if (door && positive)
-        {
-            BuildHallway(CellCenter(column, row, floor), new Vector3(step.x, 0f, step.y), floor);
+            Quaternion tumble = Quaternion.Euler(RandomRange(-35f, 35f), RandomRange(0f, 360f), RandomRange(-35f, 35f));
+            Vector3 scale = new Vector3(size, size * RandomRange(0.55f, 0.8f), size * RandomRange(0.75f, 1f));
+            CreateBlock("Boulder", geometryRoot, chamber.FloorPoint(spot) + Vector3.up * scale.y * 0.15f, tumble, scale, boulderMaterial, decorLayers);
         }
     }
 
-    private void BuildRoomBridge(FacilityRoom room, int column, int row, int floor, Vector2Int step, float height)
+    private void ScatterStalagmites(CavernChamber chamber, int count, float minHeight, float maxHeight)
     {
-        Vector3 direction = new Vector3(step.x, 0f, step.y);
-        Vector3 across = Vector3.Cross(Vector3.up, direction);
-        Vector3 middle = CellCenter(column, row, floor) + direction * (Half + HallwayLength * 0.5f);
-        Vector3 floorSize = step.x != 0 ? new Vector3(HallwayLength, SlabThickness, CellSize) : new Vector3(CellSize, SlabThickness, HallwayLength);
-        Material material = room.Kind == FacilityRoomKind.Start ? startFloorMaterial : (floor % 2 == 0 ? floorMaterial : upperFloorMaterial);
-        CreateBlock("Floor_Bridge", geometryRoot, middle + Vector3.down * SlabThickness * 0.5f, Quaternion.identity, floorSize, material);
-
-        FacilityRoom aboveFirst = floor + 1 < Layout.Floors ? Layout.RoomAt(column, row, floor + 1) : null;
-        FacilityRoom aboveSecond = floor + 1 < Layout.Floors ? Layout.RoomAt(column + step.x, row + step.y, floor + 1) : null;
-        if (aboveFirst != null && aboveSecond != null && aboveFirst != aboveSecond)
+        for (int i = 0; i < count; i++)
         {
-            float ceilingThickness = 0.3f;
-            float inner = CellSize - WallThickness * 2f;
-            Vector3 ceilingSize = step.x != 0 ? new Vector3(HallwayLength, ceilingThickness, inner) : new Vector3(inner, ceilingThickness, HallwayLength);
-            CreateBlock("Ceiling_Bridge", geometryRoot, middle + Vector3.up * (WallHeight - ceilingThickness * 0.5f), Quaternion.identity, ceilingSize, wallMaterial);
-        }
-
-        float sideLength = step.x != 0 ? HallwayLength : HallwayLength + WallThickness * 2f;
-        float sideOffset = Half - WallThickness * 0.5f;
-        float baseY = floor * FloorHeight;
-        foreach (float sign in new[] { 1f, -1f })
-        {
-            Vector3 position = middle + across * sign * sideOffset;
-            position.y = baseY + height * 0.5f;
-            CreateBlock("Wall_Bridge", geometryRoot, position, Quaternion.identity, WallScale(direction, sideLength, height), wallMaterial);
-        }
-    }
-
-    private void BuildHallway(Vector3 cellCenter, Vector3 direction, int floor)
-    {
-        Vector3 across = Vector3.Cross(Vector3.up, direction);
-        Vector3 middle = cellCenter + direction * (Half + HallwayLength * 0.5f);
-        float baseY = floor * FloorHeight;
-        float outerWidth = DoorWidth + WallThickness * 2f;
-        Material material = floor % 2 == 0 ? floorMaterial : upperFloorMaterial;
-
-        Vector3 floorSize = direction.x != 0f ? new Vector3(HallwayLength, SlabThickness, outerWidth) : new Vector3(outerWidth, SlabThickness, HallwayLength);
-        CreateBlock("Hallway_Floor", geometryRoot, new Vector3(middle.x, baseY - SlabThickness * 0.5f, middle.z), Quaternion.identity, floorSize, material);
-
-        float roofThickness = 0.3f;
-        CreateBlock("Hallway_Ceiling", geometryRoot, new Vector3(middle.x, baseY + DoorHeight + roofThickness * 0.5f, middle.z), Quaternion.identity, new Vector3(floorSize.x, roofThickness, floorSize.z), wallMaterial);
-
-        float sideOffset = DoorWidth * 0.5f + WallThickness * 0.5f;
-        foreach (float sign in new[] { 1f, -1f })
-        {
-            Vector3 position = middle + across * sign * sideOffset;
-            position.y = baseY + DoorHeight * 0.5f;
-            CreateBlock("Hallway_Wall", geometryRoot, position, Quaternion.identity, WallScale(direction, HallwayLength, DoorHeight), wallMaterial);
-        }
-    }
-
-    private static bool IsTallBelowTop(FacilityRoom room, int floor)
-    {
-        return room != null && room.Height > 1 && floor < room.TopFloor;
-    }
-
-    private void BuildWallLine(Vector3 wallCenter, Vector3 along, float length, bool door, int floor, float height)
-    {
-        float baseY = floor * FloorHeight;
-        Vector3 center = new Vector3(wallCenter.x, baseY + height * 0.5f, wallCenter.z);
-
-        if (!door)
-        {
-            CreateBlock("Wall", geometryRoot, center, Quaternion.identity, WallScale(along, length, height), wallMaterial);
-            return;
-        }
-
-        float pieceLength = (length - DoorWidth) * 0.5f;
-        float pieceOffset = DoorWidth * 0.5f + pieceLength * 0.5f;
-        CreateBlock("Wall_DoorSide", geometryRoot, center - along * pieceOffset, Quaternion.identity, WallScale(along, pieceLength, height), wallMaterial);
-        CreateBlock("Wall_DoorSide", geometryRoot, center + along * pieceOffset, Quaternion.identity, WallScale(along, pieceLength, height), wallMaterial);
-
-        float lintelHeight = height - DoorHeight;
-        Vector3 lintelCenter = new Vector3(center.x, baseY + DoorHeight + lintelHeight * 0.5f, center.z);
-        CreateBlock("Wall_DoorTop", geometryRoot, lintelCenter, Quaternion.identity, WallScale(along, DoorWidth, lintelHeight), wallMaterial);
-    }
-
-    private static Vector3 WallScale(Vector3 along, float length, float height)
-    {
-        if (along == Vector3.right)
-        {
-            return new Vector3(length, height, WallThickness);
-        }
-
-        return new Vector3(WallThickness, height, length);
-    }
-
-    private void BuildRoomContents(FacilityRoom room)
-    {
-        Vector2Int firstCell = room.Cells[0];
-        Vector3 center = CellCenter(firstCell.x, firstCell.y, room.Floor);
-        Quaternion turn = Quaternion.Euler(0f, room.Rotation * 90f, 0f);
-        Vector3 enemyLocal = Vector3.zero;
-        Vector3 partLocal = new Vector3(-9f, 0f, 9f);
-        Vector3 sideLocal = new Vector3(9f, 0f, -9f);
-        Vector3 turretLocal = new Vector3(9f, 0f, 9f);
-
-        switch (room.Kind)
-        {
-            case FacilityRoomKind.Start:
-                return;
-            case FacilityRoomKind.Plain:
-                CreateBlock("Mezzanine", geometryRoot, center + turn * new Vector3(9.5f, LedgeHeight - 0.2f, 9.5f), turn, new Vector3(8f, 0.4f, 8f), crateMaterial);
-                CreateBlock("MezzaninePost", geometryRoot, center + turn * new Vector3(5.8f, (LedgeHeight - 0.4f) * 0.5f, 5.8f), turn, new Vector3(0.6f, LedgeHeight - 0.4f, 0.6f), wallMaterial);
-                sideLocal = new Vector3(9.5f, LedgeHeight, 9.5f);
-                turretLocal = new Vector3(9f, 0f, -9f);
-                break;
-            case FacilityRoomKind.Pillars:
-                foreach (Vector3 corner in new[] { new Vector3(7f, 0f, 7f), new Vector3(-7f, 0f, 7f), new Vector3(7f, 0f, -7f), new Vector3(-7f, 0f, -7f) })
-                {
-                    CreateBlock("Pillar", geometryRoot, center + corner + Vector3.up * WallHeight * 0.5f, Quaternion.identity, new Vector3(1.5f, WallHeight, 1.5f), wallMaterial);
-                }
-
-                CreateBlock("Catwalk", geometryRoot, center + turn * new Vector3(0f, LedgeHeight - 0.15f, 7f), turn, new Vector3(14f, 0.3f, 1.5f), crateMaterial);
-                partLocal = new Vector3(-10.5f, 0f, 10.5f);
-                sideLocal = new Vector3(0f, LedgeHeight, 7f);
-                turretLocal = new Vector3(10.5f, 0f, 10.5f);
-                break;
-            case FacilityRoomKind.Crates:
-                BuildCrates(center, turn);
-                CreateBlock("TallCrate", geometryRoot, center + turn * new Vector3(-7f, 1.1f, 7f), turn, new Vector3(2.6f, 2.2f, 2.6f), crateMaterial);
-                CreateBlock("TallCrateTop", geometryRoot, center + turn * new Vector3(-7f, 2.9f, 7f), turn * Quaternion.Euler(0f, 20f, 0f), new Vector3(1.8f, 1.4f, 1.8f), crateMaterial);
-                sideLocal = new Vector3(-7f, 3.6f, 7f);
-                turretLocal = new Vector3(-2f, 0f, 10.5f);
-                break;
-            case FacilityRoomKind.Maze:
-                BuildMaze(center, turn);
-                enemyLocal = new Vector3(3f, 0f, 3f);
-                break;
-            case FacilityRoomKind.Platforms:
-                BuildPlatforms(center, turn);
-                sideLocal = new Vector3(-4f, 3.5f, 8f);
-                partLocal = new Vector3(9f, 0f, -9f);
-                enemyLocal = new Vector3(4f, 0f, 0f);
-                break;
-            case FacilityRoomKind.Hall:
-                Vector2Int secondCell = room.Cells[1];
-                Vector3 secondCenter = CellCenter(secondCell.x, secondCell.y, room.Floor);
-                Vector3 seam = (center + secondCenter) * 0.5f;
-                Vector3 across = Vector3.Cross(Vector3.up, (secondCenter - center).normalized);
-                CreateBlock("HallPillar", geometryRoot, seam + across * 7f + Vector3.up * WallHeight * 0.5f, Quaternion.identity, new Vector3(1.5f, WallHeight, 1.5f), wallMaterial);
-                CreateBlock("HallPillar", geometryRoot, seam - across * 7f + Vector3.up * WallHeight * 0.5f, Quaternion.identity, new Vector3(1.5f, WallHeight, 1.5f), wallMaterial);
-                SpawnEnemy(center, room);
-                AddPartPoint(secondCenter + across * 9f, room);
-                sideItemPoints.Add(center - across * 9f);
-                turretPoints.Add(secondCenter - across * 9f);
-                turretFacingTargets.Add(seam);
-                return;
-            case FacilityRoomKind.Stairwell:
-                if (!room.IsUpperStairwell)
-                {
-                    BuildRamp(center, turn);
-                }
-
-                enemyLocal = new Vector3(0f, 0f, 8f);
-                partLocal = new Vector3(0f, 0f, -9f);
-                sideLocal = new Vector3(9f, 0f, 8f);
-                turretLocal = new Vector3(-9f, 0f, 8f);
-                break;
-            case FacilityRoomKind.Ladder:
-                BuildLadder(center, turn, center.y, center.y + FloorHeight + 1f);
-                enemyLocal = new Vector3(0f, 0f, -8f);
-                break;
-            case FacilityRoomKind.LadderTop:
-                enemyLocal = new Vector3(7f, 0f, 7f);
-                break;
-            case FacilityRoomKind.DropHole:
-                enemyLocal = new Vector3(7f, 0f, -7f);
-                break;
-            case FacilityRoomKind.Pit:
-                BuildPit(center);
-                enemyLocal = new Vector3(0f, 0f, 10f);
-                partLocal = new Vector3(-10f, 0f, -10f);
-                sideLocal = new Vector3(0f, 0f, 0f);
-                turretLocal = new Vector3(10f, 0f, 10f);
-                break;
-            case FacilityRoomKind.Atrium:
-                BuildAtrium(center, turn, room.Height);
-                sideLocal = new Vector3(0f, room.Height * FloorHeight - 2.5f, 0f);
-                enemyLocal = new Vector3(8f, 0f, -8f);
-                break;
-        }
-
-        SpawnEnemy(center + turn * enemyLocal, room);
-        AddPartPoint(center + turn * partLocal, room);
-        sideItemPoints.Add(center + turn * sideLocal);
-        turretPoints.Add(center + turn * turretLocal);
-        turretFacingTargets.Add(center);
-    }
-
-    private void BuildMaze(Vector3 center, Quaternion turn)
-    {
-        float[] spots = { -6f, 0f, 6f };
-        foreach (float x in spots)
-        {
-            foreach (float z in spots)
+            float height = Mathf.Lerp(minHeight, maxHeight, (float)decorRandom.NextDouble());
+            float width = Mathf.Clamp(height * 0.35f, 1f, 2.6f);
+            if (!PickDecorSpot(chamber, 0.1f, 0.92f, width * 0.8f, out Vector2 spot))
             {
-                if (decorRandom.Next(3) == 0 || (x == 0f && z == 0f))
+                continue;
+            }
+
+            float room = Layout.SampleCeiling(spot) - chamber.Floor - 1.5f;
+            BuildStalagmite(chamber.FloorPoint(spot), Mathf.Min(height, room), width);
+        }
+    }
+
+    private void BuildStalagmite(Vector3 basePoint, float height, float width)
+    {
+        if (height < 1.2f)
+        {
+            return;
+        }
+
+        float[] widths = { 1f, 0.66f, 0.36f };
+        float[] parts = { 0.45f, 0.33f, 0.32f };
+        float y = basePoint.y - 0.3f;
+        for (int i = 0; i < 3; i++)
+        {
+            float pieceHeight = height * parts[i] + 0.3f;
+            Quaternion turn = Quaternion.Euler(RandomRange(-4f, 4f), RandomRange(0f, 90f), RandomRange(-4f, 4f));
+            float w = width * widths[i];
+            CreateBlock("Stalagmite", geometryRoot, new Vector3(basePoint.x, y + pieceHeight * 0.5f, basePoint.z), turn, new Vector3(w, pieceHeight, w), boulderMaterial, decorLayers);
+            y += pieceHeight - 0.3f;
+        }
+    }
+
+    private void ScatterColumns(CavernChamber chamber, int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            float width = RandomRange(2f, 3.4f);
+            if (!PickDecorSpot(chamber, 0.2f, 0.75f, width, out Vector2 spot))
+            {
+                continue;
+            }
+
+            float top = Layout.SampleCeiling(spot) + 1.5f;
+            float bottom = chamber.Floor - 0.5f;
+            float split = Mathf.Lerp(bottom, top, RandomRange(0.45f, 0.6f));
+            CreateBlock("RockColumn", geometryRoot, new Vector3(spot.x, (bottom + split + 0.4f) * 0.5f, spot.y), Quaternion.Euler(0f, RandomRange(0f, 90f), 0f), new Vector3(width, split + 0.4f - bottom, width), boulderMaterial, decorLayers);
+            CreateBlock("RockColumn", geometryRoot, new Vector3(spot.x, (split + top) * 0.5f, spot.y), Quaternion.Euler(0f, RandomRange(0f, 90f), 0f), new Vector3(width * 0.8f, top - split, width * 0.8f), boulderMaterial, decorLayers);
+        }
+    }
+
+    private void ScatterCrystals(CavernChamber chamber, int clusters, Color color, int lights)
+    {
+        for (int i = 0; i < clusters; i++)
+        {
+            if (!PickDecorSpot(chamber, 0.55f, 0.95f, 1.6f, out Vector2 spot))
+            {
+                continue;
+            }
+
+            BuildCrystalCluster(chamber.FloorPoint(spot), color, i < lights);
+        }
+    }
+
+    private void BuildCrystalCluster(Vector3 basePoint, Color color, bool withLight)
+    {
+        Material material = CrystalFor(color);
+        int shards = 3 + decorRandom.Next(4);
+        for (int i = 0; i < shards; i++)
+        {
+            float height = RandomRange(1.2f, 3.2f);
+            float thickness = RandomRange(0.35f, 0.6f);
+            Quaternion tilt = Quaternion.Euler(0f, RandomRange(0f, 360f), 0f) * Quaternion.Euler(RandomRange(8f, 32f), 0f, 0f);
+            Vector3 center = basePoint + Vector3.down * 0.2f + tilt * (Vector3.up * height * 0.5f);
+            CreateBlock("Crystal", geometryRoot, center, tilt, new Vector3(thickness, height, thickness), material, decorLayers);
+        }
+
+        if (withLight)
+        {
+            AddLight(basePoint + Vector3.up * 2.2f, color, 14f, 2.2f);
+        }
+    }
+
+    private Material CrystalFor(Color color)
+    {
+        for (int i = 0; i < CrystalColors.Length; i++)
+        {
+            if (CrystalColors[i] == color)
+            {
+                return crystals[i];
+            }
+        }
+
+        return crystals[0];
+    }
+
+    private void BuildNeedle(CavernChamber chamber)
+    {
+        float bestAngle = 0f;
+        float bestScore = float.MinValue;
+        for (int i = 0; i < 12; i++)
+        {
+            float angle = i * Mathf.PI / 6f;
+            Vector2 candidate = chamber.Center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * 6f;
+            float score = Mathf.Min(DistanceToTunnels(candidate), DistanceToKeepClear(candidate), DistanceToBridges(candidate));
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestAngle = angle;
+            }
+        }
+
+        Vector2 spot = chamber.Center + new Vector2(Mathf.Cos(bestAngle), Mathf.Sin(bestAngle)) * 6f;
+        if (DistanceToBridges(spot) < 4.5f)
+        {
+            return;
+        }
+
+        float[] sizes = { 7f, 5.2f, 3.8f, 2.6f };
+        float[] heights = { 5f, 5f, 4.5f, 4f };
+        float limit = Layout.SampleCeiling(spot) - 4f;
+        Vector3 position = chamber.FloorPoint(spot);
+        float y = chamber.Floor - 0.3f;
+        for (int i = 0; i < sizes.Length; i++)
+        {
+            float pieceHeight = heights[i] + 0.3f;
+            if (y + pieceHeight > limit)
+            {
+                break;
+            }
+
+            Vector3 shift = i == 0 ? Vector3.zero : new Vector3(RandomRange(-0.5f, 0.5f), 0f, RandomRange(-0.5f, 0.5f));
+            position += shift;
+            CreateBlock("Needle", geometryRoot, new Vector3(position.x, y + pieceHeight * 0.5f, position.z), Quaternion.Euler(0f, RandomRange(0f, 90f), 0f), new Vector3(sizes[i], pieceHeight, sizes[i]), boulderMaterial, decorLayers);
+            y += pieceHeight - 0.3f;
+        }
+
+        Vector3 summit = new Vector3(position.x, y + 0.3f, position.z);
+        sideItemPoints.Add(summit);
+        AddLight(summit + Vector3.up * 2.5f, CrystalColors[0], 16f, 2.6f);
+        AddKeepClear(spot, 4.5f);
+    }
+
+    private void BuildTunnelDecor()
+    {
+        int index = 0;
+        foreach (CavernTunnel tunnel in Layout.Tunnels)
+        {
+            index++;
+            if (tunnel.Rift)
+            {
+                Vector2 low = tunnel.PointAt(tunnel.Length * 0.5f);
+                AddLight(new Vector3(low.x, tunnel.FloorAt(tunnel.Length * 0.5f) + 2f, low.y), new Color(1f, 0.35f, 0.2f), 18f, 2.4f);
+                continue;
+            }
+
+            float s = tunnel.Length * RandomRange(0.35f, 0.65f);
+            Vector2 point = tunnel.PointAt(s);
+            Vector2 direction = tunnel.DirectionAt(s);
+            Vector2 side = new Vector2(-direction.y, direction.x) * (decorRandom.Next(2) == 0 ? 1f : -1f);
+            Vector2 spot = point + side * (tunnel.Width * 0.5f - 0.5f);
+            float floor = tunnel.FloorAt(s);
+            if (!Layout.IsOpenAt(spot) || Mathf.Abs(Layout.SampleFloor(spot) - floor) > 0.2f || DistanceToKeepClear(spot) < 1.5f || DistanceToBridges(spot) < 2f || IsInsideAnyChamber(spot))
+            {
+                continue;
+            }
+
+            Color color = CrystalColors[decorRandom.Next(CrystalColors.Length)];
+            BuildSmallCrystals(new Vector3(spot.x, floor, spot.y), color, index % 2 == 0);
+        }
+    }
+
+    private void BuildSmallCrystals(Vector3 basePoint, Color color, bool withLight)
+    {
+        Material material = CrystalFor(color);
+        for (int i = 0; i < 3; i++)
+        {
+            float height = RandomRange(0.6f, 1.3f);
+            Quaternion tilt = Quaternion.Euler(0f, RandomRange(0f, 360f), 0f) * Quaternion.Euler(RandomRange(10f, 35f), 0f, 0f);
+            Vector3 center = basePoint + Vector3.down * 0.1f + tilt * (Vector3.up * height * 0.5f);
+            CreateBlock("Crystal", geometryRoot, center, tilt, new Vector3(0.25f, height, 0.25f), material, CaveLightLayer);
+        }
+
+        if (withLight)
+        {
+            AddLight(basePoint + Vector3.up * 1.5f, color, 10f, 1.6f);
+        }
+    }
+
+    private bool IsInsideAnyChamber(Vector2 point)
+    {
+        foreach (CavernChamber chamber in Layout.Chambers)
+        {
+            if ((point - chamber.Center).magnitude <= chamber.OuterRadius + 1f)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void BuildStalactites()
+    {
+        foreach (CavernChamber chamber in Layout.Chambers)
+        {
+            if (chamber.OpenSky)
+            {
+                continue;
+            }
+
+            int count = chamber.Kind == CavernChamberKind.Hollow ? 10 : 4;
+            for (int i = 0; i < count; i++)
+            {
+                float angle = (float)decorRandom.NextDouble() * Mathf.PI * 2f;
+                float distance = RandomRange(0.1f, 0.75f) * chamber.RadiusAtAngle(angle);
+                Vector2 spot = chamber.Center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * distance;
+                float ceiling = Layout.SampleCeiling(spot);
+                float length = RandomRange(1.5f, 3.5f);
+                if (ceiling - length - chamber.Floor < 5f || DistanceToBridges(spot) < 3f)
                 {
                     continue;
                 }
 
-                bool alongX = decorRandom.Next(2) == 0;
-                Vector3 size = alongX ? new Vector3(6f, 2.2f, 0.6f) : new Vector3(0.6f, 2.2f, 6f);
-                CreateBlock("MazeWall", geometryRoot, center + turn * new Vector3(x, 1.1f, z), turn, size, wallMaterial);
+                float width = RandomRange(0.6f, 1.2f);
+                float top = ceiling + 1f;
+                float pieceLength = length + 1f;
+                CreateBlock("Stalactite", geometryRoot, new Vector3(spot.x, top - pieceLength * 0.5f, spot.y), Quaternion.Euler(RandomRange(-3f, 3f), RandomRange(0f, 90f), RandomRange(-3f, 3f)), new Vector3(width, pieceLength, width), boulderMaterial, CaveLightLayer);
+                CreateBlock("Stalactite", geometryRoot, new Vector3(spot.x, top - pieceLength - 0.35f, spot.y), Quaternion.Euler(0f, RandomRange(0f, 90f), 0f), new Vector3(width * 0.5f, 1f, width * 0.5f), boulderMaterial, CaveLightLayer);
             }
         }
     }
 
-    private void BuildPlatforms(Vector3 center, Quaternion turn)
+    private void AddLight(Vector3 position, Color color, float range, float intensity)
     {
-        Vector3[] spots = { new Vector3(-6f, 0f, -6f), new Vector3(-8.5f, 0f, -1.5f), new Vector3(-8.5f, 0f, 3.5f), new Vector3(-4f, 0f, 8f) };
-        float[] heights = { 0.9f, 1.8f, 2.7f, 3.5f };
-        for (int i = 0; i < spots.Length; i++)
+        GameObject holder = new GameObject("CaveLight");
+        holder.transform.SetParent(geometryRoot, false);
+        holder.transform.position = position;
+        Light light = holder.AddComponent<Light>();
+        light.type = LightType.Point;
+        light.color = color;
+        light.range = range;
+        light.intensity = intensity;
+        light.shadows = LightShadows.None;
+        light.renderingLayerMask = -1;
+        caveLights.Add(light);
+        caveLightBase.Add(intensity);
+    }
+
+    private void SaveAmbient()
+    {
+        if (ambientSaved)
         {
-            float size = i == spots.Length - 1 ? 3.5f : 2.5f;
-            CreateBlock("Platform", geometryRoot, center + turn * (spots[i] + Vector3.up * heights[i] * 0.5f), turn, new Vector3(size, heights[i], size), crateMaterial);
+            return;
+        }
+
+        savedAmbientMode = RenderSettings.ambientMode;
+        savedAmbientLight = RenderSettings.ambientLight;
+        savedAmbientIntensity = RenderSettings.ambientIntensity;
+        ambientSaved = true;
+    }
+
+    private void RestoreAmbient()
+    {
+        if (!ambientSaved)
+        {
+            return;
+        }
+
+        RenderSettings.ambientMode = savedAmbientMode;
+        RenderSettings.ambientLight = savedAmbientLight;
+        RenderSettings.ambientIntensity = savedAmbientIntensity;
+        ambientSaved = false;
+    }
+
+    private void ApplyBrightness(float brightness)
+    {
+        appliedBrightness = brightness;
+        RenderSettings.ambientMode = AmbientMode.Flat;
+        RenderSettings.ambientLight = CaveAmbient * brightness;
+        for (int i = 0; i < caveLights.Count; i++)
+        {
+            if (caveLights[i] != null)
+            {
+                caveLights[i].intensity = caveLightBase[i] * brightness;
+            }
         }
     }
 
-    private void BuildLadder(Vector3 center, Quaternion turn, float bottom, float top)
+    private float RandomRange(float min, float max)
     {
-        float height = top - bottom;
-        Vector3 boardLocal = new Vector3(0f, 0f, -0.09f);
-        Vector3 boardCenter = new Vector3(center.x, bottom + height * 0.5f, center.z) + turn * boardLocal;
-        GameObject board = CreateBlock("Ladder", geometryRoot, boardCenter, turn, new Vector3(0.9f, height, 0.15f), wallMaterial);
-        board.AddComponent<Ladder>();
-
-        Material rungMaterial = rampMaterial;
-        for (float y = bottom + 0.3f; y < top; y += 0.4f)
-        {
-            GameObject rung = CreateBlock("Rung", geometryRoot, new Vector3(center.x, y, center.z) + turn * new Vector3(0f, 0f, -0.2f), turn, new Vector3(0.8f, 0.06f, 0.08f), rungMaterial);
-            Destroy(rung.GetComponent<Collider>());
-        }
-    }
-
-    private void BuildPit(Vector3 center)
-    {
-        float wallLength = PitHalf * 2f + WallThickness * 2f;
-        float pitWallHeight = PitDepth - SlabThickness - 0.02f;
-        float wallY = -SlabThickness - 0.02f - pitWallHeight * 0.5f;
-        float offset = PitHalf + WallThickness * 0.5f + 0.01f;
-        CreateBlock("PitWall", geometryRoot, center + new Vector3(offset, wallY, 0f), Quaternion.identity, new Vector3(WallThickness, pitWallHeight, wallLength), wallMaterial);
-        CreateBlock("PitWall", geometryRoot, center + new Vector3(-offset, wallY, 0f), Quaternion.identity, new Vector3(WallThickness, pitWallHeight, wallLength - 0.04f), wallMaterial);
-        CreateBlock("PitWall", geometryRoot, center + new Vector3(0f, wallY, offset), Quaternion.identity, new Vector3(wallLength - 0.04f, pitWallHeight, WallThickness), wallMaterial);
-        CreateBlock("PitWall", geometryRoot, center + new Vector3(0f, wallY, -offset), Quaternion.identity, new Vector3(wallLength - 0.04f, pitWallHeight, WallThickness), wallMaterial);
-
-        Material bottomMaterial = new Material(wallMaterial != null ? wallMaterial : crateMaterial);
-        bottomMaterial.name = "PitBottomRed";
-        bottomMaterial.color = new Color(0.45f, 0.05f, 0.05f);
-        CreateBlock("PitBottom", geometryRoot, center + Vector3.down * (PitDepth + 0.25f), Quaternion.identity, new Vector3(PitHalf * 2f, 0.5f, PitHalf * 2f), bottomMaterial);
-
-        bool plankAlongX = decorRandom.Next(2) == 0;
-        Vector3 plankSize = plankAlongX ? new Vector3(PitHalf * 2f + 1f, 0.25f, 1f) : new Vector3(1f, 0.25f, PitHalf * 2f + 1f);
-        CreateBlock("Plank", geometryRoot, center + Vector3.up * (0.03f - plankSize.y * 0.5f), Quaternion.identity, plankSize, crateMaterial);
-
-        GameObject killZone = new GameObject("PitKillZone");
-        killZone.transform.SetParent(geometryRoot, false);
-        killZone.transform.position = center;
-        killZone.AddComponent<PitKillZone>().Configure(PitHalf, -2.5f);
-    }
-
-    private void BuildAtrium(Vector3 center, Quaternion turn, int height)
-    {
-        float towerHeight = height * FloorHeight - 2.7f;
-        CreateBlock("AtriumTower", geometryRoot, center + Vector3.up * towerHeight * 0.5f, turn, new Vector3(3.5f, towerHeight, 3.5f), wallMaterial);
-
-        for (int i = 0; i < 4; i++)
-        {
-            float angle = i * 90f + 45f;
-            Vector3 local = Quaternion.Euler(0f, angle, 0f) * new Vector3(0f, 0f, 6f + (float)decorRandom.NextDouble() * 2f);
-            float crateHeight = 1.5f + (float)decorRandom.NextDouble() * 2f;
-            CreateBlock("AtriumCrate", geometryRoot, center + turn * (local + Vector3.up * crateHeight * 0.5f), turn * Quaternion.Euler(0f, decorRandom.Next(90), 0f), new Vector3(2.2f, crateHeight, 2.2f), crateMaterial);
-        }
+        return min + (float)decorRandom.NextDouble() * (max - min);
     }
 
     private void SpawnTurrets()
@@ -707,9 +1214,7 @@ public class FacilityGenerator : MonoBehaviour
         Material bodyMaterial = null;
         if (wallMaterial != null)
         {
-            bodyMaterial = new Material(wallMaterial);
-            bodyMaterial.name = "TurretBodyDark";
-            bodyMaterial.color = new Color(0.25f, 0.27f, 0.3f);
+            bodyMaterial = RunMaterial(wallMaterial, new Color(0.25f, 0.27f, 0.3f));
         }
 
         int count = Mathf.Min(turretCount, order.Count);
@@ -721,45 +1226,20 @@ public class FacilityGenerator : MonoBehaviour
             Quaternion facing = look.sqrMagnitude > 0.01f ? Quaternion.LookRotation(look) : Quaternion.identity;
             Turret turret = Turret.Create(position, facing, turretsRoot, bodyMaterial, i);
             turret.name = "Turret_" + (i + 1);
+            foreach (Light light in turret.GetComponentsInChildren<Light>(true))
+            {
+                light.renderingLayerMask = -1;
+            }
+
             turrets.Add(turret);
         }
     }
 
-    private void BuildCrates(Vector3 center, Quaternion turn)
-    {
-        Vector3[] quadrants = { new Vector3(1f, 0f, 1f), new Vector3(1f, 0f, -1f), new Vector3(-1f, 0f, -1f) };
-        const float spread = CellSize / 20f;
-        foreach (Vector3 quadrant in quadrants)
-        {
-            int count = 1 + decorRandom.Next(2);
-            for (int i = 0; i < count; i++)
-            {
-                float size = 1.5f + (float)decorRandom.NextDouble();
-                float height = 1f + (float)decorRandom.NextDouble() * 1.5f;
-                float x = (3.5f + (float)decorRandom.NextDouble() * 4f) * spread;
-                float z = (3.5f + (float)decorRandom.NextDouble() * 4f) * spread;
-                Vector3 local = new Vector3(quadrant.x * x, height * 0.5f, quadrant.z * z);
-                Quaternion spin = Quaternion.Euler(0f, decorRandom.Next(90), 0f);
-                CreateBlock("Crate", geometryRoot, center + turn * local, spin, new Vector3(size, height, size), crateMaterial);
-            }
-        }
-    }
-
-    private void BuildRamp(Vector3 center, Quaternion turn)
-    {
-        float angle = Mathf.Atan2(FloorHeight, RampRun) * Mathf.Rad2Deg;
-        float length = Mathf.Sqrt(RampRun * RampRun + FloorHeight * FloorHeight);
-        float radians = angle * Mathf.Deg2Rad;
-        Vector3 local = new Vector3(RampThickness * 0.5f * Mathf.Sin(radians), FloorHeight * 0.5f - RampThickness * 0.5f * Mathf.Cos(radians), 0f);
-        Quaternion rotation = turn * Quaternion.Euler(0f, 0f, angle);
-        CreateBlock("Ramp", geometryRoot, center + turn * local, rotation, new Vector3(length, RampThickness, RampHalfWidth * 2f), rampMaterial);
-    }
-
-    private void SpawnEnemy(Vector3 position, FacilityRoom room)
+    private void AddEnemySpot(Vector3 position, string label)
     {
         Quaternion facing = Quaternion.Euler(0f, decorRandom.Next(360), 0f);
         enemySpots.Add(new Pose(position, facing));
-        enemySpotNames.Add("Room_" + room.Id + "_Floor_" + (room.Floor + 1));
+        enemySpotNames.Add(label);
     }
 
     private void SpawnEnemies()
@@ -811,79 +1291,9 @@ public class FacilityGenerator : MonoBehaviour
         }
     }
 
-    public List<Vector3> PatrolLoop(float height)
+    private void AddPartPoint(Vector3 position, string label)
     {
-        List<Vector3> points = new List<Vector3>();
-        if (Layout == null)
-        {
-            return points;
-        }
-
-        int floor = Mathf.Clamp(Mathf.RoundToInt(height / FloorHeight), 0, Layout.Floors - 1);
-        Vector3 middle = Vector3.zero;
-        foreach (FacilityRoom room in Layout.Rooms)
-        {
-            if (room.Floor != floor)
-            {
-                continue;
-            }
-
-            Vector3 center = Vector3.zero;
-            foreach (Vector2Int cell in room.Cells)
-            {
-                center += CellCenter(cell.x, cell.y, floor);
-            }
-
-            center /= room.Cells.Count;
-            points.Add(center);
-            middle += center;
-        }
-
-        if (points.Count == 0)
-        {
-            return points;
-        }
-
-        middle /= points.Count;
-        points.Sort((a, b) => Mathf.Atan2(a.z - middle.z, a.x - middle.x).CompareTo(Mathf.Atan2(b.z - middle.z, b.x - middle.x)));
-        return points;
-    }
-
-    public void SpawnSmallSlime(Vector3 position, Quaternion rotation)
-    {
-        if (!spawnNetworked || slimePrefab == null || !HasGenerated)
-        {
-            return;
-        }
-
-        GameObject slime = Instantiate(slimePrefab, position, rotation);
-        slime.name = "SmallSlime";
-        EnemyHealth slimeHealth = slime.GetComponent<EnemyHealth>();
-        if (slimeHealth != null)
-        {
-            slimeHealth.ConfigureAsSplitChild(1, 1);
-        }
-
-        EnemyChaser chaser = slime.GetComponent<EnemyChaser>();
-        if (chaser != null)
-        {
-            chaser.SetSpeedFractions(0.45f, 0.7f);
-        }
-
-        SlimeEnemy slimeEnemy = slime.GetComponent<SlimeEnemy>();
-        if (slimeEnemy != null)
-        {
-            slimeEnemy.MakeSmall();
-        }
-
-        NetworkObject networkObject = slime.GetComponent<NetworkObject>();
-        networkObject.Spawn(true);
-        networkedSpawns.Add(networkObject);
-    }
-
-    private void AddPartPoint(Vector3 position, FacilityRoom room)
-    {
-        GameObject point = new GameObject(room.Kind + "_Room_" + room.Id + "_Floor_" + (room.Floor + 1));
+        GameObject point = new GameObject(label + "_Part_" + partPoints.Count);
         point.transform.SetParent(markersRoot, false);
         point.transform.position = position;
         partPoints.Add(point.transform);
@@ -941,6 +1351,8 @@ public class FacilityGenerator : MonoBehaviour
                 visual.GetComponent<Renderer>().sharedMaterial = sideItemMaterial;
             }
 
+            visual.GetComponent<Renderer>().renderingLayerMask = OutdoorLightLayers;
+
             SideItemPickup pickupItem = item.AddComponent<SideItemPickup>();
             pickupItem.Configure(visual.transform, i);
             sideItems.Add(pickupItem);
@@ -952,26 +1364,30 @@ public class FacilityGenerator : MonoBehaviour
         List<NavMeshBuildSource> sources = new List<NavMeshBuildSource>();
         NavMeshBuilder.CollectSources(geometryRoot, ~0, NavMeshCollectGeometry.PhysicsColliders, 0, new List<NavMeshBuildMarkup>(), sources);
 
-        Vector3 size = new Vector3(Layout.Columns * CellPitch + 4f, Layout.Floors * FloorHeight + PitDepth + 4f, Layout.Rows * CellPitch + 4f);
-        Vector3 middle = new Vector3((Layout.Columns - 1) * CellPitch * 0.5f, (Layout.Floors * FloorHeight - PitDepth) * 0.5f, (Layout.Rows - 1) * CellPitch * 0.5f);
+        float low = CavernLayout.BottomLimit - 2f;
+        float high = CavernLayout.RockTop + 2f;
+        Vector3 size = new Vector3(CavernLayout.Width + 4f, high - low, CavernLayout.Depth + 4f);
+        Vector3 middle = new Vector3(CavernLayout.Width * 0.5f, (high + low) * 0.5f, CavernLayout.Depth * 0.5f);
         Bounds bounds = new Bounds(middle, size);
 
         NavMeshData data = NavMeshBuilder.BuildNavMeshData(NavMesh.GetSettingsByID(0), sources, bounds, Vector3.zero, Quaternion.identity);
         navMeshInstance = NavMesh.AddNavMeshData(data);
     }
 
-    private static GameObject CreateBlock(string name, Transform parent, Vector3 position, Quaternion rotation, Vector3 scale, Material material)
+    private static GameObject CreateBlock(string name, Transform parent, Vector3 position, Quaternion rotation, Vector3 scale, Material material, uint lightLayers = 1u)
     {
         GameObject block = GameObject.CreatePrimitive(PrimitiveType.Cube);
         block.name = name;
         block.transform.SetParent(parent, false);
         block.transform.SetPositionAndRotation(position, rotation);
         block.transform.localScale = scale;
+        Renderer renderer = block.GetComponent<Renderer>();
         if (material != null)
         {
-            block.GetComponent<Renderer>().sharedMaterial = material;
+            renderer.sharedMaterial = material;
         }
 
+        renderer.renderingLayerMask = lightLayers;
         return block;
     }
 }

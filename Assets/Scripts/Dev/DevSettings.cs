@@ -10,6 +10,7 @@ public static class DevSettings
     public const int DefaultSlimes = 2;
     public const int DefaultStalkers = 1;
     public const int DefaultTurrets = 5;
+    public const float DefaultCaveBrightness = 1f;
 
     public static float WalkSpeed
     {
@@ -59,6 +60,12 @@ public static class DevSettings
         set => PlayerPrefs.SetInt("Dev_Turrets", Mathf.Clamp(value, 0, 20));
     }
 
+    public static float CaveBrightness
+    {
+        get => PlayerPrefs.GetFloat("Dev_CaveBrightness", DefaultCaveBrightness);
+        set => PlayerPrefs.SetFloat("Dev_CaveBrightness", Mathf.Clamp(value, 0.2f, 3f));
+    }
+
     public static void ResetToDefaults()
     {
         WalkSpeed = DefaultWalkSpeed;
@@ -69,6 +76,7 @@ public static class DevSettings
         Slimes = DefaultSlimes;
         Stalkers = DefaultStalkers;
         Turrets = DefaultTurrets;
+        CaveBrightness = DefaultCaveBrightness;
         PlayerPrefs.Save();
     }
 
