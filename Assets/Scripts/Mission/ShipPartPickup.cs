@@ -8,20 +8,20 @@ public class ShipPartPickup : NetworkBehaviour
 
     private static readonly List<ShipPartPickup> all = new List<ShipPartPickup>();
 
-    [SerializeField] private float pickupRadius = 1.5f;
-    [SerializeField] private float pickupHeight = 2f;
     [SerializeField] private float spinSpeed = 90f;
     [SerializeField] private float bobHeight = 0.2f;
     [SerializeField] private float bobSpeed = 2f;
     [SerializeField] private Transform visual;
     [SerializeField] private float carriedScale = 0.5f;
-    [SerializeField] private Vector3 carryOffset = new Vector3(0f, 0.3f, 1f);
 
     private readonly NetworkVariable<Vector3> restPosition = new NetworkVariable<Vector3>(Vector3.zero);
     private readonly NetworkVariable<ulong> carrierId = new NetworkVariable<ulong>(NoCarrier);
 
     private Vector3 visualStartPosition;
     private Vector3 visualStartScale;
+    private bool flying;
+    private Vector3 flightVelocity;
+    private Vector3 flightPosition;
 
     public static IReadOnlyList<ShipPartPickup> All => all;
 
@@ -104,11 +104,72 @@ public class ShipPartPickup : NetworkBehaviour
         }
 
         Transform holder = carrier.transform;
-        transform.position = holder.position + holder.rotation * carryOffset;
+        PlayerGear gear = carrier.Gear;
+        Transform eyes = holder.Find("CameraRoot");
+        if (carrier.IsLocallyControlled && eyes != null && (gear == null || !gear.ThirdPerson))
+        {
+            transform.position = eyes.TransformPoint(new Vector3(0f, -0.55f, 0.85f)) + Vector3.down * 0.2f;
+            return;
+        }
+
+        transform.position = holder.position + holder.rotation * new Vector3(0f, 0.85f, 0.75f);
+    }
+
+    public void ServerThrow(Vector3 origin, Vector3 velocity)
+    {
+        if (!IsServer)
+        {
+            return;
+        }
+
+        carrierId.Value = NoCarrier;
+        flying = true;
+        flightPosition = origin;
+        flightVelocity = velocity;
+        restPosition.Value = origin + Vector3.down;
+        if (MissionState.Instance != null)
+        {
+            MissionState.Instance.DropPart();
+        }
+    }
+
+    private void StepFlight()
+    {
+        float deltaTime = Time.deltaTime;
+        Vector3 next = flightPosition + flightVelocity * deltaTime;
+        flightVelocity += Vector3.down * 20f * deltaTime;
+        Vector3 step = next - flightPosition;
+        if (Physics.SphereCast(flightPosition, 0.3f, step.normalized, out RaycastHit hit, step.magnitude + 0.05f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && hit.collider.GetComponentInParent<PlayerMotor>() == null)
+        {
+            flying = false;
+            Vector3 landing = hit.point;
+            if (Physics.Raycast(hit.point + Vector3.up * 0.6f, Vector3.down, out RaycastHit ground, 30f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                landing = ground.point;
+            }
+
+            Stealth.MakeNoise(landing, 14f);
+            PlaceAt(landing);
+            return;
+        }
+
+        flightPosition = next;
+        restPosition.Value = next + Vector3.down;
+        if (next.y < CavernLayout.BottomLimit - 20f)
+        {
+            flying = false;
+            PlaceAt(FacilityGenerator.Instance != null ? FacilityGenerator.Instance.RandomPartPoint(next) : next);
+        }
     }
 
     private void ServerUpdate()
     {
+        if (flying)
+        {
+            StepFlight();
+            return;
+        }
+
         if (carrierId.Value != NoCarrier)
         {
             PlayerMotor carrier = Carrier;
@@ -118,29 +179,6 @@ public class ShipPartPickup : NetworkBehaviour
             }
 
             return;
-        }
-
-        foreach (PlayerNetwork player in PlayerNetwork.All)
-        {
-            PlayerMotor motor = player.Motor;
-            if (motor == null || motor.IsDown || motor.IsGhost)
-            {
-                continue;
-            }
-
-            Vector3 offset = motor.transform.position - restPosition.Value;
-            float heightDifference = Mathf.Abs(offset.y);
-            offset.y = 0f;
-            if (offset.magnitude <= pickupRadius && heightDifference <= pickupHeight)
-            {
-                carrierId.Value = player.NetworkObjectId;
-                if (MissionState.Instance != null)
-                {
-                    MissionState.Instance.CollectPart();
-                }
-
-                return;
-            }
         }
     }
 
@@ -153,6 +191,7 @@ public class ShipPartPickup : NetworkBehaviour
             return;
         }
 
+        flying = false;
         carrierId.Value = player.NetworkObjectId;
         if (MissionState.Instance != null)
         {
@@ -167,6 +206,7 @@ public class ShipPartPickup : NetworkBehaviour
             return;
         }
 
+        flying = false;
         carrierId.Value = NoCarrier;
         restPosition.Value = position;
         transform.position = position;

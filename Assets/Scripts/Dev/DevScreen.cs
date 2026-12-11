@@ -53,6 +53,37 @@ public static class DevScreen
             local.ToggleFreeCam();
         }
 
+        if (GUILayout.Button(DevSettings.HideRoof ? "Cave roof: HIDDEN (click to show)" : "Cave roof: shown (click to hide for an aerial view)"))
+        {
+            DevSettings.HideRoof = !DevSettings.HideRoof;
+        }
+
+        if (HazardNet.Instance != null && GUILayout.Button("Trigger a spider attack on me (during a run)"))
+        {
+            HazardNet.Instance.DevSpiderAttackRpc();
+        }
+
+        if (GUILayout.Button("Spawn a rivet gun 9 m in front of me (during a run)") && HazardNet.Instance != null)
+        {
+            HazardNet.Instance.DevRivetGunRpc();
+        }
+
+        if (GUILayout.Button("Make the stalker strike me (during a run)") && HazardNet.Instance != null)
+        {
+            HazardNet.Instance.DevStalkerStrikeRpc();
+        }
+
+        if (GUILayout.Button(DevSettings.InfiniteCredits ? "Infinite shop credits: ON (host)" : "Infinite shop credits: OFF (host)"))
+        {
+            DevSettings.InfiniteCredits = !DevSettings.InfiniteCredits;
+        }
+
+        string[] lowGravityNames = { "Low-gravity cave: random (1 in 3 levels)", "Low-gravity cave: every level", "Low-gravity cave: never" };
+        if (GameFeatures.GravityFeatures && GUILayout.Button(lowGravityNames[DevSettings.LowGravityMode] + " (host, next level)"))
+        {
+            DevSettings.LowGravityMode = (DevSettings.LowGravityMode + 1) % 3;
+        }
+
         GUILayout.Space(10f);
         GUILayout.Label("MECH PHYSICS");
         DevSettings.KnockdownSeconds = FloatSlider("Seconds lying down after a knockdown (Space gets up sooner)", DevSettings.KnockdownSeconds, 0.4f, 5f, 0.1f);
@@ -66,8 +97,22 @@ public static class DevScreen
         DevSettings.RedEnemies = CountSlider("Red chasers", DevSettings.RedEnemies, 40);
         DevSettings.Slimes = CountSlider("Slimes", DevSettings.Slimes, 10);
         DevSettings.Stalkers = CountSlider("Stalkers", DevSettings.Stalkers, 10);
-        DevSettings.Turrets = CountSlider("Turrets", DevSettings.Turrets, 20);
-        ToolSettings.DrawControls();
+        DevSettings.Turrets = CountSlider("Rivet guns", DevSettings.Turrets, 20);
+        DevSettings.Brutes = CountSlider("Brutes (big club)", DevSettings.Brutes, 10);
+        DevSettings.Spiders = CountSlider("Kidnapper spiders", DevSettings.Spiders, 6);
+        DevSettings.Meatballs = CountSlider("Meatballs", DevSettings.Meatballs, 10);
+        DevSettings.Grabbers = CountSlider("Ceiling grabbers over the track", DevSettings.Grabbers, 6);
+        int mystery = HazardNet.MysteryMode;
+        string[] modes = { "Auto (nice for your first 2 levels / 30 min)", "Always nice", "Can explode" };
+        GUILayout.Label("Mystery mines: " + modes[Mathf.Clamp(mystery, 0, 2)] + "   (levels played " + HazardNet.LevelsPlayed + ", " + Mathf.FloorToInt(HazardNet.PlaytimeSeconds / 60f) + " min)");
+        if (GUILayout.Button("Change mystery mine mode"))
+        {
+            HazardNet.MysteryMode = (mystery + 1) % 3;
+        }
+        if (GameFeatures.ElementalTools)
+        {
+            ToolSettings.DrawControls();
+        }
         TrainSettings.DrawControls();
 
         GUILayout.Space(10f);

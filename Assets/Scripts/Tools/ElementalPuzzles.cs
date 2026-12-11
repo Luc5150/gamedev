@@ -18,6 +18,14 @@ public static class ElementalPuzzles
 
     public static IReadOnlyList<ElementTarget> Targets => targets;
 
+    public static void SetTemplate(Material wallMaterial)
+    {
+        if (wallMaterial != null)
+        {
+            template = wallMaterial;
+        }
+    }
+
     public static void Build(int seed, Transform parent, List<Pose> spots, Material wallMaterial)
     {
         Clear();
@@ -200,7 +208,7 @@ public static class ElementalPuzzles
     private static void BuildHeatVault(Transform root, Pose spot)
     {
         Transform vault = MakeRoot(root, "HeatVault", spot);
-        BuildVaultShell(vault, Tinted(new Color(0.42f, 0.4f, 0.38f), "VaultWall"));
+        BuildVaultShell(vault, SurfaceKit.Tinted(SurfaceKit.HullPanel, new Color(0.42f, 0.4f, 0.38f), "VaultWall", Tinted(new Color(0.42f, 0.4f, 0.38f), "VaultWall")));
 
         Transform door = new GameObject("MeltDoor").transform;
         door.SetParent(vault, false);
@@ -215,7 +223,7 @@ public static class ElementalPuzzles
     private static void BuildShockVault(Transform root, Pose spot)
     {
         Transform vault = MakeRoot(root, "ShockVault", spot);
-        BuildVaultShell(vault, Tinted(new Color(0.42f, 0.4f, 0.38f), "VaultWall"));
+        BuildVaultShell(vault, SurfaceKit.Tinted(SurfaceKit.HullPanel, new Color(0.42f, 0.4f, 0.38f), "VaultWall", Tinted(new Color(0.42f, 0.4f, 0.38f), "VaultWall")));
 
         float front = VaultHalf - VaultWall * 0.5f;
         GameObject gate = Block(vault, "PowerGate", new Vector3(0f, DoorHeight * 0.5f, front), new Vector3(DoorHalfWidth * 2f, DoorHeight, 0.12f), Tinted(Elements.ColorOf(Element.Shock), "PowerGate"));
@@ -236,7 +244,7 @@ public static class ElementalPuzzles
     private static void BuildComboVault(Transform root, Pose spot, Element first, Element second)
     {
         Transform vault = MakeRoot(root, "ComboVault", spot);
-        BuildVaultShell(vault, Tinted(new Color(0.25f, 0.22f, 0.32f), "ComboVaultWall"));
+        BuildVaultShell(vault, SurfaceKit.Tinted(SurfaceKit.HullPanel, new Color(0.25f, 0.22f, 0.32f), "ComboVaultWall", Tinted(new Color(0.25f, 0.22f, 0.32f), "ComboVaultWall")));
 
         Transform door = new GameObject("ComboDoor").transform;
         door.SetParent(vault, false);
@@ -296,6 +304,7 @@ public static class ElementalPuzzles
         if (material != null)
         {
             block.GetComponent<Renderer>().sharedMaterial = material;
+            SurfaceKit.FitCube(block);
         }
 
         return block;
@@ -320,9 +329,7 @@ public static class ElementalPuzzles
         }
         else
         {
-            GameObject temporary = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            material = new Material(temporary.GetComponent<Renderer>().sharedMaterial);
-            Object.Destroy(temporary);
+            material = new Material(RuntimeMaterials.Lit(color, name));
         }
 
         material.name = name;

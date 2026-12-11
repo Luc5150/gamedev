@@ -1,0 +1,992 @@
+using System.Collections.Generic;
+using Unity.Netcode;
+using Unity.Netcode.Components;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+public class PlayerCarry : NetworkBehaviour
+{
+    public const byte TetherNone = 0;
+    public const byte TetherTeammate = 1;
+    public const byte TetherGrabber = 2;
+    public const byte TetherSpider = 3;
+    public const byte TetherWeb = 4;
+    public const byte TetherRivetWall = 5;
+    public const byte TetherRivetFriend = 6;
+    public const byte TetherRivetEnemy = 7;
+    public const byte TetherStalker = 8;
+    public const byte TetherRivetFlight = 9;
+
+    private const float AimReach = 3.2f;
+    private const float LiftReach = 2.8f;
+    private const float CarryHeight = 2.35f;
+    private const float ReleaseGuard = 0.35f;
+    private const ulong Nobody = ulong.MaxValue;
+
+    private readonly NetworkVariable<byte> activeSlot = new NetworkVariable<byte>(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    private readonly NetworkVariable<ulong> carrying = new NetworkVariable<ulong>(Nobody);
+    private readonly NetworkVariable<byte> tetherKind = new NetworkVariable<byte>(TetherNone);
+    private readonly NetworkVariable<ulong> tetherObject = new NetworkVariable<ulong>(Nobody);
+    private readonly NetworkVariable<Vector3> tetherOffset = new NetworkVariable<Vector3>(Vector3.zero);
+
+    private readonly List<int> heldIds = new List<int>();
+    private PlayerMotor motor;
+    private PlayerHealth health;
+    private PlayerInputReader input;
+    private PlayerGear gear;
+    private Transform view;
+    private InputAction dropAction;
+    private InputAction liftAction;
+    private InputAction scrollAction;
+    private InputAction[] slotActions;
+    private float releaseGuard;
+    private int wiggles;
+    private string prompt;
+    private string denyText;
+    private float denyTimer;
+    private bool laserOn;
+    private float laserSendTimer;
+    private LineRenderer laserLine;
+    private Transform laserDot;
+    private Vector3 remoteLaserPoint;
+    private float remoteLaserTimer;
+    private float lastLaserSent;
+    private GUIStyle promptStyle;
+    private GUIStyle slotStyle;
+
+    public static PlayerCarry Local { get; private set; }
+    public List<int> HeldIds => heldIds;
+    public const byte Fists = 200;
+    public bool FistsOut => activeSlot.Value == Fists;
+    public int ActiveSlot => Mathf.Clamp(activeSlot.Value, 0, ItemCatalog.Slots - 1);
+    public bool IsCarryingPlayer => carrying.Value != Nobody;
+    public ulong CarryingId => carrying.Value;
+    public byte TetherKind => tetherKind.Value;
+    public bool IsTethered => tetherKind.Value != TetherNone;
+    public bool HoldingPart => PartHeldBy(this) != null;
+    public bool HandsBusy => IsCarryingPlayer || HoldingPart || ActiveItem() != null;
+    public bool CanAct => (health == null || !health.IsDown) && (!IsTethered || tetherKind.Value == TetherRivetFriend) && (motor == null || !motor.IsGhost);
+    public PlayerMotor Motor => motor;
+
+    private void Awake()
+    {
+        motor = GetComponent<PlayerMotor>();
+        health = GetComponent<PlayerHealth>();
+        input = GetComponent<PlayerInputReader>();
+        gear = GetComponent<PlayerGear>();
+        view = transform.Find("CameraRoot");
+        dropAction = new InputAction("Drop", InputActionType.Button, "<Keyboard>/g");
+        dropAction.AddBinding("<Gamepad>/dpad/right");
+        liftAction = new InputAction("Lift", InputActionType.Button, "<Keyboard>/x");
+        liftAction.AddBinding("<Gamepad>/dpad/left");
+        scrollAction = new InputAction("Slots", InputActionType.PassThrough, "<Mouse>/scroll/y");
+        slotActions = new InputAction[ItemCatalog.Slots];
+        for (int i = 0; i < slotActions.Length; i++)
+        {
+            slotActions[i] = new InputAction("Slot" + (i + 1), InputActionType.Button, "<Keyboard>/" + (i + 1));
+        }
+    }
+
+    public override void OnNetworkSpawn()
+    {
+        if (IsOwner)
+        {
+            Local = this;
+            SetInput(true);
+        }
+
+        if (IsServer && health != null)
+        {
+            health.Downed += OnServerDowned;
+        }
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        SetInput(false);
+        if (health != null)
+        {
+            health.Downed -= OnServerDowned;
+        }
+
+        if (Local == this)
+        {
+            Local = null;
+        }
+    }
+
+    public override void OnDestroy()
+    {
+        dropAction.Dispose();
+        liftAction.Dispose();
+        scrollAction.Dispose();
+        foreach (InputAction action in slotActions)
+        {
+            action.Dispose();
+        }
+
+        base.OnDestroy();
+    }
+
+    private void SetInput(bool enabled)
+    {
+        List<InputAction> actions = new List<InputAction> { dropAction, liftAction, scrollAction };
+        actions.AddRange(slotActions);
+        foreach (InputAction action in actions)
+        {
+            if (enabled)
+            {
+                action.Enable();
+            }
+            else
+            {
+                action.Disable();
+            }
+        }
+    }
+
+    public void LocalAdd(int id)
+    {
+        if (!heldIds.Contains(id))
+        {
+            heldIds.Add(id);
+            if (IsOwner)
+            {
+                activeSlot.Value = (byte)(heldIds.Count - 1);
+            }
+        }
+    }
+
+    public void LocalRemove(int id)
+    {
+        heldIds.Remove(id);
+        if (IsOwner && activeSlot.Value != Fists && activeSlot.Value >= heldIds.Count && heldIds.Count > 0)
+        {
+            activeSlot.Value = (byte)(heldIds.Count - 1);
+        }
+    }
+
+    public float HeldWeight()
+    {
+        float total = 0f;
+        foreach (int id in heldIds)
+        {
+            LootItem item = ItemNet.Instance != null ? ItemNet.Instance.Find(id) : null;
+            if (item != null)
+            {
+                total += item.Def.Weight;
+            }
+        }
+
+        return total;
+    }
+
+    public bool CanTake(float weight)
+    {
+        float capacity = gear != null ? gear.CarryCapacity : 40f;
+        return heldIds.Count < ItemCatalog.Slots && HeldWeight() + weight <= capacity + 0.01f && !IsCarryingPlayer;
+    }
+
+    public LootItem ActiveItem()
+    {
+        if (heldIds.Count == 0 || ItemNet.Instance == null || activeSlot.Value == Fists)
+        {
+            return null;
+        }
+
+        int slot = Mathf.Clamp(activeSlot.Value, 0, heldIds.Count - 1);
+        return ItemNet.Instance.Find(heldIds[slot]);
+    }
+
+    public static ShipPartPickup PartHeldBy(PlayerCarry carry)
+    {
+        foreach (ShipPartPickup part in ShipPartPickup.All)
+        {
+            if (part != null && part.Carrier != null && part.Carrier == carry.motor)
+            {
+                return part;
+            }
+        }
+
+        return null;
+    }
+
+    public void PoseHeld(LootItem item)
+    {
+        bool active = item == ActiveItem() && !IsCarryingPlayer && !HoldingPart && (health == null || !health.IsDown);
+        item.SetShown(active);
+        bool firstPerson = IsOwner && view != null && (gear == null || !gear.ThirdPerson);
+        float size = item.Def.Size;
+        if (active && firstPerson)
+        {
+            item.transform.SetPositionAndRotation(view.TransformPoint(new Vector3(0.36f, -0.36f, 0.5f + size * 0.6f)), view.rotation * Quaternion.Euler(-8f, -15f, 0f));
+            return;
+        }
+
+        item.transform.SetPositionAndRotation(transform.TransformPoint(new Vector3(0.42f, 1.15f, 0.45f + size * 0.5f)), transform.rotation);
+    }
+
+    private void OnServerDowned()
+    {
+        if (ItemNet.Instance != null)
+        {
+            ItemNet.Instance.ServerDropAll(this);
+        }
+
+        if (IsCarryingPlayer)
+        {
+            PlayerCarry other = Net.FindSpawned<PlayerCarry>(carrying.Value);
+            if (other != null)
+            {
+                other.ServerRelease(Vector3.up * 2f, false);
+            }
+
+            carrying.Value = Nobody;
+        }
+    }
+
+    private void Update()
+    {
+        if (!IsSpawned)
+        {
+            return;
+        }
+
+        if (denyTimer > 0f)
+        {
+            denyTimer -= Time.deltaTime;
+        }
+
+        if (IsServer)
+        {
+            ServerTick();
+        }
+
+        if (IsOwner)
+        {
+            OwnerTether();
+            OwnerInput();
+        }
+
+        UpdateLaser();
+    }
+
+    private void ServerTick()
+    {
+        if (IsCarryingPlayer)
+        {
+            PlayerCarry other = Net.FindSpawned<PlayerCarry>(carrying.Value);
+            if (other == null || other.tetherObject.Value != NetworkObjectId)
+            {
+                carrying.Value = Nobody;
+            }
+        }
+
+        if (tetherKind.Value == TetherTeammate)
+        {
+            PlayerCarry holder = Net.FindSpawned<PlayerCarry>(tetherObject.Value);
+            if (holder == null || holder.carrying.Value != NetworkObjectId)
+            {
+                ServerRelease(Vector3.zero, false);
+            }
+        }
+        else if (tetherKind.Value != TetherNone && tetherKind.Value != TetherWeb && tetherKind.Value != TetherRivetWall && tetherKind.Value != TetherRivetFlight)
+        {
+            NetworkObject holder = Net.FindSpawned<NetworkObject>(tetherObject.Value);
+            if (holder == null || !holder.IsSpawned)
+            {
+                ServerRelease(Vector3.zero, false);
+            }
+        }
+    }
+
+    private void OwnerTether()
+    {
+        if (releaseGuard > 0f)
+        {
+            releaseGuard -= Time.deltaTime;
+            return;
+        }
+
+        bool tethered = tetherKind.Value != TetherNone && motor != null && !motor.IsGhost;
+        if (!tethered)
+        {
+            if (motor != null && motor.Tethered)
+            {
+                motor.SetTethered(false);
+            }
+
+            wiggles = 0;
+            return;
+        }
+
+        if (!motor.Tethered)
+        {
+            motor.SetTethered(true);
+        }
+
+        Vector3 target;
+        if (tetherKind.Value == TetherRivetFlight)
+        {
+            motor.MoveTetheredLinear(tetherOffset.Value, RivetFlight.Speed);
+            return;
+        }
+
+        if (tetherKind.Value == TetherWeb || tetherKind.Value == TetherRivetWall)
+        {
+            target = tetherOffset.Value;
+        }
+        else
+        {
+            NetworkObject holder = Net.FindSpawned<NetworkObject>(tetherObject.Value);
+            if (holder == null)
+            {
+                return;
+            }
+
+            target = holder.transform.TransformPoint(tetherOffset.Value);
+        }
+
+        motor.MoveTethered(target, tetherKind.Value == TetherGrabber ? 4f : 22f);
+        if (input != null && input.enabled && input.Current.Jump && tetherKind.Value != TetherSpider && tetherKind.Value != TetherRivetFriend && tetherKind.Value != TetherStalker)
+        {
+            wiggles++;
+            SynthSounds.PlayAt("thud", transform.position + Vector3.up, 0.25f, 1.6f, 10f);
+            WiggleRpc();
+        }
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void WiggleRpc()
+    {
+        if (tetherKind.Value == TetherTeammate)
+        {
+            wigglesServer++;
+            if (wigglesServer >= 4)
+            {
+                PlayerCarry holder = Net.FindSpawned<PlayerCarry>(tetherObject.Value);
+                if (holder != null)
+                {
+                    holder.carrying.Value = Nobody;
+                }
+
+                ServerRelease(Vector3.up * 3f, false);
+            }
+        }
+        else if (tetherKind.Value == TetherGrabber)
+        {
+            wigglesServer++;
+            if (wigglesServer >= 7)
+            {
+                ServerRelease(Vector3.down * 2f, false);
+            }
+        }
+        else if (tetherKind.Value == TetherRivetWall || tetherKind.Value == TetherRivetEnemy)
+        {
+            wigglesServer++;
+            if (wigglesServer >= 6)
+            {
+                ServerRelease(Vector3.up * 2f, false);
+            }
+        }
+        else if (tetherKind.Value == TetherWeb && HazardNet.Instance != null)
+        {
+            HazardNet.Instance.ServerWebWiggle(this);
+        }
+    }
+
+    private int wigglesServer;
+    private float cutTimer;
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void CutWebRpc(ulong victimId)
+    {
+        PlayerCarry victim = Net.FindSpawned<PlayerCarry>(victimId);
+        if (victim != null && CanAct && HazardNet.Instance != null && Vector3.Distance(victim.transform.position, transform.position) < 4.5f)
+        {
+            HazardNet.Instance.ServerWebCut(victim);
+        }
+    }
+
+    public void ServerTether(NetworkObject holder, Vector3 offset, byte kind)
+    {
+        if (!IsServer || holder == null)
+        {
+            return;
+        }
+
+        if (IsCarryingPlayer)
+        {
+            PlayerCarry other = Net.FindSpawned<PlayerCarry>(carrying.Value);
+            carrying.Value = Nobody;
+            if (other != null)
+            {
+                other.ServerRelease(Vector3.up, false);
+            }
+        }
+
+        if (ItemNet.Instance != null && kind != TetherTeammate && kind != TetherRivetFriend)
+        {
+            ItemNet.Instance.ServerDropAll(this);
+        }
+
+        ShipPartPickup part = PartHeldBy(this);
+        if (part != null && kind != TetherTeammate && kind != TetherRivetFriend)
+        {
+            part.ServerThrow(transform.position + Vector3.up * 1.2f, Vector3.up * 2f);
+        }
+
+        wigglesServer = 0;
+        tetherObject.Value = holder.NetworkObjectId;
+        tetherOffset.Value = offset;
+        tetherKind.Value = kind;
+    }
+
+    public void ServerTetherPoint(Vector3 point, byte kind)
+    {
+        if (!IsServer)
+        {
+            return;
+        }
+
+        wigglesServer = 0;
+        tetherObject.Value = Nobody;
+        tetherOffset.Value = point;
+        tetherKind.Value = kind;
+    }
+
+    public void ServerRelease(Vector3 impulse, bool knockDown)
+    {
+        if (!IsServer)
+        {
+            return;
+        }
+
+        tetherKind.Value = TetherNone;
+        tetherObject.Value = Nobody;
+        wigglesServer = 0;
+        ReleasedRpc(impulse, knockDown);
+    }
+
+    [Rpc(SendTo.Owner)]
+    private void ReleasedRpc(Vector3 impulse, bool knockDown)
+    {
+        releaseGuard = ReleaseGuard;
+        wiggles = 0;
+        if (motor == null)
+        {
+            return;
+        }
+
+        motor.SetTethered(false);
+        if (impulse.sqrMagnitude > 0.01f)
+        {
+            motor.AddImpulse(impulse, knockDown);
+        }
+    }
+
+    [Rpc(SendTo.Owner)]
+    public void TeleportRpc(Vector3 position)
+    {
+        PlayerNetwork network = GetComponent<PlayerNetwork>();
+        if (network != null)
+        {
+            network.TeleportOwner(position);
+        }
+    }
+
+    [Rpc(SendTo.Owner)]
+    public void DenyRpc(byte reason)
+    {
+        denyText = reason == 1 ? "Too heavy or hands full. Upgrade arms in the ship shop to carry more." : "Can't do that right now.";
+        denyTimer = 2.5f;
+    }
+
+    private void OwnerInput()
+    {
+        prompt = string.Empty;
+        bool focused = Cursor.lockState == CursorLockMode.Locked && input != null && input.enabled;
+        if (!focused || motor == null || motor.IsGhost || view == null)
+        {
+            return;
+        }
+
+        if (IsTethered)
+        {
+            prompt = tetherKind.Value == TetherRivetFlight ? "RIVETED!" : tetherKind.Value == TetherStalker ? "Something is dragging you away... your team can hit it" : tetherKind.Value == TetherRivetFriend ? "Riveted to your teammate until the level ends!" : tetherKind.Value == TetherRivetWall ? "Riveted to the wall! Mash Space" : tetherKind.Value == TetherRivetEnemy ? "Riveted to a monster! Mash Space" : tetherKind.Value == TetherSpider ? "A spider has you! Your team can hit it to make it drop you" : tetherKind.Value == TetherWeb ? "Webbed to the wall! Mash Space, or a teammate holds E on you" : "Mash Space to wriggle free";
+            return;
+        }
+
+        if (health != null && health.IsDown)
+        {
+            return;
+        }
+
+        if (!GameFeatures.ElementalTools)
+        {
+            float scroll = scrollAction.ReadValue<float>();
+            for (int i = 0; i < slotActions.Length; i++)
+            {
+                if (slotActions[i].WasPressedThisFrame() && i < Mathf.Max(1, heldIds.Count))
+                {
+                    activeSlot.Value = activeSlot.Value == i ? Fists : (byte)i;
+                }
+            }
+
+            if (Mathf.Abs(scroll) > 0.1f && heldIds.Count > 1)
+            {
+                int next = FistsOut ? 0 : (ActiveSlot + (scroll < 0f ? 1 : -1) + heldIds.Count) % heldIds.Count;
+                activeSlot.Value = (byte)next;
+            }
+        }
+
+        bool attack = input.Current.Attack;
+        bool interact = input.Current.Interact;
+        bool drop = dropAction.WasPressedThisFrame();
+        bool lift = liftAction.WasPressedThisFrame();
+
+        if (IsCarryingPlayer)
+        {
+            prompt = "Click to THROW your teammate   G or X to put them down";
+            if (attack)
+            {
+                ThrowPlayerRpc(view.forward);
+            }
+            else if (drop || lift)
+            {
+                PutDownRpc();
+            }
+
+            return;
+        }
+
+        ShipPartPickup part = PartHeldBy(this);
+        if (part != null)
+        {
+            prompt = "Carrying the SHIP PART   Click to throw   G to drop";
+            if (attack)
+            {
+                PartThrowRpc(view.position + view.forward * 0.8f, view.forward * 11f * (gear != null ? gear.ThrowPower : 1f) + Vector3.up * 3f);
+            }
+            else if (drop)
+            {
+                PartThrowRpc(view.position + view.forward * 0.8f, transform.forward * 1.5f);
+            }
+
+            return;
+        }
+
+        LootItem active = ActiveItem();
+        if (active != null)
+        {
+            HandleActiveItem(active, attack, drop);
+        }
+
+        Aim(interact, lift);
+    }
+
+    private void HandleActiveItem(LootItem active, bool attack, bool drop)
+    {
+        ItemNet net = ItemNet.Instance;
+        if (net == null)
+        {
+            return;
+        }
+
+        if (drop)
+        {
+            laserOn = false;
+            net.DropRpc(active.Id, view.position + view.forward * 0.7f + Vector3.down * 0.3f, motor.Velocity * 0.5f, false);
+            return;
+        }
+
+        if (!attack)
+        {
+            return;
+        }
+
+        if (active.Kind == ItemKind.Megaphone)
+        {
+            net.HonkRpc(active.Id);
+            return;
+        }
+
+        if (active.Kind == ItemKind.LaserPointer)
+        {
+            laserOn = !laserOn;
+            SynthSounds.PlayAt("click", transform.position + Vector3.up * 1.5f, 0.4f);
+            return;
+        }
+
+        float weight = active.Def.Weight;
+        float speed = Mathf.Lerp(16f, 7f, Mathf.Clamp01(weight / 30f)) * (gear != null ? gear.ThrowPower : 1f);
+        Vector3 velocity = view.forward * speed + Vector3.up * 2.5f + motor.Velocity * 0.5f;
+        net.DropRpc(active.Id, view.position + view.forward * 0.8f, velocity, true);
+    }
+
+    private void Aim(bool interact, bool lift)
+    {
+        foreach (PlayerHealth teammate in PlayerHealth.All)
+        {
+            PlayerCarry webbed = teammate != null ? teammate.GetComponent<PlayerCarry>() : null;
+            if (webbed == null || webbed == this || webbed.TetherKind != TetherWeb || Vector3.Distance(webbed.transform.position, transform.position) > 3.2f)
+            {
+                continue;
+            }
+
+            prompt = "Hold E to cut your teammate free";
+            cutTimer -= Time.deltaTime;
+            if (input != null && input.Current.InteractHeld && cutTimer <= 0f)
+            {
+                cutTimer = 0.25f;
+                CutWebRpc(webbed.NetworkObjectId);
+                SynthSounds.PlayAt("crack", webbed.transform.position + Vector3.up, 0.25f, 1.8f, 12f);
+            }
+
+            return;
+        }
+
+        RaycastHit[] hits = Physics.RaycastAll(view.position, view.forward, AimReach, ~0, QueryTriggerInteraction.Ignore);
+        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+        foreach (RaycastHit hit in hits)
+        {
+            if (hit.collider.transform.IsChildOf(transform))
+            {
+                continue;
+            }
+
+            LootItem item = hit.collider.GetComponentInParent<LootItem>();
+            if (item != null)
+            {
+                if (item.Stowed)
+                {
+                    prompt = ItemCatalog.Describe(item.Kind, item.Id) + " is locked in the cargo car";
+                    return;
+                }
+
+                if (item.IsHeld)
+                {
+                    return;
+                }
+
+                string value = item.Value > 0 ? "  (worth " + item.Value + ")" : string.Empty;
+                prompt = "E: pick up " + ItemCatalog.Describe(item.Kind, item.Id) + value;
+                if (interact && ItemNet.Instance != null)
+                {
+                    ItemNet.Instance.RequestPickup(this, item.Id);
+                }
+
+                return;
+            }
+
+            ShipPartPickup part = hit.collider.GetComponentInParent<ShipPartPickup>();
+            if (part != null && !part.IsCarried)
+            {
+                prompt = "E: pick up the SHIP PART (monsters will notice)";
+                if (interact)
+                {
+                    PartPickupRpc(part.NetworkObjectId);
+                }
+
+                return;
+            }
+
+            PlayerCarry other = hit.collider.GetComponentInParent<PlayerCarry>();
+            if (other != null && other != this)
+            {
+                MechBody body = other.GetComponent<MechBody>();
+                bool knocked = body != null && body.KnockedSynced;
+                prompt = other.IsTethered && other.TetherKind == TetherWeb ? "Hold E to cut your teammate free" : knocked ? "E: help up   X: lift teammate" : "X: lift teammate onto your shoulders";
+                if (other.IsTethered && other.TetherKind == TetherWeb)
+                {
+                    cutTimer -= Time.deltaTime;
+                    if (input != null && input.Current.InteractHeld && cutTimer <= 0f)
+                    {
+                        cutTimer = 0.25f;
+                        CutWebRpc(other.NetworkObjectId);
+                        SynthSounds.PlayAt("crack", other.transform.position + Vector3.up, 0.25f, 1.8f, 12f);
+                    }
+
+                    return;
+                }
+
+                if (interact && knocked)
+                {
+                    HelpUpRpc(other.NetworkObjectId);
+                }
+
+                if (lift)
+                {
+                    LiftRpc(other.NetworkObjectId);
+                }
+
+                return;
+            }
+
+            if (hit.collider.GetComponentInParent<EnemyHealth>() == null)
+            {
+                break;
+            }
+        }
+
+        ShipPartPickup nearPart = NearestFreePart();
+        if (nearPart != null)
+        {
+            prompt = "E: pick up the SHIP PART (monsters will notice)";
+            if (interact)
+            {
+                PartPickupRpc(nearPart.NetworkObjectId);
+            }
+        }
+    }
+
+    private ShipPartPickup NearestFreePart()
+    {
+        foreach (ShipPartPickup part in ShipPartPickup.All)
+        {
+            if (part == null || part.IsCarried)
+            {
+                continue;
+            }
+
+            Vector3 center = part.transform.position + Vector3.up;
+            Vector3 toPart = center - view.position;
+            if (Vector3.Distance(part.transform.position, transform.position) < 1.8f || (toPart.magnitude < 3.8f && Vector3.Angle(view.forward, toPart) < 25f))
+            {
+                return part;
+            }
+        }
+
+        return null;
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void PartPickupRpc(ulong partId)
+    {
+        ShipPartPickup part = Net.FindSpawned<ShipPartPickup>(partId);
+        if (part == null || part.IsCarried || !CanAct || IsCarryingPlayer || Vector3.Distance(part.transform.position, transform.position) > 5f)
+        {
+            return;
+        }
+
+        part.GiveTo(GetComponent<PlayerNetwork>());
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void PartThrowRpc(Vector3 origin, Vector3 velocity)
+    {
+        ShipPartPickup part = PartHeldBy(this);
+        if (part == null)
+        {
+            return;
+        }
+
+        if ((origin - transform.position).sqrMagnitude > 16f)
+        {
+            origin = transform.position + Vector3.up * 1.5f;
+        }
+
+        part.ServerThrow(origin, Vector3.ClampMagnitude(velocity, 20f));
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void LiftRpc(ulong targetId)
+    {
+        PlayerCarry other = Net.FindSpawned<PlayerCarry>(targetId);
+        if (other == null || other == this || !CanAct || IsTethered || IsCarryingPlayer || other.IsTethered || other.IsCarryingPlayer || HoldingPart)
+        {
+            return;
+        }
+
+        if (other.motor != null && other.motor.IsGhost)
+        {
+            return;
+        }
+
+        if (Vector3.Distance(other.transform.position, transform.position) > LiftReach + 1.5f)
+        {
+            return;
+        }
+
+        carrying.Value = other.NetworkObjectId;
+        other.ServerTether(NetworkObject, new Vector3(0f, CarryHeight, 0.1f), TetherTeammate);
+        LiftSoundRpc();
+    }
+
+    [Rpc(SendTo.Everyone)]
+    private void LiftSoundRpc()
+    {
+        GameSounds.PlayAt(GameSounds.TrainLever, transform.position + Vector3.up * 2f, 0.5f, 1.4f);
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void ThrowPlayerRpc(Vector3 direction)
+    {
+        PlayerCarry other = Net.FindSpawned<PlayerCarry>(carrying.Value);
+        carrying.Value = Nobody;
+        if (other == null)
+        {
+            return;
+        }
+
+        direction.y = Mathf.Max(direction.y, 0f);
+        direction = direction.sqrMagnitude > 0.01f ? direction.normalized : transform.forward;
+        float power = gear != null ? gear.ThrowPower : 1f;
+        other.ServerRelease(direction * 13f * power + Vector3.up * 7f, true);
+        Stealth.MakeNoise(transform.position, 10f);
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void PutDownRpc()
+    {
+        PlayerCarry other = Net.FindSpawned<PlayerCarry>(carrying.Value);
+        carrying.Value = Nobody;
+        if (other != null)
+        {
+            other.ServerRelease(transform.forward * 2.5f + Vector3.up * 2f, false);
+        }
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void HelpUpRpc(ulong targetId)
+    {
+        MechBody other = Net.FindSpawned<MechBody>(targetId);
+        if (other != null && Vector3.Distance(other.transform.position, transform.position) < LiftReach + 1.5f)
+        {
+            other.GetUpRpc();
+        }
+    }
+
+    private void UpdateLaser()
+    {
+        LootItem active = ActiveItem();
+        bool holdingLaser = active != null && active.Kind == ItemKind.LaserPointer && !IsCarryingPlayer && !HoldingPart;
+        Vector3 start = active != null ? active.transform.position : transform.position + Vector3.up * 1.2f;
+        Vector3 point = Vector3.zero;
+        bool show = false;
+        if (IsOwner)
+        {
+            if (!holdingLaser)
+            {
+                laserOn = false;
+            }
+
+            if (laserOn && view != null)
+            {
+                point = Physics.Raycast(view.position, view.forward, out RaycastHit hit, 60f, ~0, QueryTriggerInteraction.Ignore) ? hit.point : view.position + view.forward * 60f;
+                show = true;
+                laserSendTimer -= Time.deltaTime;
+                if (laserSendTimer <= 0f)
+                {
+                    laserSendTimer = 1f / 12f;
+                    LaserRpc(point);
+                    lastLaserSent = Time.time;
+                }
+            }
+        }
+        else if (remoteLaserTimer > 0f && holdingLaser)
+        {
+            remoteLaserTimer -= Time.deltaTime;
+            point = remoteLaserPoint;
+            show = true;
+        }
+
+        if (show && laserLine == null)
+        {
+            BuildLaser();
+        }
+
+        if (laserLine != null)
+        {
+            laserLine.enabled = show;
+            laserDot.gameObject.SetActive(show);
+            if (show)
+            {
+                laserLine.SetPosition(0, start);
+                laserLine.SetPosition(1, point);
+                laserDot.position = point;
+            }
+        }
+    }
+
+    private void BuildLaser()
+    {
+        GameObject holder = new GameObject("LaserBeam");
+        holder.transform.SetParent(transform, false);
+        laserLine = holder.AddComponent<LineRenderer>();
+        laserLine.positionCount = 2;
+        laserLine.useWorldSpace = true;
+        laserLine.startWidth = 0.012f;
+        laserLine.endWidth = 0.012f;
+        laserLine.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        laserLine.sharedMaterial = RuntimeMaterials.Unlit(new Color(1f, 0.1f, 0.1f), "LaserRed");
+        laserDot = Prims.Ball(null, "LaserDot", Vector3.zero, Vector3.one * 0.08f, RuntimeMaterials.Unlit(new Color(1f, 0.15f, 0.15f), "LaserRed")).transform;
+        laserDot.SetParent(holder.transform, true);
+        Prims.PointLight(laserDot, Vector3.zero, new Color(1f, 0.1f, 0.1f), 1.5f, 1.5f);
+    }
+
+    [Rpc(SendTo.NotMe, Delivery = RpcDelivery.Unreliable)]
+    private void LaserRpc(Vector3 point)
+    {
+        remoteLaserPoint = point;
+        remoteLaserTimer = 0.3f;
+        if (IsServer && ItemNet.Instance != null)
+        {
+            ItemNet.Instance.ServerLaserNoise(point);
+        }
+    }
+
+    private void OnGUI()
+    {
+        if (!IsSpawned || !IsOwner)
+        {
+            return;
+        }
+
+        float scale = Mathf.Max(1f, Screen.height / 720f);
+        GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+        float width = Screen.width / scale;
+        float height = Screen.height / scale;
+        if (promptStyle == null)
+        {
+            promptStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 17 };
+            slotStyle = new GUIStyle(GUI.skin.box) { alignment = TextAnchor.MiddleCenter, fontSize = 12, wordWrap = true };
+        }
+
+        string line = denyTimer > 0f ? denyText : prompt;
+        if (!string.IsNullOrEmpty(line))
+        {
+            GUI.Label(new Rect(width * 0.5f - 300f, height * 0.55f, 600f, 28f), line, promptStyle);
+        }
+
+        if (motor != null && motor.IsGhost)
+        {
+            return;
+        }
+
+        float slotWidth = 92f;
+        float slotHeight = 44f;
+        float left = width - 20f - ItemCatalog.Slots * (slotWidth + 6f);
+        float top = height - 20f - slotHeight;
+        float capacity = gear != null ? gear.CarryCapacity : 40f;
+        GUI.Label(new Rect(left, top - 22f, ItemCatalog.Slots * (slotWidth + 6f), 20f), "Carry " + Mathf.RoundToInt(HeldWeight()) + " / " + Mathf.RoundToInt(capacity) + " kg   (1-4 pick, same key again = fists, G drop, click throw)");
+        for (int i = 0; i < ItemCatalog.Slots; i++)
+        {
+            string text = (i + 1) + "\n";
+            if (i < heldIds.Count && ItemNet.Instance != null)
+            {
+                LootItem item = ItemNet.Instance.Find(heldIds[i]);
+                text += item != null ? ItemCatalog.Describe(item.Kind, item.Id) : "?";
+            }
+
+            Color previous = GUI.color;
+            if (!FistsOut && i == ActiveSlot && i < heldIds.Count)
+            {
+                GUI.color = new Color(1f, 0.85f, 0.3f);
+            }
+
+            GUI.Box(new Rect(left + i * (slotWidth + 6f), top, slotWidth, slotHeight), text, slotStyle);
+            GUI.color = previous;
+        }
+    }
+}

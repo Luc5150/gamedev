@@ -1,8 +1,10 @@
+using System.Collections;
 using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.Rendering;
+using Stopwatch = System.Diagnostics.Stopwatch;
 
 [DefaultExecutionOrder(-100)]
 public class FacilityGenerator : MonoBehaviour
@@ -16,6 +18,10 @@ public class FacilityGenerator : MonoBehaviour
     [SerializeField] private GameObject partPrefab;
     [SerializeField] private GameObject slimePrefab;
     [SerializeField] private GameObject stalkerPrefab;
+    [SerializeField] private GameObject brutePrefab;
+    [SerializeField] private GameObject spiderPrefab;
+    [SerializeField] private GameObject meatballPrefab;
+    [SerializeField] private GameObject grabberPrefab;
     [SerializeField] private int sideItemCount = 8;
     [SerializeField] private int turretCount = 5;
 
@@ -53,6 +59,8 @@ public class FacilityGenerator : MonoBehaviour
     private readonly List<Turret> turrets = new List<Turret>();
     private readonly List<SideItemPickup> sideItems = new List<SideItemPickup>();
     private NavMeshDataInstance navMeshInstance;
+    private Coroutine bakeRoutine;
+    private int runNumber;
     private System.Random decorRandom;
     private readonly List<Transform> partPoints = new List<Transform>();
     private readonly List<Vector3> sideItemPoints = new List<Vector3>();
@@ -90,7 +98,10 @@ public class FacilityGenerator : MonoBehaviour
     private void Start()
     {
         ShipHub.Create(shipPosition, floorMaterial, wallMaterial);
-        ToolRack.Create(shipPosition, wallMaterial);
+        if (GameFeatures.ElementalTools)
+        {
+            ToolRack.Create(shipPosition, wallMaterial);
+        }
     }
 
     private void OnDestroy()
@@ -120,6 +131,35 @@ public class FacilityGenerator : MonoBehaviour
         {
             ApplyBrightness(brightness);
         }
+
+        bool hideRoof = DevSettings.HideRoof;
+        if (hideRoof != roofHidden)
+        {
+            ApplyRoof(hideRoof);
+        }
+    }
+
+    private bool roofHidden;
+
+    private void ApplyRoof(bool hide)
+    {
+        roofHidden = hide;
+        foreach (Transform root in new[] { surfaceRoot, geometryRoot })
+        {
+            if (root == null)
+            {
+                continue;
+            }
+
+            foreach (MeshRenderer renderer in root.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                string objectName = renderer.gameObject.name;
+                if (objectName.StartsWith("MoonSurface") || objectName.StartsWith("CaveCeiling") || objectName.StartsWith("Stalactite"))
+                {
+                    renderer.shadowCastingMode = hide ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.TwoSided;
+                }
+            }
+        }
     }
 
     public static Pose StartSpot(int playerIndex)
@@ -141,9 +181,12 @@ public class FacilityGenerator : MonoBehaviour
             ClearRun();
         }
 
+        Stopwatch timer = Stopwatch.StartNew();
         spawnNetworked = isServer;
         HasGenerated = true;
+        runNumber++;
         Layout = CavernLayout.Generate(layoutSeed);
+        long layoutTime = timer.ElapsedMilliseconds;
         decorRandom = new System.Random(layoutSeed ^ 0x5f3759df);
         partPoints.Clear();
         sideItemPoints.Clear();
@@ -165,6 +208,7 @@ public class FacilityGenerator : MonoBehaviour
 
         PrepareMaterials();
         BuildShell();
+        long shellTime = timer.ElapsedMilliseconds - layoutTime;
         PlaceFlags();
         ReserveTrainCorridor();
         ReserveSpots();
@@ -178,15 +222,27 @@ public class FacilityGenerator : MonoBehaviour
 
         BuildTunnelDecor();
         BuildStalactites();
-        ElementalPuzzles.Build(layoutSeed, geometryRoot, elementSpots, wallMaterial);
-        TeamTrain.Build(Layout, transform, geometryRoot, layoutSeed);
+        ElementalPuzzles.SetTemplate(wallMaterial);
+        if (GameFeatures.ElementalTools)
+        {
+            ElementalPuzzles.Build(layoutSeed, geometryRoot, elementSpots, wallMaterial);
+        }
+        TeamTrain train = TeamTrain.Build(Layout, transform, geometryRoot, layoutSeed);
+        BuildWorkLamps();
+        AmbientMood.Ensure();
         MoveIntoCaveLight();
+        HazardNet.BuildLevelHazards(this, Layout, decorRandom, geometryRoot);
+        LowGravityZone.Build(this, Layout, new System.Random(layoutSeed ^ 0x13572468), geometryRoot);
+        int ore = ItemSpawner.Spawn(this, decorRandom, null);
+        if (train != null)
+        {
+            train.TotalOre = ore;
+        }
 
         SpawnTurrets();
         if (spawnNetworked)
         {
-            BakeNavMesh();
-            SpawnEnemies();
+            bakeRoutine = StartCoroutine(BakeNavMeshThenSpawnEnemies(runNumber));
         }
 
         SpawnSideItems();
@@ -195,6 +251,7 @@ public class FacilityGenerator : MonoBehaviour
         ApplyBrightness(DevSettings.CaveBrightness);
 
         Debug.Log("Moon cavern generated with seed " + layoutSeed + ": " + Layout.Chambers.Count + " caves, " + Layout.Tunnels.Count + " tunnels, " + Layout.Bridges.Count + " bridges.");
+        Debug.Log("Loading time: map ready in " + timer.ElapsedMilliseconds + " ms (layout " + layoutTime + " ms, cave walls " + shellTime + " ms, props and spawns " + (timer.ElapsedMilliseconds - layoutTime - shellTime) + " ms).");
     }
 
     public void ClearRun()
@@ -209,6 +266,12 @@ public class FacilityGenerator : MonoBehaviour
             }
         }
 
+        if (bakeRoutine != null)
+        {
+            StopCoroutine(bakeRoutine);
+            bakeRoutine = null;
+        }
+
         networkedSpawns.Clear();
         turrets.Clear();
         sideItems.Clear();
@@ -218,6 +281,16 @@ public class FacilityGenerator : MonoBehaviour
         elementSpots.Clear();
         ElementalPuzzles.Clear();
         TeamTrain.Clear();
+        Stealth.ClearBrightSpots();
+        if (ItemNet.Instance != null)
+        {
+            ItemNet.Instance.ClearRunItems();
+        }
+
+        if (HazardNet.Instance != null)
+        {
+            HazardNet.Instance.ClearRun();
+        }
 
         foreach (Transform root in new[] { geometryRoot, surfaceRoot, markersRoot, itemsRoot })
         {
@@ -245,6 +318,25 @@ public class FacilityGenerator : MonoBehaviour
         RestoreAmbient();
         HasGenerated = false;
         appliedBrightness = -1f;
+        roofHidden = false;
+    }
+
+    public void AddDevTurret(Vector3 position, Quaternion facing)
+    {
+        if (geometryRoot == null)
+        {
+            return;
+        }
+
+        Material bodyMaterial = wallMaterial != null ? RunMaterial(wallMaterial, new Color(0.25f, 0.27f, 0.3f)) : null;
+        Turret turret = Turret.Create(position, facing, geometryRoot, bodyMaterial, turrets.Count);
+        turret.name = "RivetGun_Dev_" + turrets.Count;
+        foreach (Light light in turret.GetComponentsInChildren<Light>(true))
+        {
+            light.renderingLayerMask = -1;
+        }
+
+        turrets.Add(turret);
     }
 
     public Turret GetTurret(int index)
@@ -261,6 +353,68 @@ public class FacilityGenerator : MonoBehaviour
         }
     }
 
+    public int RunNumber => runNumber;
+
+    public bool NearStart(Vector3 point, float radius)
+    {
+        if (Layout == null)
+        {
+            return false;
+        }
+
+        Vector2 flat = new Vector2(point.x, point.z);
+        return Vector2.Distance(flat, Layout.Mouth.Center) < Layout.Mouth.OuterRadius + radius * 0.5f;
+    }
+
+    public Vector3 RandomFloorPoint(bool deep, System.Random random)
+    {
+        if (Layout == null)
+        {
+            return Vector3.zero;
+        }
+
+        List<CavernChamber> pool = new List<CavernChamber>();
+        foreach (CavernChamber chamber in Layout.Chambers)
+        {
+            if (chamber.Kind == CavernChamberKind.Mouth || chamber.Kind == CavernChamberKind.Sinkhole)
+            {
+                continue;
+            }
+
+            if (Layout.IsDeep(chamber.Center) == deep)
+            {
+                pool.Add(chamber);
+            }
+        }
+
+        if (pool.Count == 0)
+        {
+            return Vector3.zero;
+        }
+
+        for (int attempt = 0; attempt < 24; attempt++)
+        {
+            CavernChamber chamber = pool[random.Next(pool.Count)];
+            float angle = (float)random.NextDouble() * Mathf.PI * 2f;
+            float distance = chamber.InnerRadius * 0.8f * Mathf.Sqrt((float)random.NextDouble());
+            Vector2 point = chamber.Center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * distance;
+            if (!Layout.IsOpenAt(point) || DistanceToKeepClear(point) < 1f)
+            {
+                continue;
+            }
+
+            float floor = Layout.SampleFloor(point);
+            if (Layout.SampleCeiling(point) - floor < 3.5f)
+            {
+                continue;
+            }
+
+            return new Vector3(point.x, floor, point.y);
+        }
+
+        return Vector3.zero;
+    }
+
     public Vector3 RandomPartPoint(Vector3 avoid)
     {
         if (partPoints.Count == 0)
@@ -274,7 +428,8 @@ public class FacilityGenerator : MonoBehaviour
         {
             Vector3 offset = point.position - mouth;
             offset.y = 0f;
-            if (offset.magnitude >= CavernLayout.Width * 0.3f && (point.position - avoid).sqrMagnitude >= 1f)
+            bool nearMidpoint = Layout.Midpoint == null || point.position.x >= Layout.Midpoint.Center.x - 70f;
+            if (!Layout.IsDeep(point.position) && nearMidpoint && offset.magnitude >= 60f && (point.position - avoid).sqrMagnitude >= 1f)
             {
                 far.Add(point);
             }
@@ -377,10 +532,10 @@ public class FacilityGenerator : MonoBehaviour
     private void PrepareMaterials()
     {
         Material basis = wallMaterial != null ? wallMaterial : floorMaterial;
-        rockFloor = rockMaterial != null ? rockMaterial : RunMaterial(basis, new Color(0.38f, 0.37f, 0.42f));
-        rockCeiling = rockCeilingMaterial != null ? rockCeilingMaterial : RunMaterial(basis, new Color(0.29f, 0.28f, 0.33f));
-        surface = surfaceMaterial != null ? surfaceMaterial : RunMaterial(basis, new Color(0.62f, 0.62f, 0.66f));
-        boulderMaterial = RunMaterial(rockFloor, new Color(0.44f, 0.42f, 0.47f));
+        rockFloor = SurfaceKit.IsTextured(rockMaterial) ? rockMaterial : SurfaceMaterial(SurfaceKit.CaveFloor, rockMaterial != null ? rockMaterial : basis, ColorOr(rockMaterial, new Color(0.38f, 0.37f, 0.42f)));
+        rockCeiling = SurfaceKit.IsTextured(rockCeilingMaterial) ? rockCeilingMaterial : SurfaceMaterial(SurfaceKit.CaveWall, rockCeilingMaterial != null ? rockCeilingMaterial : basis, ColorOr(rockCeilingMaterial, new Color(0.29f, 0.28f, 0.33f)));
+        surface = SurfaceKit.IsTextured(surfaceMaterial) ? surfaceMaterial : SurfaceMaterial(SurfaceKit.CaveFloor, surfaceMaterial != null ? surfaceMaterial : basis, ColorOr(surfaceMaterial, new Color(0.62f, 0.62f, 0.66f)));
+        boulderMaterial = SurfaceMaterial(SurfaceKit.CaveWall, rockFloor, new Color(0.44f, 0.42f, 0.47f));
         crystals = new Material[CrystalColors.Length];
         for (int i = 0; i < CrystalColors.Length; i++)
         {
@@ -393,9 +548,20 @@ public class FacilityGenerator : MonoBehaviour
         }
     }
 
+    private static Color ColorOr(Material material, Color fallback)
+    {
+        return material != null && material.HasProperty("_BaseColor") ? material.GetColor("_BaseColor") : fallback;
+    }
+
+    private Material SurfaceMaterial(string surfaceName, Material fallback, Color color)
+    {
+        Material textured = SurfaceKit.Source(surfaceName);
+        return textured != null ? RunMaterial(textured, SurfaceKit.Lift(color)) : RunMaterial(fallback, color);
+    }
+
     private Material RunMaterial(Material source, Color color)
     {
-        Material material = source != null ? new Material(source) : new Material(Shader.Find("Universal Render Pipeline/Lit"));
+        Material material = source != null ? new Material(source) : new Material(RuntimeMaterials.Lit(Color.white, "RunFallback"));
         material.color = color;
         runMaterials.Add(material);
         return material;
@@ -562,6 +728,11 @@ public class FacilityGenerator : MonoBehaviour
         mesh.SetVertices(buffer.Vertices);
         mesh.SetTriangles(buffer.Triangles, 0);
         mesh.RecalculateNormals();
+        if (SurfaceKit.IsTextured(material))
+        {
+            SurfaceKit.AddPlanarUVs(mesh, buffer.Vertices, buffer.Triangles);
+        }
+
         mesh.RecalculateBounds();
 
         GameObject shell = new GameObject(name);
@@ -619,7 +790,7 @@ public class FacilityGenerator : MonoBehaviour
                 continue;
             }
 
-            int count = chamber.Kind == CavernChamberKind.Hollow ? 2 : 1;
+            int count = !GameFeatures.ElementalTools ? 0 : chamber.Kind == CavernChamberKind.Hollow ? 2 : 1;
             for (int i = 0; i < count; i++)
             {
                 TryAddElementSpot(chamber, i);
@@ -709,7 +880,7 @@ public class FacilityGenerator : MonoBehaviour
         }
     }
 
-    private bool InTrainCorridor(Vector2 point, float margin)
+    public bool InTrainCorridor(Vector2 point, float margin)
     {
         foreach (CavernTunnel leg in Layout.RailLegs)
         {
@@ -1178,6 +1349,78 @@ public class FacilityGenerator : MonoBehaviour
         }
     }
 
+    private void BuildWorkLamps()
+    {
+        Transform lamps = new GameObject("WorkLamps").transform;
+        lamps.SetParent(geometryRoot, false);
+        Material housing = RuntimeMaterials.Lit(new Color(0.25f, 0.25f, 0.27f), "Lamp_Housing");
+        Material bulb = RuntimeMaterials.Glow(new Color(1f, 0.85f, 0.55f), "Lamp_Bulb", 3f);
+        Color warm = new Color(1f, 0.82f, 0.55f);
+        foreach (CavernChamber chamber in Layout.Chambers)
+        {
+            if (chamber.OpenSky || chamber.Kind == CavernChamberKind.Mouth)
+            {
+                continue;
+            }
+
+            bool deep = Layout.IsDeep(chamber.Center);
+            int count = deep ? 1 : (chamber.Kind == CavernChamberKind.Hollow ? 3 : 2);
+            for (int i = 0; i < count; i++)
+            {
+                float angle = RandomRange(0f, Mathf.PI * 2f);
+                float distance = chamber.InnerRadius * RandomRange(0.1f, 0.5f);
+                Vector2 spot = chamber.Center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * distance;
+                AddWorkLamp(lamps, spot, housing, bulb, warm, deep);
+            }
+        }
+
+        foreach (CavernTunnel leg in Layout.RailLegs)
+        {
+            for (float s = 15f; s < leg.Length - 10f; s += 32f)
+            {
+                Vector2 spot = leg.PointAt(s);
+                if (!Layout.IsDeep(spot) || decorRandom.Next(2) == 0)
+                {
+                    AddWorkLamp(lamps, spot, housing, bulb, warm, Layout.IsDeep(spot));
+                }
+            }
+        }
+    }
+
+    private void AddWorkLamp(Transform parent, Vector2 spot, Material housing, Material bulb, Color color, bool flicker)
+    {
+        if (!Layout.IsOpenAt(spot))
+        {
+            return;
+        }
+
+        float floor = Layout.SampleFloor(spot);
+        float ceiling = Layout.SampleCeiling(spot);
+        if (ceiling - floor < 5f || ceiling > CavernLayout.RockTop - 1f)
+        {
+            return;
+        }
+
+        float hang = Mathf.Min(ceiling - 0.9f, floor + 9f);
+        Vector3 top = new Vector3(spot.x, ceiling + 0.5f, spot.y);
+        Vector3 lamp = new Vector3(spot.x, hang, spot.y);
+        GameObject root = new GameObject("WorkLamp");
+        root.transform.SetParent(parent, false);
+        root.transform.position = lamp;
+        float cable = top.y - lamp.y;
+        Prims.Box(root.transform, "Cable", new Vector3(0f, cable * 0.5f + 0.15f, 0f), new Vector3(0.05f, cable, 0.05f), housing);
+        Prims.Box(root.transform, "Housing", new Vector3(0f, 0.1f, 0f), new Vector3(0.5f, 0.12f, 0.5f), housing);
+        Prims.Ball(root.transform, "Bulb", new Vector3(0f, -0.05f, 0f), new Vector3(0.26f, 0.2f, 0.26f), bulb);
+        Prims.SetLayers(root.transform, CaveLightLayer);
+        AddLight(lamp + Vector3.down * 0.3f, color, 15f, flicker ? 1.6f : 2.4f);
+        if (flicker)
+        {
+            caveLights[caveLights.Count - 1].gameObject.AddComponent<FlickerLight>();
+        }
+
+        Stealth.AddBrightSpot(new Vector3(spot.x, floor, spot.y), 7f);
+    }
+
     private void AddLight(Vector3 position, Color color, float range, float intensity)
     {
         GameObject holder = new GameObject("CaveLight");
@@ -1291,50 +1534,107 @@ public class FacilityGenerator : MonoBehaviour
 
     private void SpawnEnemies()
     {
-        List<int> order = new List<int>();
+        List<int> firstHalf = new List<int>();
+        List<int> deepHalf = new List<int>();
         for (int i = 0; i < enemySpots.Count; i++)
         {
-            order.Add(i);
-        }
-
-        for (int i = order.Count - 1; i > 0; i--)
-        {
-            int swap = Random.Range(0, i + 1);
-            int temporary = order[i];
-            order[i] = order[swap];
-            order[swap] = temporary;
-        }
-
-        int stalkersPerRun = DevSettings.Stalkers;
-        int slimesPerRun = DevSettings.Slimes;
-        int redLimit = stalkersPerRun + slimesPerRun + DevSettings.RedEnemies;
-        for (int i = 0; i < order.Count && i < redLimit; i++)
-        {
-            int spot = order[i];
-            GameObject prefab = enemyPrefab;
-            string kind = "Enemy";
-
-            if (i < stalkersPerRun && stalkerPrefab != null)
-            {
-                prefab = stalkerPrefab;
-                kind = "Stalker";
-            }
-            else if (i < stalkersPerRun + slimesPerRun && slimePrefab != null)
-            {
-                prefab = slimePrefab;
-                kind = "Slime";
-            }
-
-            if (prefab == null)
+            if (NearStart(enemySpots[i].position, 20f))
             {
                 continue;
             }
 
-            GameObject enemy = Instantiate(prefab, enemySpots[spot].position, enemySpots[spot].rotation);
-            enemy.name = kind + "_" + enemySpotNames[spot];
-            NetworkObject networkObject = enemy.GetComponent<NetworkObject>();
-            networkObject.Spawn(true);
-            networkedSpawns.Add(networkObject);
+            (Layout.IsDeep(enemySpots[i].position) ? deepHalf : firstHalf).Add(i);
+        }
+
+        Shuffle(firstHalf);
+        Shuffle(deepHalf);
+
+        int made = 0;
+        void Place(GameObject prefab, string kind, int count, bool deepFirst, bool chambersOnly = false)
+        {
+            if (prefab == null)
+            {
+                return;
+            }
+
+            for (int k = 0; k < count; k++)
+            {
+                bool deep = (k % 2 == 0) == deepFirst;
+                List<int> pool = deep ? deepHalf : firstHalf;
+                if (pool.Count == 0)
+                {
+                    pool = deep ? firstHalf : deepHalf;
+                }
+
+                if (pool.Count == 0)
+                {
+                    return;
+                }
+
+                int pick = pool.Count - 1;
+                if (chambersOnly)
+                {
+                    for (int p = pool.Count - 1; p >= 0; p--)
+                    {
+                        if (!enemySpotNames[pool[p]].StartsWith("Tunnel_"))
+                        {
+                            pick = p;
+                            break;
+                        }
+                    }
+                }
+
+                int spot = pool[pick];
+                pool.RemoveAt(pick);
+                SpawnNetworked(prefab, enemySpots[spot].position, enemySpots[spot].rotation, kind + "_" + enemySpotNames[spot]);
+                made++;
+            }
+        }
+
+        Place(spiderPrefab, "Spider", DevSettings.Spiders, false, true);
+        Place(brutePrefab, "Brute", DevSettings.Brutes, true);
+        Place(meatballPrefab, "Meatball", DevSettings.Meatballs, false);
+        Place(stalkerPrefab, "Stalker", DevSettings.Stalkers, false);
+        Place(slimePrefab, "Slime", DevSettings.Slimes, false);
+        Place(enemyPrefab, "Enemy", DevSettings.RedEnemies, false);
+        SpawnGrabbers();
+        Debug.Log("Spawned " + made + " monsters on the ground.");
+    }
+
+    private void SpawnGrabbers()
+    {
+        if (grabberPrefab == null || Layout.RailLegs.Count == 0)
+        {
+            return;
+        }
+
+        int count = DevSettings.Grabbers;
+        for (int i = 0; i < count; i++)
+        {
+            CavernTunnel leg = Layout.RailLegs[i % Layout.RailLegs.Count];
+            float fraction = 0.3f + 0.4f * ((i / Layout.RailLegs.Count) % 2 == 0 ? 0.5f : 1f) + RandomRange(-0.1f, 0.1f);
+            float s = leg.Length * Mathf.Clamp(fraction, 0.15f, 0.85f);
+            Vector2 point = leg.PointAt(s);
+            float ceiling = Mathf.Min(leg.CeilingAt(s), Layout.SampleCeiling(point));
+            SpawnNetworked(grabberPrefab, new Vector3(point.x, ceiling - 0.2f, point.y), Quaternion.Euler(0f, RandomRange(0f, 360f), 0f), "CeilingGrabber_" + i);
+        }
+    }
+
+    private void SpawnNetworked(GameObject prefab, Vector3 position, Quaternion rotation, string objectName)
+    {
+        GameObject spawned = Instantiate(prefab, position, rotation);
+        spawned.name = objectName;
+        NetworkObject networkObject = spawned.GetComponent<NetworkObject>();
+        networkObject.Spawn(true);
+        networkedSpawns.Add(networkObject);
+    }
+
+    private static void Shuffle(List<int> list)
+    {
+        for (int i = list.Count - 1; i > 0; i--)
+        {
+            int swap = Random.Range(0, i + 1);
+            (list[i], list[swap]) = (list[swap], list[i]);
         }
     }
 
@@ -1406,8 +1706,9 @@ public class FacilityGenerator : MonoBehaviour
         }
     }
 
-    private void BakeNavMesh()
+    private IEnumerator BakeNavMeshThenSpawnEnemies(int run)
     {
+        Stopwatch timer = Stopwatch.StartNew();
         List<NavMeshBuildSource> sources = new List<NavMeshBuildSource>();
         NavMeshBuilder.CollectSources(geometryRoot, ~0, NavMeshCollectGeometry.PhysicsColliders, 0, new List<NavMeshBuildMarkup>(), sources);
 
@@ -1417,8 +1718,26 @@ public class FacilityGenerator : MonoBehaviour
         Vector3 middle = new Vector3(CavernLayout.Width * 0.5f, (high + low) * 0.5f, CavernLayout.Depth * 0.5f);
         Bounds bounds = new Bounds(middle, size);
 
-        NavMeshData data = NavMeshBuilder.BuildNavMeshData(NavMesh.GetSettingsByID(0), sources, bounds, Vector3.zero, Quaternion.identity);
+        NavMeshBuildSettings settings = NavMesh.GetSettingsByID(0);
+        settings.overrideVoxelSize = true;
+        settings.voxelSize = Mathf.Max(0.1f, settings.agentRadius * 0.5f);
+
+        NavMeshData data = new NavMeshData(settings.agentTypeID);
         navMeshInstance = NavMesh.AddNavMeshData(data);
+        AsyncOperation bake = NavMeshBuilder.UpdateNavMeshDataAsync(data, settings, sources, bounds);
+        while (!bake.isDone)
+        {
+            yield return null;
+        }
+
+        bakeRoutine = null;
+        if (run != runNumber || !HasGenerated)
+        {
+            yield break;
+        }
+
+        SpawnEnemies();
+        Debug.Log("Loading time: enemy paths built in the background in " + timer.ElapsedMilliseconds + " ms, enemies spawned.");
     }
 
     private static GameObject CreateBlock(string name, Transform parent, Vector3 position, Quaternion rotation, Vector3 scale, Material material, uint lightLayers = 1u)
@@ -1435,6 +1754,7 @@ public class FacilityGenerator : MonoBehaviour
         }
 
         renderer.renderingLayerMask = lightLayers;
+        SurfaceKit.FitCube(block);
         return block;
     }
 }

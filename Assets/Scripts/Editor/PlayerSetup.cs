@@ -121,6 +121,10 @@ public static class PlayerSetup
         mechSerialized.FindProperty("rightArm").objectReferenceValue = rightArm;
         mechSerialized.ApplyModifiedPropertiesWithoutUndo();
 
+        player.AddComponent<PlayerGear>();
+        player.AddComponent<PlayerCarry>();
+        player.AddComponent<PlayerVoice>();
+
         PlayerRevive revive = player.AddComponent<PlayerRevive>();
         SerializedObject reviveSerialized = new SerializedObject(revive);
         reviveSerialized.FindProperty("input").objectReferenceValue = input;

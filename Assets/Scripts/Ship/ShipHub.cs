@@ -20,6 +20,8 @@ public class ShipHub : MonoBehaviour
     private static readonly Color BarrierColor = new Color(0.55f, 0.12f, 0.1f);
     private static readonly Color BarrierTextColor = new Color(1f, 0.85f, 0.2f);
     private static readonly Color WingFloorColor = new Color(0.45f, 0.62f, 0.75f);
+    private static readonly Color HallFloorColor = new Color(0.5f, 0.52f, 0.55f);
+    private static readonly Color HullColor = new Color(0.42f, 0.5f, 0.6f);
 
     private Transform button;
     private Transform grappleStand;
@@ -96,38 +98,43 @@ public class ShipHub : MonoBehaviour
     {
         float edgeX = HallHalfWidth + WallThickness * 0.5f;
         float edgeZ = HallHalfLength + WallThickness * 0.5f;
-        Material wingFloor = Tinted(floorMaterial, WingFloorColor, "ShipWingFloor");
+        Material wingFloor = SurfaceKit.Tinted(SurfaceKit.TreadPlate, WingFloorColor, "ShipWingFloor", floorMaterial);
+        Material hallFloor = SurfaceKit.Tinted(SurfaceKit.TreadPlate, HallFloorColor, "ShipHallFloor", floorMaterial);
+        Material hull = SurfaceKit.Tinted(SurfaceKit.HullPanel, HullColor, "ShipHullPanel", wallMaterial);
         if (barrierMaterial == null)
         {
             barrierMaterial = Tinted(wallMaterial, BarrierColor, "ShipBarrierRed");
         }
 
 
-        Block("Hall_Floor", new Vector3(0f, -0.25f, 0f), new Vector3(edgeX * 2f + WallThickness, 0.5f, edgeZ * 2f + WallThickness), floorMaterial);
-        Wall("Hall_Wall_Front", new Vector3(-edgeX, 0f, edgeZ), new Vector3(edgeX, 0f, edgeZ), false, wallMaterial);
-        Wall("Hall_Wall_Back", new Vector3(-edgeX, 0f, -edgeZ), new Vector3(edgeX, 0f, -edgeZ), true, wallMaterial);
-        Wall("Hall_Wall_Left", new Vector3(-edgeX, 0f, -edgeZ), new Vector3(-edgeX, 0f, edgeZ), true, wallMaterial);
-        Wall("Hall_Wall_Right", new Vector3(edgeX, 0f, -edgeZ), new Vector3(edgeX, 0f, edgeZ), true, wallMaterial);
+        Block("Hall_Floor", new Vector3(0f, -0.25f, 0f), new Vector3(edgeX * 2f + WallThickness, 0.5f, edgeZ * 2f + WallThickness), hallFloor);
+        Wall("Hall_Wall_Front", new Vector3(-edgeX, 0f, edgeZ), new Vector3(edgeX, 0f, edgeZ), false, hull);
+        Wall("Hall_Wall_Back", new Vector3(-edgeX, 0f, -edgeZ), new Vector3(edgeX, 0f, -edgeZ), true, hull);
+        Wall("Hall_Wall_Left", new Vector3(-edgeX, 0f, -edgeZ), new Vector3(-edgeX, 0f, edgeZ), true, hull);
+        Wall("Hall_Wall_Right", new Vector3(edgeX, 0f, -edgeZ), new Vector3(edgeX, 0f, edgeZ), true, hull);
 
         float wingFar = edgeX + 8.5f;
-        Block("LeftWing_Floor", new Vector3(-(edgeX + wingFar) * 0.5f, -0.25f, 0f), new Vector3(wingFar - edgeX, 0.5f, 11f), wingFloor);
-        Wall("LeftWing_Wall_Out", new Vector3(-wingFar, 0f, -5.5f), new Vector3(-wingFar, 0f, 5.5f), false, wallMaterial);
-        Wall("LeftWing_Wall_N", new Vector3(-wingFar, 0f, 5.5f), new Vector3(-edgeX, 0f, 5.5f), false, wallMaterial);
-        Wall("LeftWing_Wall_S", new Vector3(-wingFar, 0f, -5.5f), new Vector3(-edgeX, 0f, -5.5f), false, wallMaterial);
+        float wingNear = edgeX + WallThickness * 0.5f;
+        Block("LeftWing_Floor", new Vector3(-(wingNear + wingFar) * 0.5f, -0.25f, 0f), new Vector3(wingFar - wingNear, 0.5f, 11f), wingFloor);
+        Wall("LeftWing_Wall_Out", new Vector3(-wingFar, 0f, -5.5f), new Vector3(-wingFar, 0f, 5.5f), false, hull);
+        Wall("LeftWing_Wall_N", new Vector3(-wingFar, 0f, 5.5f), new Vector3(-edgeX, 0f, 5.5f), false, hull);
+        Wall("LeftWing_Wall_S", new Vector3(-wingFar, 0f, -5.5f), new Vector3(-edgeX, 0f, -5.5f), false, hull);
         Lock("LeftWing", new Vector3(-edgeX, 0f, 0f), Vector3.forward, Vector3.right, LeftWingRuns, runs);
         BuildGrappleStand(new Vector3(-wingFar + 2f, 0f, 0f), wallMaterial);
 
-        Block("RightWing_Floor", new Vector3((edgeX + wingFar) * 0.5f, -0.25f, 0f), new Vector3(wingFar - edgeX, 0.5f, 11f), wingFloor);
-        Wall("RightWing_Wall_Out", new Vector3(wingFar, 0f, -5.5f), new Vector3(wingFar, 0f, 5.5f), false, wallMaterial);
-        Wall("RightWing_Wall_N", new Vector3(edgeX, 0f, 5.5f), new Vector3(wingFar, 0f, 5.5f), false, wallMaterial);
-        Wall("RightWing_Wall_S", new Vector3(edgeX, 0f, -5.5f), new Vector3(wingFar, 0f, -5.5f), false, wallMaterial);
+        Block("RightWing_Floor", new Vector3((wingNear + wingFar) * 0.5f, -0.25f, 0f), new Vector3(wingFar - wingNear, 0.5f, 11f), wingFloor);
+        Wall("RightWing_Wall_Out", new Vector3(wingFar, 0f, -5.5f), new Vector3(wingFar, 0f, 5.5f), false, hull);
+        Wall("RightWing_Wall_N", new Vector3(edgeX, 0f, 5.5f), new Vector3(wingFar, 0f, 5.5f), false, hull);
+        Wall("RightWing_Wall_S", new Vector3(edgeX, 0f, -5.5f), new Vector3(wingFar, 0f, -5.5f), false, hull);
         BuildArmory(wingFar, wallMaterial);
+        ShipShop.Create(transform, new Vector3(-edgeX + 1.1f, 0f, 3.2f), Quaternion.Euler(0f, 90f, 0f));
 
         float backFar = edgeZ + 8.5f;
-        Block("BackRoom_Floor", new Vector3(0f, -0.25f, -(edgeZ + backFar) * 0.5f), new Vector3(11f, 0.5f, backFar - edgeZ), wingFloor);
-        Wall("BackRoom_Wall_Out", new Vector3(-5.5f, 0f, -backFar), new Vector3(5.5f, 0f, -backFar), false, wallMaterial);
-        Wall("BackRoom_Wall_W", new Vector3(-5.5f, 0f, -backFar), new Vector3(-5.5f, 0f, -edgeZ), false, wallMaterial);
-        Wall("BackRoom_Wall_E", new Vector3(5.5f, 0f, -backFar), new Vector3(5.5f, 0f, -edgeZ), false, wallMaterial);
+        float backNear = edgeZ + WallThickness * 0.5f;
+        Block("BackRoom_Floor", new Vector3(0f, -0.25f, -(backNear + backFar) * 0.5f), new Vector3(11f, 0.5f, backFar - backNear), wingFloor);
+        Wall("BackRoom_Wall_Out", new Vector3(-5.5f, 0f, -backFar), new Vector3(5.5f, 0f, -backFar), false, hull);
+        Wall("BackRoom_Wall_W", new Vector3(-5.5f, 0f, -backFar), new Vector3(-5.5f, 0f, -edgeZ), false, hull);
+        Wall("BackRoom_Wall_E", new Vector3(5.5f, 0f, -backFar), new Vector3(5.5f, 0f, -edgeZ), false, hull);
         Lock("BackRoom", new Vector3(0f, 0f, -edgeZ), Vector3.right, Vector3.forward, BackRoomRuns, runs);
 
         Block("Console", new Vector3(0f, 0.5f, 7f), new Vector3(1.4f, 1f, 0.8f), wallMaterial);
@@ -393,6 +400,7 @@ public class ShipHub : MonoBehaviour
         if (material != null)
         {
             block.GetComponent<Renderer>().sharedMaterial = material;
+            SurfaceKit.FitCube(block);
         }
 
         return block;
@@ -427,9 +435,7 @@ public class ShipHub : MonoBehaviour
         }
         else
         {
-            GameObject temporary = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            material = new Material(temporary.GetComponent<Renderer>().sharedMaterial);
-            Destroy(temporary);
+            material = new Material(RuntimeMaterials.Lit(color, materialName));
         }
 
         material.name = materialName;

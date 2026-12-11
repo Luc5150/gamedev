@@ -1,0 +1,65 @@
+using UnityEngine;
+
+public static class ItemSpawner
+{
+    private struct Batch
+    {
+        public ItemKind Kind;
+        public int FirstHalf;
+        public int DeepHalf;
+    }
+
+    private static readonly Batch[] Batches =
+    {
+        new Batch { Kind = ItemKind.MoonOre, FirstHalf = 5, DeepHalf = 5 },
+        new Batch { Kind = ItemKind.Crystal, FirstHalf = 3, DeepHalf = 4 },
+        new Batch { Kind = ItemKind.Sample, FirstHalf = 2, DeepHalf = 3 },
+        new Batch { Kind = ItemKind.Electronic, FirstHalf = 2, DeepHalf = 4 },
+        new Batch { Kind = ItemKind.Lure, FirstHalf = 2, DeepHalf = 1 }
+    };
+
+    public static int Spawn(FacilityGenerator generator, System.Random random, Transform parent)
+    {
+        ItemNet net = ItemNet.Instance;
+        if (net == null || generator.Layout == null)
+        {
+            return 0;
+        }
+
+        int id = 1;
+        int ore = 0;
+        foreach (Batch batch in Batches)
+        {
+            foreach (bool deep in new[] { false, true })
+            {
+                int count = deep ? batch.DeepHalf : batch.FirstHalf;
+                for (int i = 0; i < count; i++)
+                {
+                    Vector3 point = generator.RandomFloorPoint(deep, random);
+                    float yaw = (float)random.NextDouble() * 360f;
+                    int itemId = id++;
+                    if (point == Vector3.zero || generator.InTrainCorridor(new Vector2(point.x, point.z), 0.5f))
+                    {
+                        continue;
+                    }
+
+                    net.SpawnLocal(itemId, batch.Kind, point + Vector3.up * 0.6f, Quaternion.Euler(0f, yaw, 0f), parent);
+                    if (batch.Kind == ItemKind.MoonOre)
+                    {
+                        ore++;
+                    }
+                }
+            }
+        }
+
+        ItemKind[] highLoot = { ItemKind.Crystal, ItemKind.Electronic, ItemKind.Sample };
+        int highId = 900;
+        foreach (Vector3 spot in LowGravityZone.HighSpots)
+        {
+            ItemKind kind = highLoot[(highId - 900) % highLoot.Length];
+            net.SpawnLocal(highId++, kind, spot + Vector3.up * 0.4f, Quaternion.identity, parent);
+        }
+
+        return ore;
+    }
+}

@@ -17,6 +17,11 @@ public class PlayerNetwork : NetworkBehaviour
         new Color(1f, 0.45f, 0.7f)
     };
 
+    public static Color ColorFor(int index)
+    {
+        return PlayerColors[Mathf.Abs(index) % PlayerColors.Length];
+    }
+
     [SerializeField] private Behaviour[] localOnlyParts;
 
     private const float FallLimit = -30f;
@@ -168,6 +173,20 @@ public class PlayerNetwork : NetworkBehaviour
 
         Pose spot = CurrentSpawnSpot();
         motor.Teleport(spot.position, spot.rotation.eulerAngles.y);
+        if (networkTransform != null && networkTransform.IsSpawned && networkTransform.CanCommitToTransform)
+        {
+            networkTransform.Teleport(transform.position, transform.rotation, transform.localScale);
+        }
+    }
+
+    public void TeleportOwner(Vector3 position)
+    {
+        if (!IsOwner)
+        {
+            return;
+        }
+
+        motor.Teleport(position, transform.eulerAngles.y);
         if (networkTransform != null && networkTransform.IsSpawned && networkTransform.CanCommitToTransform)
         {
             networkTransform.Teleport(transform.position, transform.rotation, transform.localScale);

@@ -11,6 +11,10 @@ public class EnemyContactDamage : MonoBehaviour
     private EnemyHealth health;
     private float cooldownTimer;
 
+    public bool Suppressed { get; set; }
+    public int Damage { get => damage; set => damage = value; }
+    public float Reach { get => reach; set => reach = value; }
+
     private void Awake()
     {
         chaser = GetComponent<EnemyChaser>();
@@ -19,7 +23,7 @@ public class EnemyContactDamage : MonoBehaviour
 
     private void Update()
     {
-        if (!Net.IsServer || (health != null && health.IsDead))
+        if (!Net.IsServer || Suppressed || (health != null && health.IsDead))
         {
             return;
         }

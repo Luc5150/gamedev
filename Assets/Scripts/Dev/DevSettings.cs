@@ -10,6 +10,10 @@ public static class DevSettings
     public const int DefaultSlimes = 2;
     public const int DefaultStalkers = 1;
     public const int DefaultTurrets = 5;
+    public const int DefaultBrutes = 2;
+    public const int DefaultSpiders = 1;
+    public const int DefaultMeatballs = 2;
+    public const int DefaultGrabbers = 2;
     public const float DefaultEnemyShove = 7f;
     public const float DefaultKnockdownSeconds = 1.4f;
     public const float DefaultRamKnockdownSpeed = 9f;
@@ -59,6 +63,30 @@ public static class DevSettings
         set => PlayerPrefs.SetInt("Dev_Stalkers", Mathf.Clamp(value, 0, 10));
     }
 
+    public static int Brutes
+    {
+        get => PlayerPrefs.GetInt("Dev_Brutes", DefaultBrutes);
+        set => PlayerPrefs.SetInt("Dev_Brutes", Mathf.Clamp(value, 0, 10));
+    }
+
+    public static int Spiders
+    {
+        get => PlayerPrefs.GetInt("Dev_Spiders", DefaultSpiders);
+        set => PlayerPrefs.SetInt("Dev_Spiders", Mathf.Clamp(value, 0, 6));
+    }
+
+    public static int Meatballs
+    {
+        get => PlayerPrefs.GetInt("Dev_Meatballs", DefaultMeatballs);
+        set => PlayerPrefs.SetInt("Dev_Meatballs", Mathf.Clamp(value, 0, 10));
+    }
+
+    public static int Grabbers
+    {
+        get => PlayerPrefs.GetInt("Dev_Grabbers", DefaultGrabbers);
+        set => PlayerPrefs.SetInt("Dev_Grabbers", Mathf.Clamp(value, 0, 6));
+    }
+
     public static int Turrets
     {
         get => PlayerPrefs.GetInt("Dev_Turrets", DefaultTurrets);
@@ -101,6 +129,20 @@ public static class DevSettings
         set => PlayerPrefs.SetFloat("Dev_CaveBrightness", Mathf.Clamp(value, 0.2f, 3f));
     }
 
+    public static bool HideRoof { get; set; }
+
+    public static bool InfiniteCredits
+    {
+        get => PlayerPrefs.GetInt("Dev_InfiniteCredits", 0) == 1;
+        set => PlayerPrefs.SetInt("Dev_InfiniteCredits", value ? 1 : 0);
+    }
+
+    public static int LowGravityMode
+    {
+        get => Mathf.Clamp(PlayerPrefs.GetInt("Dev_LowGravity", 0), 0, 2);
+        set => PlayerPrefs.SetInt("Dev_LowGravity", Mathf.Clamp(value, 0, 2));
+    }
+
     public static void ResetToDefaults()
     {
         EnemyShove = DefaultEnemyShove;
@@ -116,6 +158,10 @@ public static class DevSettings
         Slimes = DefaultSlimes;
         Stalkers = DefaultStalkers;
         Turrets = DefaultTurrets;
+        Brutes = DefaultBrutes;
+        Spiders = DefaultSpiders;
+        Meatballs = DefaultMeatballs;
+        Grabbers = DefaultGrabbers;
         CaveBrightness = DefaultCaveBrightness;
         PlayerPrefs.Save();
     }

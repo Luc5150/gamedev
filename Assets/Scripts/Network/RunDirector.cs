@@ -54,7 +54,7 @@ public class RunDirector : NetworkBehaviour
             MissionState.Instance.ResetForNewRun();
         }
 
-        int seed = (Random.Range(1, int.MaxValue >> 5) << 5) | Mathf.Clamp(DevSettings.Turrets, 0, 31);
+        int seed = (Random.Range(1, int.MaxValue >> 7) << 7) | (DevSettings.LowGravityMode << 5) | Mathf.Clamp(DevSettings.Turrets, 0, 31);
         Debug.Log("Run " + (RunCounter.Completed + 1) + " started with layout seed " + seed + ".");
         activeSeed.Value = seed;
     }
@@ -66,14 +66,34 @@ public class RunDirector : NetworkBehaviour
             return;
         }
 
+        HazardNet.CountLevelPlayed();
+        foreach (PlayerMotor motor in PlayerMotor.All)
+        {
+            PlayerCarry carry = motor != null ? motor.GetComponent<PlayerCarry>() : null;
+            if (carry != null && carry.IsTethered)
+            {
+                carry.ServerRelease(Vector3.zero, false);
+            }
+        }
+
+        int finalScore = MissionState.Instance != null ? MissionState.Instance.Score : 0;
         if (completed)
         {
             RunCounter.AddCompletedRun();
             runsCompleted.Value = RunCounter.Completed;
+            if (ShopNet.Instance != null)
+            {
+                ShopNet.Instance.ServerRunEnded(true, finalScore, RunCounter.Completed);
+            }
             Debug.Log("Run complete! Runs completed so far: " + RunCounter.Completed + ". Back to the ship.");
         }
         else
         {
+            if (ShopNet.Instance != null)
+            {
+                ShopNet.Instance.ServerRunEnded(false, finalScore, RunCounter.Completed);
+            }
+
             Debug.Log("Everyone is down. Back to the ship.");
         }
 

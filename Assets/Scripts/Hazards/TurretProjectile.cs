@@ -1,20 +1,30 @@
+using System.Collections.Generic;
+using Unity.Netcode;
 using UnityEngine;
 
 public class TurretProjectile : MonoBehaviour
 {
-    private const float Radius = 0.2f;
+    private const float Radius = 0.15f;
+    private static readonly Dictionary<ulong, int> lastVolleyDamaged = new Dictionary<ulong, int>();
 
     private Vector3 velocity;
     private Transform owner;
     private int damage;
     private float lifeTimer;
+    private int volleyKey = -1;
 
     public static void Launch(Vector3 position, Vector3 velocity, Transform owner, int damage, Material material)
     {
-        GameObject shell = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        shell.name = "TurretShot";
+        Launch(position, velocity, owner, damage, material, -1);
+    }
+
+    public static void Launch(Vector3 position, Vector3 velocity, Transform owner, int damage, Material material, int volleyKey)
+    {
+        GameObject shell = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        shell.name = "Rivet";
         shell.transform.position = position;
-        shell.transform.localScale = Vector3.one * Radius * 2f;
+        shell.transform.rotation = Quaternion.LookRotation(velocity.sqrMagnitude > 0.01f ? velocity : Vector3.forward) * Quaternion.Euler(90f, 0f, 0f);
+        shell.transform.localScale = new Vector3(0.12f, 0.3f, 0.12f);
         Destroy(shell.GetComponent<Collider>());
         if (material != null)
         {
@@ -33,6 +43,7 @@ public class TurretProjectile : MonoBehaviour
         projectile.owner = owner;
         projectile.damage = damage;
         projectile.lifeTimer = 4f;
+        projectile.volleyKey = volleyKey;
     }
 
     private void Update()
@@ -67,17 +78,25 @@ public class TurretProjectile : MonoBehaviour
 
         if (nearest != null)
         {
-            PlayerHealth player = nearest.Value.collider.GetComponentInParent<PlayerHealth>();
-            if (player != null && damage > 0 && Net.IsServer)
+            if (Net.IsServer && damage > 0)
             {
-                if (player.TakeHit(damage))
+                ServerImpact(nearest.Value);
+            }
+
+            Collider struck = nearest.Value.collider;
+            if (struck.GetComponentInParent<PlayerHealth>() == null && struck.GetComponentInParent<EnemyHealth>() == null)
+            {
+                transform.position = nearest.Value.point - step.normalized * 0.12f;
+                Light glow = GetComponent<Light>();
+                if (glow != null)
                 {
-                    MechBody mech = player.GetComponent<MechBody>();
-                    if (mech != null)
-                    {
-                        mech.ServerHitFrom(transform.position - velocity.normalized * 2f, DevSettings.EnemyShove * 0.6f);
-                    }
+                    glow.intensity = 0.6f;
+                    glow.range = 1.2f;
                 }
+
+                enabled = false;
+                Destroy(gameObject, 15f);
+                return;
             }
 
             Destroy(gameObject);
@@ -85,5 +104,54 @@ public class TurretProjectile : MonoBehaviour
         }
 
         transform.position += step;
+    }
+
+    private void ServerImpact(RaycastHit hit)
+    {
+        Vector3 direction = velocity.normalized;
+        PlayerHealth player = hit.collider.GetComponentInParent<PlayerHealth>();
+        if (player != null)
+        {
+            HitPlayer(player, direction);
+            return;
+        }
+
+        EnemyHealth enemy = hit.collider.GetComponentInParent<EnemyHealth>();
+        if (enemy != null && !enemy.IsDead)
+        {
+            EnemyChaser chaser = enemy.GetComponent<EnemyChaser>();
+            if (chaser != null)
+            {
+                RivetFlight.LaunchEnemy(chaser, direction, owner);
+            }
+        }
+    }
+
+    private void HitPlayer(PlayerHealth player, Vector3 direction)
+    {
+        ulong id = player.NetworkObjectId;
+        bool alreadyHit = volleyKey >= 0 && lastVolleyDamaged.TryGetValue(id, out int key) && key == volleyKey;
+        if (!alreadyHit)
+        {
+            if (volleyKey >= 0)
+            {
+                lastVolleyDamaged[id] = volleyKey;
+            }
+
+            player.TakeHit(damage);
+        }
+
+        if (player.IsDown || player.IsGhost)
+        {
+            return;
+        }
+
+        PlayerCarry carry = player.GetComponent<PlayerCarry>();
+        if (carry == null || carry.IsTethered)
+        {
+            return;
+        }
+
+        RivetFlight.Launch(carry, direction, owner);
     }
 }

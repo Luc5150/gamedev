@@ -56,6 +56,10 @@ public static class ProceduralFacilityBuilder
         GameObject partPrefab = CreatePartPrefab();
         GameObject slimePrefab = CreateSlimePrefab();
         GameObject stalkerPrefab = CreateStalkerPrefab();
+        GameObject brutePrefab = CreateBrutePrefab();
+        GameObject spiderPrefab = CreateSpiderPrefab();
+        GameObject meatballPrefab = CreateMeatballPrefab();
+        GameObject grabberPrefab = CreateGrabberPrefab();
         GameObject sessionPrefab = CreateSessionPrefab();
 
         CreateFlag(new Vector3(-6f, 0f, -6f));
@@ -67,6 +71,10 @@ public static class ProceduralFacilityBuilder
         serialized.FindProperty("partPrefab").objectReferenceValue = partPrefab;
         serialized.FindProperty("slimePrefab").objectReferenceValue = slimePrefab;
         serialized.FindProperty("stalkerPrefab").objectReferenceValue = stalkerPrefab;
+        serialized.FindProperty("brutePrefab").objectReferenceValue = brutePrefab;
+        serialized.FindProperty("spiderPrefab").objectReferenceValue = spiderPrefab;
+        serialized.FindProperty("meatballPrefab").objectReferenceValue = meatballPrefab;
+        serialized.FindProperty("grabberPrefab").objectReferenceValue = grabberPrefab;
         AssignMaterials(serialized);
         serialized.ApplyModifiedPropertiesWithoutUndo();
 
@@ -77,7 +85,7 @@ public static class ProceduralFacilityBuilder
             camera.transform.rotation = Quaternion.Euler(35f, 0f, 0f);
         }
 
-        CreateNetwork(playerPrefab, sessionPrefab, new[] { enemyPrefab, partPrefab, slimePrefab, stalkerPrefab }, camera != null ? camera.gameObject : null);
+        CreateNetwork(playerPrefab, sessionPrefab, new[] { enemyPrefab, partPrefab, slimePrefab, stalkerPrefab, brutePrefab, spiderPrefab, meatballPrefab, grabberPrefab }, camera != null ? camera.gameObject : null);
 
         Selection.activeGameObject = generatorObject;
         EditorSceneManager.MarkSceneDirty(scene);
@@ -127,6 +135,9 @@ public static class ProceduralFacilityBuilder
         session.AddComponent<RunDirector>();
         session.AddComponent<ElementalNet>();
         session.AddComponent<TrainNet>();
+        session.AddComponent<ItemNet>();
+        session.AddComponent<HazardNet>();
+        session.AddComponent<ShopNet>();
         return NetworkPrefabTools.SavePrefab(session, SessionPrefabPath);
     }
 
@@ -298,6 +309,115 @@ public static class ProceduralFacilityBuilder
         NetworkPrefabTools.SyncYawAndPositionOnly(networkTransform);
 
         return NetworkPrefabTools.SavePrefab(stalker, StalkerPrefabPath);
+    }
+
+    private static GameObject StartEnemy(string name, float height, float radius, float mass)
+    {
+        GameObject enemy = new GameObject(name);
+        enemy.AddComponent<NetworkObject>();
+        CapsuleCollider collider = enemy.AddComponent<CapsuleCollider>();
+        collider.height = height;
+        collider.radius = radius;
+        collider.center = new Vector3(0f, height * 0.5f, 0f);
+        Rigidbody body = enemy.AddComponent<Rigidbody>();
+        body.mass = mass;
+        return enemy;
+    }
+
+    private static Renderer Shape(PrimitiveType type, string name, Transform parent, Vector3 position, Vector3 scale, Quaternion rotation, string materialName, Color color)
+    {
+        GameObject part = GameObject.CreatePrimitive(type);
+        part.name = name;
+        part.transform.SetParent(parent, false);
+        part.transform.localPosition = position;
+        part.transform.localRotation = rotation;
+        part.transform.localScale = scale;
+        Object.DestroyImmediate(part.GetComponent<Collider>());
+        Renderer renderer = part.GetComponent<Renderer>();
+        renderer.sharedMaterial = GreyboxMaterials.GetOrCreate(materialName, color, renderer);
+        return renderer;
+    }
+
+    private static GameObject FinishEnemy(GameObject enemy, Renderer colorSource, int health, int points, float normalSpeed, float alertSpeed, string path)
+    {
+        EnemyChaser chaser = enemy.AddComponent<EnemyChaser>();
+        chaser.SetSpeedFractions(normalSpeed, alertSpeed);
+        EnemyHealth enemyHealth = enemy.AddComponent<EnemyHealth>();
+        SerializedObject healthSerialized = new SerializedObject(enemyHealth);
+        healthSerialized.FindProperty("popColorSource").objectReferenceValue = colorSource;
+        healthSerialized.FindProperty("maxHealth").intValue = health;
+        healthSerialized.FindProperty("pointsForKill").intValue = points;
+        healthSerialized.ApplyModifiedPropertiesWithoutUndo();
+        enemy.AddComponent<EnemyContactDamage>();
+        NetworkTransform networkTransform = enemy.AddComponent<NetworkTransform>();
+        networkTransform.AuthorityMode = NetworkTransform.AuthorityModes.Server;
+        NetworkPrefabTools.SyncYawAndPositionOnly(networkTransform);
+        return NetworkPrefabTools.SavePrefab(enemy, path);
+    }
+
+    private static GameObject CreateBrutePrefab()
+    {
+        GameObject brute = StartEnemy("Brute", 3.2f, 0.9f, 4f);
+        Color skin = new Color(0.45f, 0.32f, 0.22f);
+        Renderer body = Shape(PrimitiveType.Capsule, "Body", brute.transform, new Vector3(0f, 1.6f, 0f), new Vector3(1.8f, 1.6f, 1.4f), Quaternion.identity, "BruteSkin", skin);
+        Shape(PrimitiveType.Cube, "Brow", brute.transform, new Vector3(0f, 2.75f, 0.62f), new Vector3(0.9f, 0.18f, 0.2f), Quaternion.identity, "BruteDark", new Color(0.12f, 0.08f, 0.06f));
+        GameObject pivot = new GameObject("ClubPivot");
+        pivot.transform.SetParent(brute.transform, false);
+        pivot.transform.localPosition = new Vector3(0.95f, 2.1f, 0.2f);
+        Shape(PrimitiveType.Cylinder, "Club", pivot.transform, new Vector3(0f, -0.2f, 1.1f), new Vector3(0.35f, 1.1f, 0.35f), Quaternion.Euler(90f, 0f, 0f), "BruteClub", new Color(0.32f, 0.22f, 0.12f));
+        Shape(PrimitiveType.Sphere, "ClubHead", pivot.transform, new Vector3(0f, -0.2f, 2.1f), new Vector3(0.75f, 0.75f, 0.75f), Quaternion.identity, "BruteClub", new Color(0.32f, 0.22f, 0.12f));
+        brute.AddComponent<BruteEnemy>();
+        return FinishEnemy(brute, body, 40, 5, 0.55f, 0.8f, "Assets/Prefabs/Brute.prefab");
+    }
+
+    private static GameObject CreateSpiderPrefab()
+    {
+        GameObject spider = StartEnemy("Spider", 1.6f, 0.9f, 2f);
+        Color shell = new Color(0.16f, 0.13f, 0.12f);
+        GameObject bodyRoot = new GameObject("Body");
+        bodyRoot.transform.SetParent(spider.transform, false);
+        bodyRoot.transform.localPosition = new Vector3(0f, 0.9f, 0f);
+        Renderer body = Shape(PrimitiveType.Sphere, "Abdomen", bodyRoot.transform, new Vector3(0f, 0.1f, -0.7f), new Vector3(1.7f, 1.1f, 1.9f), Quaternion.identity, "SpiderShell", shell);
+        Shape(PrimitiveType.Sphere, "Head", bodyRoot.transform, new Vector3(0f, 0f, 0.55f), new Vector3(0.95f, 0.75f, 0.95f), Quaternion.identity, "SpiderShell", shell);
+        foreach (float side in new[] { -0.18f, 0.18f })
+        {
+            Shape(PrimitiveType.Sphere, "Eye", bodyRoot.transform, new Vector3(side, 0.15f, 0.98f), Vector3.one * 0.14f, Quaternion.identity, "SpiderEyesRed", new Color(1f, 0.1f, 0.1f));
+        }
+
+        for (int i = 0; i < 8; i++)
+        {
+            float side = i < 4 ? -1f : 1f;
+            float z = 0.5f - (i % 4) * 0.4f;
+            Shape(PrimitiveType.Cube, "Leg", bodyRoot.transform, new Vector3(side * 1.05f, -0.2f, z), new Vector3(1.5f, 0.1f, 0.1f), Quaternion.Euler(0f, side * (20f - (i % 4) * 14f), side * -35f), "SpiderShell", shell);
+        }
+
+        spider.AddComponent<SpiderEnemy>();
+        return FinishEnemy(spider, body, 12, 4, 0.5f, 0.8f, "Assets/Prefabs/Spider.prefab");
+    }
+
+    private static GameObject CreateMeatballPrefab()
+    {
+        GameObject meatball = StartEnemy("Meatball", 1.7f, 0.85f, 3f);
+        GameObject ballRoot = new GameObject("Ball");
+        ballRoot.transform.SetParent(meatball.transform, false);
+        ballRoot.transform.localPosition = new Vector3(0f, 0.85f, 0f);
+        Renderer body = Shape(PrimitiveType.Sphere, "Meat", ballRoot.transform, Vector3.zero, Vector3.one * 1.7f, Quaternion.identity, "MeatballBrown", new Color(0.45f, 0.22f, 0.12f));
+        for (int i = 0; i < 10; i++)
+        {
+            Quaternion around = Quaternion.Euler(i * 37f, i * 71f, 0f);
+            Shape(PrimitiveType.Cube, "Noodle", ballRoot.transform, around * new Vector3(0f, 0f, 0.9f), new Vector3(0.07f, 0.07f, 0.9f), around, "MeatballNoodle", new Color(0.95f, 0.85f, 0.5f));
+        }
+
+        meatball.AddComponent<MeatballEnemy>();
+        return FinishEnemy(meatball, body, 16, 3, 0.4f, 0.6f, "Assets/Prefabs/Meatball.prefab");
+    }
+
+    private static GameObject CreateGrabberPrefab()
+    {
+        GameObject grabber = new GameObject("CeilingGrabber");
+        grabber.AddComponent<NetworkObject>();
+        grabber.AddComponent<CeilingGrabber>();
+        return NetworkPrefabTools.SavePrefab(grabber, "Assets/Prefabs/CeilingGrabber.prefab");
     }
 
     private static GameObject CreatePartPrefab()

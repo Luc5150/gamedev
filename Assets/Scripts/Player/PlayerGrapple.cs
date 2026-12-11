@@ -209,6 +209,7 @@ public class PlayerGrapple : NetworkBehaviour
             return;
         }
 
+        motor.ClearGravityFlip();
         motor.PullTowards(point, playerPullSpeed, pullTimeLimit);
     }
 
@@ -223,6 +224,12 @@ public class PlayerGrapple : NetworkBehaviour
         if (rope == null)
         {
             CreateRope();
+        }
+
+        GameSounds.PlayAt(GameSounds.GrappleFire, transform.position + Vector3.up * 1.5f, 0.6f, 0.9f);
+        if (duration > 0.2f)
+        {
+            GameSounds.PlayAt(GameSounds.GrappleHook, end, 0.8f, 1f);
         }
 
         ropeEnd = end;
@@ -265,11 +272,7 @@ public class PlayerGrapple : NetworkBehaviour
 
         if (ropeMaterial == null)
         {
-            GameObject temporary = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            ropeMaterial = new Material(temporary.GetComponent<Renderer>().sharedMaterial);
-            Destroy(temporary);
-            ropeMaterial.name = "GrappleRopeCyan";
-            ropeMaterial.color = ropeColor;
+            ropeMaterial = RuntimeMaterials.Glow(ropeColor, "GrappleRopeCyan", 0.6f);
         }
 
         rope.sharedMaterial = ropeMaterial;

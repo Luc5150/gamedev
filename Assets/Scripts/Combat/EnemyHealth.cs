@@ -28,6 +28,7 @@ public class EnemyHealth : NetworkBehaviour
     public bool IsDead => !alive.Value;
     public Vector3 SpawnPosition => spawnPosition;
     public event System.Action Died;
+    public event System.Action Hurt;
 
     public void ConfigureAsSplitChild(int health, int points)
     {
@@ -98,6 +99,7 @@ public class EnemyHealth : NetworkBehaviour
         }
 
         currentHealth = Mathf.Max(0, currentHealth - amount);
+        Hurt?.Invoke();
 
         if (currentHealth <= 0)
         {
@@ -165,6 +167,7 @@ public class EnemyHealth : NetworkBehaviour
     [Rpc(SendTo.Everyone)]
     private void FlashRpc()
     {
+        GameSounds.PlayRandomAt(GameSounds.EnemyHits, transform.position + Vector3.up, 0.8f, 0.9f, 1.1f);
         if (flashMaterial == null)
         {
             return;
