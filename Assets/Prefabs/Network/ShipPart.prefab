@@ -74,14 +74,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ShipPartPickup
   ShowTopMostFoldoutHeaderGroup: 1
-  pickupRadius: 1.5
-  pickupHeight: 2
   spinSpeed: 90
   bobHeight: 0.2
   bobSpeed: 2
   visual: {fileID: 8118545929985901402}
   carriedScale: 0.5
-  carryOffset: {x: 0, y: 0.3, z: 1}
 --- !u!1 &8696559189115083589
 GameObject:
   m_ObjectHideFlags: 0

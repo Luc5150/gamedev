@@ -320,6 +320,12 @@ MonoBehaviour:
   repathInterval: 0.2
   agentAcceleration: 60
   navMeshSearchDistance: 3
+  viewHalfAngle: 60
+  hearing: 1
+  stareTime: 0.9
+  wanderRadius: 14
+  idleSound: growl
+  idlePitch: 1
 --- !u!114 &31158364352395561
 MonoBehaviour:
   m_ObjectHideFlags: 0

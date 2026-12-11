@@ -12,6 +12,11 @@ GameObject:
   - component: {fileID: 5225033513690427298}
   - component: {fileID: 4779097887800488979}
   - component: {fileID: 2133422639073556216}
+  - component: {fileID: 2720775372822589992}
+  - component: {fileID: 1159277905052807073}
+  - component: {fileID: 8809332063307549764}
+  - component: {fileID: 5871860009991829688}
+  - component: {fileID: 6960266607253368864}
   m_Layer: 0
   m_Name: GameSession
   m_TagString: Untagged
@@ -89,4 +94,69 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 17fceeff640eea74a8d0fe38b1e11c92, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RunDirector
+  ShowTopMostFoldoutHeaderGroup: 1
+--- !u!114 &2720775372822589992
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5377294633979979075}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7f190680881330b458ddbe00f5dae022, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ElementalNet
+  ShowTopMostFoldoutHeaderGroup: 1
+--- !u!114 &1159277905052807073
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5377294633979979075}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3c7f087c1feb0954191d89d8d8ca0b01, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TrainNet
+  ShowTopMostFoldoutHeaderGroup: 1
+--- !u!114 &8809332063307549764
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5377294633979979075}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e1e1e0e8e5ec8384593a82721703a98b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ItemNet
+  ShowTopMostFoldoutHeaderGroup: 1
+--- !u!114 &5871860009991829688
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5377294633979979075}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ca97acb868181914dbc176380da30668, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HazardNet
+  ShowTopMostFoldoutHeaderGroup: 1
+--- !u!114 &6960266607253368864
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5377294633979979075}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f6ad7b71fa4b71342b614fdaec1b141a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ShopNet
   ShowTopMostFoldoutHeaderGroup: 1
