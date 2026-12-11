@@ -11,6 +11,10 @@ public class PlayerCarry : NetworkBehaviour
     public const byte TetherGrabber = 2;
     public const byte TetherSpider = 3;
     public const byte TetherWeb = 4;
+    public const byte TetherRivetWall = 5;
+    public const byte TetherRivetFriend = 6;
+    public const byte TetherRivetEnemy = 7;
+    public const byte TetherStalker = 8;
 
     private const float AimReach = 3.2f;
     private const float LiftReach = 2.8f;
@@ -60,7 +64,7 @@ public class PlayerCarry : NetworkBehaviour
     public bool IsTethered => tetherKind.Value != TetherNone;
     public bool HoldingPart => PartHeldBy(this) != null;
     public bool HandsBusy => IsCarryingPlayer || HoldingPart || ActiveItem() != null;
-    public bool CanAct => (health == null || !health.IsDown) && !IsTethered && (motor == null || !motor.IsGhost);
+    public bool CanAct => (health == null || !health.IsDown) && (!IsTethered || tetherKind.Value == TetherRivetFriend) && (motor == null || !motor.IsGhost);
     public PlayerMotor Motor => motor;
 
     private void Awake()
@@ -285,7 +289,7 @@ public class PlayerCarry : NetworkBehaviour
                 ServerRelease(Vector3.zero, false);
             }
         }
-        else if (tetherKind.Value != TetherNone && tetherKind.Value != TetherWeb)
+        else if (tetherKind.Value != TetherNone && tetherKind.Value != TetherWeb && tetherKind.Value != TetherRivetWall)
         {
             NetworkObject holder = Net.FindSpawned<NetworkObject>(tetherObject.Value);
             if (holder == null || !holder.IsSpawned)
@@ -321,7 +325,7 @@ public class PlayerCarry : NetworkBehaviour
         }
 
         Vector3 target;
-        if (tetherKind.Value == TetherWeb)
+        if (tetherKind.Value == TetherWeb || tetherKind.Value == TetherRivetWall)
         {
             target = tetherOffset.Value;
         }
@@ -337,7 +341,7 @@ public class PlayerCarry : NetworkBehaviour
         }
 
         motor.MoveTethered(target, tetherKind.Value == TetherGrabber ? 4f : 22f);
-        if (input != null && input.enabled && input.Current.Jump && tetherKind.Value != TetherSpider)
+        if (input != null && input.enabled && input.Current.Jump && tetherKind.Value != TetherSpider && tetherKind.Value != TetherRivetFriend && tetherKind.Value != TetherStalker)
         {
             wiggles++;
             SynthSounds.PlayAt("thud", transform.position + Vector3.up, 0.25f, 1.6f, 10f);
@@ -368,6 +372,14 @@ public class PlayerCarry : NetworkBehaviour
             if (wigglesServer >= 7)
             {
                 ServerRelease(Vector3.down * 2f, false);
+            }
+        }
+        else if (tetherKind.Value == TetherRivetWall || tetherKind.Value == TetherRivetEnemy)
+        {
+            wigglesServer++;
+            if (wigglesServer >= 6)
+            {
+                ServerRelease(Vector3.up * 2f, false);
             }
         }
         else if (tetherKind.Value == TetherWeb && HazardNet.Instance != null)
@@ -406,13 +418,13 @@ public class PlayerCarry : NetworkBehaviour
             }
         }
 
-        if (ItemNet.Instance != null && kind != TetherTeammate)
+        if (ItemNet.Instance != null && kind != TetherTeammate && kind != TetherRivetFriend)
         {
             ItemNet.Instance.ServerDropAll(this);
         }
 
         ShipPartPickup part = PartHeldBy(this);
-        if (part != null && kind != TetherTeammate)
+        if (part != null && kind != TetherTeammate && kind != TetherRivetFriend)
         {
             part.ServerThrow(transform.position + Vector3.up * 1.2f, Vector3.up * 2f);
         }
@@ -494,7 +506,7 @@ public class PlayerCarry : NetworkBehaviour
 
         if (IsTethered)
         {
-            prompt = tetherKind.Value == TetherSpider ? "A spider has you! Your team can hit it to make it drop you" : tetherKind.Value == TetherWeb ? "Webbed to the wall! Mash Space, or a teammate holds E on you" : "Mash Space to wriggle free";
+            prompt = tetherKind.Value == TetherStalker ? "Something is dragging you away... your team can hit it" : tetherKind.Value == TetherRivetFriend ? "Riveted to your teammate until the level ends!" : tetherKind.Value == TetherRivetWall ? "Riveted to the wall! Mash Space" : tetherKind.Value == TetherRivetEnemy ? "Riveted to a monster! Mash Space" : tetherKind.Value == TetherSpider ? "A spider has you! Your team can hit it to make it drop you" : tetherKind.Value == TetherWeb ? "Webbed to the wall! Mash Space, or a teammate holds E on you" : "Mash Space to wriggle free";
             return;
         }
 
@@ -774,7 +786,7 @@ public class PlayerCarry : NetworkBehaviour
     private void LiftRpc(ulong targetId)
     {
         PlayerCarry other = Net.FindSpawned<PlayerCarry>(targetId);
-        if (other == null || other == this || !CanAct || IsCarryingPlayer || other.IsTethered || other.IsCarryingPlayer || HoldingPart)
+        if (other == null || other == this || !CanAct || IsTethered || IsCarryingPlayer || other.IsTethered || other.IsCarryingPlayer || HoldingPart)
         {
             return;
         }

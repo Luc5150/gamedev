@@ -209,6 +209,7 @@ public class PlayerGrapple : NetworkBehaviour
             return;
         }
 
+        motor.ClearGravityFlip();
         motor.PullTowards(point, playerPullSpeed, pullTimeLimit);
     }
 

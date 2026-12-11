@@ -79,6 +79,8 @@ public class PlayerMotor : MonoBehaviour
 
     private bool tethered;
     private PlayerGear gear;
+    private MechBody mechBody;
+    private float gravityFlipTimer;
 
     private bool pulled;
     private Vector3 pullTarget;
@@ -88,6 +90,19 @@ public class PlayerMotor : MonoBehaviour
     public static readonly List<PlayerMotor> All = new List<PlayerMotor>();
 
     public float RunSpeed => runSpeed;
+    public bool GravityFlipped => gravityFlipTimer > 0f;
+    public float GravityFlipLeft => gravityFlipTimer;
+
+    public void FlipGravity(float seconds)
+    {
+        gravityFlipTimer = Mathf.Max(gravityFlipTimer, seconds);
+        verticalVelocity = Mathf.Max(verticalVelocity, 3f);
+    }
+
+    public void ClearGravityFlip()
+    {
+        gravityFlipTimer = 0f;
+    }
     public Vector3 Velocity => horizontalVelocity + externalVelocity + Vector3.up * verticalVelocity;
     public bool IsKnockedDown => knockedDown;
     public Vector3 KnockDirection => knockedDown ? knockDirection : Vector3.zero;
@@ -112,6 +127,7 @@ public class PlayerMotor : MonoBehaviour
         controller = GetComponent<CharacterController>();
         health = GetComponent<PlayerHealth>();
         gear = GetComponent<PlayerGear>();
+        mechBody = GetComponent<MechBody>();
         if (GetComponent<MechFootsteps>() == null)
         {
             gameObject.AddComponent<MechFootsteps>();
@@ -448,9 +464,16 @@ public class PlayerMotor : MonoBehaviour
 
     public void Simulate(PlayerInputState state, float deltaTime)
     {
-        runSpeed = DevSettings.WalkSpeed * (gear != null ? gear.SpeedMultiplier : 1f);
-        sprintSpeed = runSpeed * DevSettings.SprintMultiplier;
+        float legs = mechBody != null ? mechBody.LegSpeedMultiplier : 1f;
+        runSpeed = DevSettings.WalkSpeed * (gear != null ? gear.SpeedMultiplier : 1f) * legs;
+        sprintSpeed = runSpeed * (legs < 0.5f ? 1f : DevSettings.SprintMultiplier);
         float gravityScale = gear != null ? gear.GravityMultiplier : 1f;
+        float fallScale = LowGravityZone.ScaleAt(transform.position);
+        if (gravityFlipTimer > 0f)
+        {
+            gravityFlipTimer -= deltaTime;
+            fallScale = IsDown ? 1f : -0.6f;
+        }
         if (mantling)
         {
             StepMantle(deltaTime);
@@ -567,14 +590,18 @@ public class PlayerMotor : MonoBehaviour
             horizontalVelocity = Vector3.MoveTowards(horizontalVelocity, targetVelocity, acceleration * deltaTime);
         }
 
-        if (jumpBufferTimer > 0f && coyoteTimer > 0f)
+        if (jumpBufferTimer > 0f && coyoteTimer > 0f && (mechBody == null || mechBody.CanJump) && fallScale > 0f)
         {
             verticalVelocity = Mathf.Sqrt(2f * jumpHeight * gravity * gravityScale) * Mathf.Lerp(0.6f, 1f, slow);
             jumpBufferTimer = 0f;
             coyoteTimer = 0f;
         }
 
-        verticalVelocity -= gravity * gravityScale * deltaTime;
+        verticalVelocity -= gravity * gravityScale * fallScale * deltaTime;
+        if (fallScale < 0f)
+        {
+            verticalVelocity = Mathf.Min(verticalVelocity, 9f);
+        }
 
         StepExternal(grounded, deltaTime);
         CollisionFlags flags = controller.Move((horizontalVelocity + externalVelocity + Vector3.up * verticalVelocity) * deltaTime);

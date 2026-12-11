@@ -25,6 +25,7 @@ public class CavernChamber
     public bool OpenSky;
     public float PhaseA;
     public float PhaseB;
+    public bool LowGravity;
 
     public float OuterRadius => Radius * 1.23f;
     public float InnerRadius => Radius * 0.77f;
@@ -229,10 +230,43 @@ public class CavernLayout
         System.Random random = new System.Random(seed);
         layout.PlaceChambers(random);
         layout.ConnectChambers(random);
+        layout.PickLowGravity(seed);
         layout.CarveField();
         layout.FindBridges();
         layout.FindLedges();
         return layout;
+    }
+
+    public CavernChamber LowGravityChamber { get; private set; }
+
+    private void PickLowGravity(int seed)
+    {
+        System.Random random = new System.Random(seed ^ 0x2b3c4d5e);
+        int mode = (seed >> 5) & 3;
+        bool wanted = mode == 1 || ((mode == 0 || mode == 3) && random.Next(3) == 0);
+        if (!wanted)
+        {
+            return;
+        }
+
+        List<CavernChamber> options = new List<CavernChamber>();
+        foreach (CavernChamber chamber in Chambers)
+        {
+            if (chamber != Mouth && chamber != Exit && chamber != Midpoint && !chamber.OpenSky && chamber.Kind != CavernChamberKind.Geode)
+            {
+                options.Add(chamber);
+            }
+        }
+
+        if (options.Count == 0)
+        {
+            return;
+        }
+
+        CavernChamber picked = options[random.Next(options.Count)];
+        picked.LowGravity = true;
+        picked.DomeHeight = Mathf.Min(Mathf.Max(picked.DomeHeight, picked.EdgeHeight) + 12f, RockTop - picked.Floor - 3f);
+        LowGravityChamber = picked;
     }
 
     private static float Range(System.Random random, float min, float max)

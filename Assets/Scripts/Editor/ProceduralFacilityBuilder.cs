@@ -367,7 +367,7 @@ public static class ProceduralFacilityBuilder
         Shape(PrimitiveType.Cylinder, "Club", pivot.transform, new Vector3(0f, -0.2f, 1.1f), new Vector3(0.35f, 1.1f, 0.35f), Quaternion.Euler(90f, 0f, 0f), "BruteClub", new Color(0.32f, 0.22f, 0.12f));
         Shape(PrimitiveType.Sphere, "ClubHead", pivot.transform, new Vector3(0f, -0.2f, 2.1f), new Vector3(0.75f, 0.75f, 0.75f), Quaternion.identity, "BruteClub", new Color(0.32f, 0.22f, 0.12f));
         brute.AddComponent<BruteEnemy>();
-        return FinishEnemy(brute, body, 40, 5, 0.35f, 0.6f, "Assets/Prefabs/Brute.prefab");
+        return FinishEnemy(brute, body, 40, 5, 0.55f, 0.8f, "Assets/Prefabs/Brute.prefab");
     }
 
     private static GameObject CreateSpiderPrefab()

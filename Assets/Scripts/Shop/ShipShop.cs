@@ -62,7 +62,7 @@ public class ShipShop : MonoBehaviour
         {
             Prims.FaceCamera(sign.transform);
             ShopNet net = ShopNet.Instance;
-            string text = net != null ? "SHIP SHOP\n" + net.Credits + " credits\nPress E" : "SHIP SHOP";
+            string text = net != null ? "SHIP SHOP\n" + (net.Infinite ? "INFINITE" : net.Credits.ToString()) + " credits\nPress E" : "SHIP SHOP";
             if (sign.text != text)
             {
                 sign.text = text;
@@ -124,7 +124,7 @@ public class ShipShop : MonoBehaviour
             return;
         }
 
-        GUILayout.Label("Credits: " + net.Credits + "   Free upgrades: " + net.FreeUpgrades + "   (finish runs to earn credits; a free upgrade every " + ShopNet.RunsPerFreeUpgrade + " runs)", body);
+        GUILayout.Label("Credits: " + (net.Infinite ? "INFINITE" : net.Credits.ToString()) + "   Free upgrades: " + net.FreeUpgrades + "   (finish runs to earn credits; a free upgrade every " + ShopNet.RunsPerFreeUpgrade + " runs)", body);
         GUILayout.Space(6f);
         for (int i = 0; i < ShopNet.Items.Length; i++)
         {

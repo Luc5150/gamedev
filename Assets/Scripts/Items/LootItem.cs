@@ -14,6 +14,7 @@ public class LootItem : MonoBehaviour
     public Collider Shape { get; private set; }
     public ulong HolderId { get; set; } = NoHolder;
     public bool Stowed { get; set; }
+    public ulong LastHolderId { get; set; } = NoHolder;
     public bool Active { get; set; }
     public float ActiveTimer { get; set; }
     public Vector3 NetPosition { get; set; }

@@ -199,6 +199,7 @@ public class MeatballEnemy : NetworkBehaviour
                     if (mech != null)
                     {
                         mech.ShoveRpc(rollDirection * 16f + Vector3.up * 7f, true);
+                        mech.ServerBreakLeg(Random.value < 0.5f ? MechBody.LeftLeg : MechBody.RightLeg);
                     }
 
                     ImpactRpc(transform.position, true);

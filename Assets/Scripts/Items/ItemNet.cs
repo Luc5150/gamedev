@@ -19,6 +19,33 @@ public class ItemNet : NetworkBehaviour
     private float laserNoiseTimer;
 
     public static ItemNet Instance { get; private set; }
+    private readonly List<LootItem> pendingLures = new List<LootItem>();
+
+    private void BlowPendingLures()
+    {
+        if (pendingLures.Count == 0)
+        {
+            return;
+        }
+
+        List<LootItem> lures = new List<LootItem>(pendingLures);
+        pendingLures.Clear();
+        foreach (LootItem item in lures)
+        {
+            if (item == null)
+            {
+                continue;
+            }
+
+            Vector3 at = item.transform.position;
+            PlayerCarry loader = Net.FindSpawned<PlayerCarry>(item.LastHolderId);
+            RemoveRpc(item.Id);
+            if (HazardNet.Instance != null)
+            {
+                HazardNet.Instance.ServerLureFlash(at, loader);
+            }
+        }
+    }
     public IEnumerable<LootItem> Items => items.Values;
     private static bool Authority => !Net.IsActive || Net.IsServer;
 
@@ -169,6 +196,7 @@ public class ItemNet : NetworkBehaviour
             }
         }
 
+        BlowPendingLures();
         poseTimer -= deltaTime;
         if (poseTimer <= 0f)
         {
@@ -308,25 +336,13 @@ public class ItemNet : NetworkBehaviour
             return;
         }
 
-        if (item.Kind == ItemKind.Lure)
-        {
-            HazardNet hazards = HazardNet.Instance;
-            Vector3 at = item.transform.position;
-            RemoveRpc(id);
-            if (hazards != null)
-            {
-                hazards.ServerLureFlash(at, carry);
-            }
-
-            return;
-        }
-
         if (!carry.CanTake(item.Def.Weight))
         {
             carry.DenyRpc(1);
             return;
         }
 
+        item.LastHolderId = carry.NetworkObjectId;
         HeldRpc(id, carry.NetworkObjectId);
     }
 
@@ -455,6 +471,81 @@ public class ItemNet : NetworkBehaviour
         RemoveLocal(id);
     }
 
+    public LootItem ServerFindLooseLoot(Vector3 near, float range)
+    {
+        LootItem best = null;
+        float bestDistance = range;
+        foreach (LootItem item in items.Values)
+        {
+            if (item == null || item.IsHeld || item.Stowed || !item.Def.Loot)
+            {
+                continue;
+            }
+
+            float distance = Vector3.Distance(item.transform.position, near);
+            if (distance < bestDistance)
+            {
+                best = item;
+                bestDistance = distance;
+            }
+        }
+
+        return best;
+    }
+
+    public void ServerCreatureTake(int id, NetworkObject creature)
+    {
+        LootItem item = Find(id);
+        if (!IsServer || item == null || item.IsHeld || item.Stowed || creature == null)
+        {
+            return;
+        }
+
+        CreatureTakeRpc(id, creature.NetworkObjectId);
+    }
+
+    [Rpc(SendTo.Everyone)]
+    private void CreatureTakeRpc(int id, ulong creatureId)
+    {
+        LootItem item = Find(id);
+        NetworkObject creature = Net.FindSpawned<NetworkObject>(creatureId);
+        if (item == null || creature == null)
+        {
+            return;
+        }
+
+        item.Stowed = true;
+        item.SetPhysical(false, Authority);
+        item.transform.SetParent(creature.transform, false);
+        item.transform.localPosition = new Vector3(0f, 1.9f, -0.6f);
+        item.transform.localRotation = Quaternion.identity;
+    }
+
+    public void ServerCreatureDrop(int id, Vector3 position)
+    {
+        if (IsServer && Find(id) != null)
+        {
+            CreatureDropRpc(id, position);
+        }
+    }
+
+    [Rpc(SendTo.Everyone)]
+    private void CreatureDropRpc(int id, Vector3 position)
+    {
+        LootItem item = Find(id);
+        if (item == null)
+        {
+            return;
+        }
+
+        item.transform.SetParent(looseRoot, true);
+        item.transform.position = position;
+        item.NetPosition = position;
+        item.NetRotation = item.transform.rotation;
+        item.Stowed = false;
+        item.SetPhysical(true, Authority);
+    }
+
     public void ServerClank(int id, float loudness)
     {
         if (IsServer && IsSpawned)
@@ -488,6 +579,16 @@ public class ItemNet : NetworkBehaviour
 
     private void ServerStow(LootItem item, TeamTrain train)
     {
+        if (item.Kind == ItemKind.Lure)
+        {
+            if (!pendingLures.Contains(item))
+            {
+                pendingLures.Add(item);
+            }
+
+            return;
+        }
+
         Transform cargo = train.CargoCar;
         Vector3 localPosition = cargo.InverseTransformPoint(item.transform.position);
         Quaternion localRotation = Quaternion.Inverse(cargo.rotation) * item.transform.rotation;

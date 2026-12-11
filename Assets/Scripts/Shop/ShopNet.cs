@@ -27,6 +27,8 @@ public class ShopNet : NetworkBehaviour
 
     private readonly NetworkVariable<int> credits = new NetworkVariable<int>(0);
     private readonly NetworkVariable<int> freeUpgrades = new NetworkVariable<int>(0);
+    private readonly NetworkVariable<bool> infinite = new NetworkVariable<bool>(false);
+    public bool Infinite => infinite.Value;
 
     public static ShopNet Instance { get; private set; }
     public int Credits => credits.Value;
@@ -68,6 +70,11 @@ public class ShopNet : NetworkBehaviour
 
     private void Update()
     {
+        if (IsServer && IsSpawned && infinite.Value != DevSettings.InfiniteCredits)
+        {
+            infinite.Value = DevSettings.InfiniteCredits;
+        }
+
         if (IsServer && IsSpawned && Time.frameCount % 120 == 0)
         {
             ApplySavedUpgrades();
@@ -155,13 +162,17 @@ public class ShopNet : NetworkBehaviour
         }
 
         Offer offer = Items[index];
-        if (credits.Value < offer.Price)
+        if (!infinite.Value && credits.Value < offer.Price)
         {
             ResultRpc("Not enough credits", RpcTarget.Single(rpcParams.Receive.SenderClientId, RpcTargetUse.Temp));
             return;
         }
 
-        credits.Value -= offer.Price;
+        if (!infinite.Value)
+        {
+            credits.Value -= offer.Price;
+        }
+
         Save();
         ItemNet.Instance.ServerSpawnGear(offer.Kind, carry, carry.transform.position + carry.transform.forward + Vector3.up);
         ResultRpc("Bought " + offer.Name + "!", RpcTarget.Single(rpcParams.Receive.SenderClientId, RpcTargetUse.Temp));
@@ -186,8 +197,8 @@ public class ShopNet : NetworkBehaviour
             return;
         }
 
-        bool free = freeUpgrades.Value > 0;
-        if (!free && credits.Value < price)
+        bool free = freeUpgrades.Value > 0 && !infinite.Value;
+        if (!free && !infinite.Value && credits.Value < price)
         {
             ResultRpc("Not enough credits", reply);
             return;
@@ -197,7 +208,7 @@ public class ShopNet : NetworkBehaviour
         {
             freeUpgrades.Value -= 1;
         }
-        else
+        else if (!infinite.Value)
         {
             credits.Value -= price;
         }

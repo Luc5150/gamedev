@@ -723,6 +723,87 @@ public class HazardNet : NetworkBehaviour
         }
     }
 
+    public void ServerSound(string sound, Vector3 at, float volume, float pitch, float range)
+    {
+        if (IsServer)
+        {
+            SoundRpc(sound, at, volume, pitch, range);
+        }
+    }
+
+    [Rpc(SendTo.Everyone)]
+    private void SoundRpc(string sound, Vector3 at, float volume, float pitch, float range)
+    {
+        SynthSounds.PlayAt(sound, at, volume, pitch, range);
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void DevStalkerStrikeRpc(RpcParams rpcParams = default)
+    {
+        PlayerCarry carry = ItemNet.CarryOf(rpcParams.Receive.SenderClientId);
+        PlayerMotor player = carry != null ? carry.GetComponent<PlayerMotor>() : null;
+        if (player == null)
+        {
+            return;
+        }
+
+        StalkerEnemy best = null;
+        float bestDistance = float.MaxValue;
+        foreach (StalkerEnemy stalker in StalkerEnemy.All)
+        {
+            if (stalker == null || !stalker.Alive)
+            {
+                continue;
+            }
+
+            float distance = Vector3.Distance(stalker.transform.position, player.transform.position);
+            if (distance < bestDistance)
+            {
+                best = stalker;
+                bestDistance = distance;
+            }
+        }
+
+        if (best != null)
+        {
+            best.DevStrike(player);
+        }
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void DevSpiderAttackRpc(RpcParams rpcParams = default)
+    {
+        PlayerCarry carry = ItemNet.CarryOf(rpcParams.Receive.SenderClientId);
+        PlayerMotor player = carry != null ? carry.GetComponent<PlayerMotor>() : null;
+        if (player == null)
+        {
+            return;
+        }
+
+        SpiderEnemy best = null;
+        float bestDistance = float.MaxValue;
+        foreach (SpiderEnemy spider in SpiderEnemy.All)
+        {
+            EnemyHealth spiderHealth = spider != null ? spider.GetComponent<EnemyHealth>() : null;
+            if (spider == null || spiderHealth != null && spiderHealth.IsDead)
+            {
+                continue;
+            }
+
+            float distance = Vector3.Distance(spider.transform.position, player.transform.position);
+            if (distance < bestDistance)
+            {
+                best = spider;
+                bestDistance = distance;
+            }
+        }
+
+        if (best != null)
+        {
+            best.DevAttack(player);
+        }
+    }
+
     public static void BuildLevelHazards(FacilityGenerator generator, CavernLayout layout, System.Random random, Transform parent)
     {
         Transform root = new GameObject("Hazards").transform;

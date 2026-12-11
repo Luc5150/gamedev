@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 
@@ -8,6 +9,10 @@ public class MechBody : NetworkBehaviour
 {
     public const int LeftArm = 0;
     public const int RightArm = 1;
+    public const int LeftLeg = 2;
+    public const int RightLeg = 3;
+    private const int Limbs = 4;
+    private const float ScavengeReach = 2.8f;
 
     [SerializeField] private Transform mechRoot;
     [SerializeField] private Transform leftArm;
@@ -23,10 +28,14 @@ public class MechBody : NetworkBehaviour
     private const float PoseSpeed = 9f;
 
     private readonly NetworkVariable<byte> missingArms = new NetworkVariable<byte>(0);
+    private readonly NetworkVariable<int> limbDonors = new NetworkVariable<int>(0);
     private readonly NetworkVariable<Vector3> knockDirection = new NetworkVariable<Vector3>(Vector3.zero, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
 
-    private readonly int[] armHits = new int[2];
-    private readonly GameObject[] debris = new GameObject[2];
+    private readonly int[] armHits = new int[Limbs];
+    private readonly GameObject[] debris = new GameObject[Limbs];
+    private readonly Dictionary<Renderer, Material> donorOriginals = new Dictionary<Renderer, Material>();
+    private Transform leftLeg;
+    private Transform rightLeg;
     private readonly Dictionary<MechBody, float> lastRamTime = new Dictionary<MechBody, float>();
     private int nextFrontSide;
     private readonly List<GameObject> slicedParts = new List<GameObject>();
@@ -43,9 +52,37 @@ public class MechBody : NetworkBehaviour
     public bool LeftArmMissing => (missingArms.Value & 1) != 0;
     public bool RightArmMissing => (missingArms.Value & 2) != 0;
 
+    public bool LeftLegMissing => (missingArms.Value & 4) != 0;
+    public bool RightLegMissing => (missingArms.Value & 8) != 0;
+    public int LegsMissing => (LeftLegMissing ? 1 : 0) + (RightLegMissing ? 1 : 0);
+    public float LegSpeedMultiplier => LegsMissing == 0 ? 1f : LegsMissing == 1 ? 0.8f : 0.35f;
+    public bool CanJump => LegsMissing < 2;
+
     public bool IsArmMissing(int side)
     {
         return (missingArms.Value & (1 << side)) != 0;
+    }
+
+    public static string LimbName(int side)
+    {
+        switch (side)
+        {
+            case LeftArm: return "left arm";
+            case RightArm: return "right arm";
+            case LeftLeg: return "left leg";
+            default: return "right leg";
+        }
+    }
+
+    private Transform Limb(int side)
+    {
+        switch (side)
+        {
+            case LeftArm: return leftArm;
+            case RightArm: return rightArm;
+            case LeftLeg: return leftLeg;
+            default: return rightLeg;
+        }
     }
 
     private void Awake()
@@ -58,12 +95,20 @@ public class MechBody : NetworkBehaviour
         {
             mechRoot = transform.Find("Mech");
         }
+
+        if (mechRoot != null)
+        {
+            leftLeg = mechRoot.Find("LegL");
+            rightLeg = mechRoot.Find("LegR");
+        }
     }
 
     public override void OnNetworkSpawn()
     {
         missingArms.OnValueChanged += OnArmsChanged;
+        limbDonors.OnValueChanged += OnDonorsChanged;
         ApplyArms(0, missingArms.Value, false);
+        ApplyDonors();
         if (health != null)
         {
             health.Revived += RestoreSliced;
@@ -79,6 +124,7 @@ public class MechBody : NetworkBehaviour
     public override void OnNetworkDespawn()
     {
         missingArms.OnValueChanged -= OnArmsChanged;
+        limbDonors.OnValueChanged -= OnDonorsChanged;
         if (health != null)
         {
             health.Revived -= RestoreSliced;
@@ -89,7 +135,7 @@ public class MechBody : NetworkBehaviour
             Local = null;
         }
 
-        for (int side = 0; side < 2; side++)
+        for (int side = 0; side < Limbs; side++)
         {
             DestroyDebris(side);
         }
@@ -107,7 +153,7 @@ public class MechBody : NetworkBehaviour
             OwnerTick();
         }
 
-        for (int side = 0; side < 2; side++)
+        for (int side = 0; side < Limbs; side++)
         {
             if (debris[side] != null && debris[side].transform.position.y < DebrisLostHeight)
             {
@@ -169,12 +215,21 @@ public class MechBody : NetworkBehaviour
             ReattachRpc(nearSide);
         }
 
+        if (Keyboard.current != null && Keyboard.current.tKey.wasPressedThisFrame && (health == null || !health.IsDown))
+        {
+            MechBody donor = FindDonor(out int donorSide);
+            if (donor != null)
+            {
+                ScavengeRpc(donor.NetworkObjectId, donorSide);
+            }
+        }
+
         RefreshHud(nearSide);
     }
 
     private int NearbyOwnArm()
     {
-        for (int side = 0; side < 2; side++)
+        for (int side = 0; side < Limbs; side++)
         {
             if (debris[side] != null && IsArmMissing(side) && Vector3.Distance(debris[side].transform.position, transform.position + Vector3.up) <= ReattachReach)
             {
@@ -183,6 +238,118 @@ public class MechBody : NetworkBehaviour
         }
 
         return -1;
+    }
+
+    private MechBody FindDonor(out int donorSide)
+    {
+        donorSide = -1;
+        if (missingArms.Value == 0 || (missingArms.Value & 15) == 0)
+        {
+            return null;
+        }
+
+        foreach (PlayerMotor other in PlayerMotor.All)
+        {
+            if (other == null || other == motor || Vector3.Distance(other.transform.position, transform.position) > ScavengeReach)
+            {
+                continue;
+            }
+
+            PlayerHealth otherHealth = other.GetComponent<PlayerHealth>();
+            MechBody otherMech = other.GetComponent<MechBody>();
+            if (otherHealth == null || otherMech == null || !otherHealth.IsDown)
+            {
+                continue;
+            }
+
+            for (int side = 0; side < Limbs; side++)
+            {
+                if (IsArmMissing(side) && !otherMech.IsArmMissing(side))
+                {
+                    donorSide = side;
+                    return otherMech;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void ScavengeRpc(ulong donorId, int side)
+    {
+        MechBody donor = Net.FindSpawned<MechBody>(donorId);
+        if (donor == null || donor == this || side < 0 || side >= Limbs || !IsArmMissing(side) || donor.IsArmMissing(side))
+        {
+            return;
+        }
+
+        PlayerHealth donorHealth = donor.GetComponent<PlayerHealth>();
+        if (donorHealth == null || !donorHealth.IsDown || Vector3.Distance(donor.transform.position, transform.position) > ScavengeReach + 1f)
+        {
+            return;
+        }
+
+        int donorColor = donor.DonorColorCode(side);
+        donor.missingArms.Value = (byte)(donor.missingArms.Value | (1 << side) | (16 << side));
+        armHits[side] = 0;
+        missingArms.Value = (byte)(missingArms.Value & ~(1 << side) & ~(16 << side));
+        int shift = side * 4;
+        limbDonors.Value = (limbDonors.Value & ~(15 << shift)) | (donorColor << shift);
+        SynthSounds.PlayAt("thud", transform.position + Vector3.up, 0.7f, 1.3f, 20f);
+    }
+
+    private int DonorColorCode(int side)
+    {
+        int existing = (limbDonors.Value >> (side * 4)) & 15;
+        if (existing > 0)
+        {
+            return existing;
+        }
+
+        return network != null ? (network.PlayerIndex % 15) + 1 : 0;
+    }
+
+    private void OnDonorsChanged(int previous, int current)
+    {
+        ApplyDonors();
+    }
+
+    private void ApplyDonors()
+    {
+        for (int side = 0; side < Limbs; side++)
+        {
+            Transform limb = Limb(side);
+            if (limb == null)
+            {
+                continue;
+            }
+
+            int code = (limbDonors.Value >> (side * 4)) & 15;
+            foreach (Renderer renderer in limb.GetComponentsInChildren<Renderer>(true))
+            {
+                if (code > 0)
+                {
+                    if (!donorOriginals.ContainsKey(renderer))
+                    {
+                        donorOriginals[renderer] = renderer.sharedMaterial;
+                    }
+
+                    renderer.material.color = PlayerNetwork.ColorFor(code - 1);
+                }
+                else if (donorOriginals.TryGetValue(renderer, out Material original))
+                {
+                    renderer.sharedMaterial = original;
+                    donorOriginals.Remove(renderer);
+                }
+            }
+        }
+    }
+
+    private int FindDonorSide()
+    {
+        FindDonor(out int side);
+        return side;
     }
 
     private void OnControllerColliderHit(ControllerColliderHit hit)
@@ -277,7 +444,30 @@ public class MechBody : NetworkBehaviour
         }
 
         armHits[side] = 0;
-        missingArms.Value = (byte)(missingArms.Value | (1 << side));
+        missingArms.Value = (byte)((missingArms.Value | (1 << side)) & ~(16 << side));
+    }
+
+    public void ServerBreakLeg(int side)
+    {
+        if (!IsServer || !IsSpawned || DevSettings.ArmHitsToBreak <= 0)
+        {
+            return;
+        }
+
+        side = side == RightLeg ? RightLeg : LeftLeg;
+        if (IsArmMissing(side))
+        {
+            side = side == LeftLeg ? RightLeg : LeftLeg;
+        }
+
+        if (IsArmMissing(side))
+        {
+            return;
+        }
+
+        armHits[side] = 0;
+        missingArms.Value = (byte)((missingArms.Value | (1 << side)) & ~(16 << side));
+        SynthSounds.PlayAt("thud", transform.position + Vector3.up * 0.5f, 1f, 0.5f, 30f);
     }
 
     private void RestoreSliced()
@@ -409,7 +599,7 @@ public class MechBody : NetworkBehaviour
         if (armHits[side] >= needed)
         {
             armHits[side] = 0;
-            missingArms.Value = (byte)(missingArms.Value | (1 << side));
+            missingArms.Value = (byte)((missingArms.Value | (1 << side)) & ~(16 << side));
         }
     }
 
@@ -420,21 +610,25 @@ public class MechBody : NetworkBehaviour
             return;
         }
 
-        armHits[0] = 0;
-        armHits[1] = 0;
+        for (int side = 0; side < Limbs; side++)
+        {
+            armHits[side] = 0;
+        }
+
         missingArms.Value = 0;
+        limbDonors.Value = 0;
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
     private void ReattachRpc(int side)
     {
-        if (side < 0 || side > 1 || !IsArmMissing(side))
+        if (side < 0 || side >= Limbs || !IsArmMissing(side))
         {
             return;
         }
 
         armHits[side] = 0;
-        missingArms.Value = (byte)(missingArms.Value & ~(1 << side));
+        missingArms.Value = (byte)(missingArms.Value & ~(1 << side) & ~(16 << side));
     }
 
     private void OnArmsChanged(byte previous, byte current)
@@ -444,17 +638,22 @@ public class MechBody : NetworkBehaviour
 
     private void ApplyArms(byte previous, byte current, bool launchDebris)
     {
-        for (int side = 0; side < 2; side++)
+        for (int side = 0; side < Limbs; side++)
         {
             bool wasMissing = (previous & (1 << side)) != 0;
             bool missing = (current & (1 << side)) != 0;
-            Transform arm = side == LeftArm ? leftArm : rightArm;
+            Transform arm = Limb(side);
             if (arm != null)
             {
                 arm.gameObject.SetActive(!missing);
             }
 
-            if (missing && !wasMissing && launchDebris)
+            bool noDebris = (current & (16 << side)) != 0;
+            if (missing && noDebris)
+            {
+                DestroyDebris(side);
+            }
+            else if (missing && !wasMissing && launchDebris)
             {
                 SpawnDebris(side, arm);
             }
@@ -474,7 +673,7 @@ public class MechBody : NetworkBehaviour
         }
 
         GameObject copy = Instantiate(arm.gameObject, arm.position, arm.rotation);
-        copy.name = (side == LeftArm ? "LeftArm" : "RightArm") + "_Debris_" + name;
+        copy.name = LimbName(side).Replace(" ", "_") + "_Debris_" + name;
         copy.SetActive(true);
         copy.layer = 2;
         foreach (Renderer renderer in copy.GetComponentsInChildren<Renderer>(true))
@@ -483,9 +682,15 @@ public class MechBody : NetworkBehaviour
             renderer.gameObject.layer = 2;
         }
 
-        BoxCollider box = copy.AddComponent<BoxCollider>();
-        box.center = new Vector3(0f, -0.45f, 0.05f);
-        box.size = new Vector3(0.26f, 1f, 0.3f);
+        bool leg = side == LeftLeg || side == RightLeg;
+        BoxCollider box = copy.GetComponent<BoxCollider>();
+        if (box == null)
+        {
+            box = copy.AddComponent<BoxCollider>();
+        }
+
+        box.center = leg ? Vector3.zero : new Vector3(0f, -0.45f, 0.05f);
+        box.size = leg ? Vector3.one : new Vector3(0.26f, 1f, 0.3f);
         Rigidbody body = copy.AddComponent<Rigidbody>();
         body.mass = 30f;
         body.interpolation = RigidbodyInterpolation.Interpolate;
@@ -497,10 +702,11 @@ public class MechBody : NetworkBehaviour
             Physics.IgnoreCollision(box, own, true);
         }
 
-        Vector3 outward = side == LeftArm ? -transform.right : transform.right;
+        bool left = side == LeftArm || side == LeftLeg;
+        Vector3 outward = left ? -transform.right : transform.right;
         copy.transform.position += outward * 0.25f;
-        body.linearVelocity = outward * 3.5f + Vector3.up * 4f;
-        body.angularVelocity = transform.forward * (side == LeftArm ? 6f : -6f) + Random.insideUnitSphere * 3f;
+        body.linearVelocity = outward * 3.5f + Vector3.up * (leg ? 5f : 4f) - transform.forward * (leg ? 2f : 0f);
+        body.angularVelocity = transform.forward * (left ? 6f : -6f) + Random.insideUnitSphere * 3f;
         debris[side] = copy;
     }
 
@@ -573,6 +779,15 @@ public class MechBody : NetworkBehaviour
             status += "RIGHT ARM OFF: no weapon\n";
         }
 
+        if (LegsMissing == 1)
+        {
+            status += "LEG OFF: limping\n";
+        }
+        else if (LegsMissing == 2)
+        {
+            status += "BOTH LEGS OFF: crawling, no jumping\n";
+        }
+
         if (status == shownStatus)
         {
             return;
@@ -591,7 +806,8 @@ public class MechBody : NetworkBehaviour
 
         int nearSide = NearbyOwnArm();
         bool knocked = motor.IsKnockedDown;
-        if (nearSide < 0 && !knocked)
+        MechBody donor = nearSide < 0 && (health == null || !health.IsDown) ? FindDonor(out int donorSide) : null;
+        if (nearSide < 0 && !knocked && donor == null)
         {
             return;
         }
@@ -603,7 +819,11 @@ public class MechBody : NetworkBehaviour
         GUIStyle style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 18 };
         if (nearSide >= 0)
         {
-            GUI.Label(new Rect(width * 0.5f - 200f, height * 0.70f, 400f, 30f), "Press E to snap your " + (nearSide == LeftArm ? "left" : "right") + " arm back on", style);
+            GUI.Label(new Rect(width * 0.5f - 200f, height * 0.70f, 400f, 30f), "Press E to snap your " + LimbName(nearSide) + " back on", style);
+        }
+        else if (donor != null)
+        {
+            GUI.Label(new Rect(width * 0.5f - 250f, height * 0.70f, 500f, 30f), "Press T to take your downed teammate's " + LimbName(FindDonorSide()), style);
         }
 
         if (knocked)

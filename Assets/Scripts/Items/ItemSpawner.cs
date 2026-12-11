@@ -52,6 +52,14 @@ public static class ItemSpawner
             }
         }
 
+        ItemKind[] highLoot = { ItemKind.Crystal, ItemKind.Electronic, ItemKind.Sample };
+        int highId = 900;
+        foreach (Vector3 spot in LowGravityZone.HighSpots)
+        {
+            ItemKind kind = highLoot[(highId - 900) % highLoot.Length];
+            net.SpawnLocal(highId++, kind, spot + Vector3.up * 0.4f, Quaternion.identity, parent);
+        }
+
         return ore;
     }
 }

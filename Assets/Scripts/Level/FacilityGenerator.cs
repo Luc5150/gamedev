@@ -131,6 +131,35 @@ public class FacilityGenerator : MonoBehaviour
         {
             ApplyBrightness(brightness);
         }
+
+        bool hideRoof = DevSettings.HideRoof;
+        if (hideRoof != roofHidden)
+        {
+            ApplyRoof(hideRoof);
+        }
+    }
+
+    private bool roofHidden;
+
+    private void ApplyRoof(bool hide)
+    {
+        roofHidden = hide;
+        foreach (Transform root in new[] { surfaceRoot, geometryRoot })
+        {
+            if (root == null)
+            {
+                continue;
+            }
+
+            foreach (MeshRenderer renderer in root.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                string objectName = renderer.gameObject.name;
+                if (objectName.StartsWith("MoonSurface") || objectName.StartsWith("CaveCeiling") || objectName.StartsWith("Stalactite"))
+                {
+                    renderer.shadowCastingMode = hide ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.TwoSided;
+                }
+            }
+        }
     }
 
     public static Pose StartSpot(int playerIndex)
@@ -203,6 +232,7 @@ public class FacilityGenerator : MonoBehaviour
         AmbientMood.Ensure();
         MoveIntoCaveLight();
         HazardNet.BuildLevelHazards(this, Layout, decorRandom, geometryRoot);
+        LowGravityZone.Build(this, Layout, new System.Random(layoutSeed ^ 0x13572468), geometryRoot);
         int ore = ItemSpawner.Spawn(this, decorRandom, null);
         if (train != null)
         {
@@ -288,6 +318,7 @@ public class FacilityGenerator : MonoBehaviour
         RestoreAmbient();
         HasGenerated = false;
         appliedBrightness = -1f;
+        roofHidden = false;
     }
 
     public Turret GetTurret(int index)
@@ -1501,7 +1532,7 @@ public class FacilityGenerator : MonoBehaviour
         Shuffle(deepHalf);
 
         int made = 0;
-        void Place(GameObject prefab, string kind, int count, bool deepFirst)
+        void Place(GameObject prefab, string kind, int count, bool deepFirst, bool chambersOnly = false)
         {
             if (prefab == null)
             {
@@ -1522,14 +1553,27 @@ public class FacilityGenerator : MonoBehaviour
                     return;
                 }
 
-                int spot = pool[pool.Count - 1];
-                pool.RemoveAt(pool.Count - 1);
+                int pick = pool.Count - 1;
+                if (chambersOnly)
+                {
+                    for (int p = pool.Count - 1; p >= 0; p--)
+                    {
+                        if (!enemySpotNames[pool[p]].StartsWith("Tunnel_"))
+                        {
+                            pick = p;
+                            break;
+                        }
+                    }
+                }
+
+                int spot = pool[pick];
+                pool.RemoveAt(pick);
                 SpawnNetworked(prefab, enemySpots[spot].position, enemySpots[spot].rotation, kind + "_" + enemySpotNames[spot]);
                 made++;
             }
         }
 
-        Place(spiderPrefab, "Spider", DevSettings.Spiders, false);
+        Place(spiderPrefab, "Spider", DevSettings.Spiders, false, true);
         Place(brutePrefab, "Brute", DevSettings.Brutes, true);
         Place(meatballPrefab, "Meatball", DevSettings.Meatballs, false);
         Place(stalkerPrefab, "Stalker", DevSettings.Stalkers, false);

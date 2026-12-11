@@ -17,6 +17,11 @@ public class PlayerNetwork : NetworkBehaviour
         new Color(1f, 0.45f, 0.7f)
     };
 
+    public static Color ColorFor(int index)
+    {
+        return PlayerColors[Mathf.Abs(index) % PlayerColors.Length];
+    }
+
     [SerializeField] private Behaviour[] localOnlyParts;
 
     private const float FallLimit = -30f;

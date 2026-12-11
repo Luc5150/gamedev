@@ -36,7 +36,7 @@ public static class ItemCatalog
             case ItemKind.Crystal: return new ItemDef { Name = "Glowing crystal", Value = 2, Weight = 6f, Size = 0.5f, Loot = true };
             case ItemKind.Sample: return new ItemDef { Name = "Organic sample", Value = 2, Weight = 4f, Size = 0.4f, Loot = true };
             case ItemKind.Electronic: return new ItemDef { Name = "Electronic part", Value = 2, Weight = 5f, Size = 0.45f, Loot = true };
-            case ItemKind.Lure: return new ItemDef { Name = "Little glowing thing", Value = 0, Weight = 1f, Size = 0.3f };
+            case ItemKind.Lure: return new ItemDef { Name = "Little glowing thing", Value = 3, Weight = 1f, Size = 0.3f, Loot = true };
             case ItemKind.Flare: return new ItemDef { Name = "Flare", Value = 0, Weight = 1f, Size = 0.3f, ThrowToUse = true };
             case ItemKind.Decoy: return new ItemDef { Name = "Noisy decoy", Value = 0, Weight = 2f, Size = 0.35f, ThrowToUse = true };
             case ItemKind.Megaphone: return new ItemDef { Name = "Megaphone", Value = 0, Weight = 3f, Size = 0.45f, UseInHand = true };

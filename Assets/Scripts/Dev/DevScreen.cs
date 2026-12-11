@@ -53,6 +53,32 @@ public static class DevScreen
             local.ToggleFreeCam();
         }
 
+        if (GUILayout.Button(DevSettings.HideRoof ? "Cave roof: HIDDEN (click to show)" : "Cave roof: shown (click to hide for an aerial view)"))
+        {
+            DevSettings.HideRoof = !DevSettings.HideRoof;
+        }
+
+        if (HazardNet.Instance != null && GUILayout.Button("Trigger a spider attack on me (during a run)"))
+        {
+            HazardNet.Instance.DevSpiderAttackRpc();
+        }
+
+        if (GUILayout.Button("Make the stalker strike me (during a run)") && HazardNet.Instance != null)
+        {
+            HazardNet.Instance.DevStalkerStrikeRpc();
+        }
+
+        if (GUILayout.Button(DevSettings.InfiniteCredits ? "Infinite shop credits: ON (host)" : "Infinite shop credits: OFF (host)"))
+        {
+            DevSettings.InfiniteCredits = !DevSettings.InfiniteCredits;
+        }
+
+        string[] lowGravityNames = { "Low-gravity cave: random (1 in 3 levels)", "Low-gravity cave: every level", "Low-gravity cave: never" };
+        if (GUILayout.Button(lowGravityNames[DevSettings.LowGravityMode] + " (host, next level)"))
+        {
+            DevSettings.LowGravityMode = (DevSettings.LowGravityMode + 1) % 3;
+        }
+
         GUILayout.Space(10f);
         GUILayout.Label("MECH PHYSICS");
         DevSettings.KnockdownSeconds = FloatSlider("Seconds lying down after a knockdown (Space gets up sooner)", DevSettings.KnockdownSeconds, 0.4f, 5f, 0.1f);

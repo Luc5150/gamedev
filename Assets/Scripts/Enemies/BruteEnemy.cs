@@ -5,8 +5,8 @@ using UnityEngine;
 public class BruteEnemy : NetworkBehaviour
 {
     [SerializeField] private float swingRange = 3.4f;
-    [SerializeField] private float windUp = 1.1f;
-    [SerializeField] private float recover = 1.4f;
+    [SerializeField] private float windUp = 0.8f;
+    [SerializeField] private float recover = 0.7f;
     [SerializeField] private float launch = 19f;
 
     private EnemyChaser chaser;
@@ -119,7 +119,14 @@ public class BruteEnemy : NetworkBehaviour
                 Vector3 away = offset.sqrMagnitude > 0.01f ? offset.normalized : transform.forward;
                 mech.ShoveRpc(away * launch + Vector3.up * launch * 0.45f, true);
                 float side = Vector3.Dot(transform.right, away);
-                mech.ServerBreakArm(side > 0f ? MechBody.LeftArm : MechBody.RightArm);
+                if (Random.value < 0.4f)
+                {
+                    mech.ServerBreakLeg(side > 0f ? MechBody.LeftLeg : MechBody.RightLeg);
+                }
+                else
+                {
+                    mech.ServerBreakArm(side > 0f ? MechBody.LeftArm : MechBody.RightArm);
+                }
             }
         }
     }
@@ -141,26 +148,26 @@ public class BruteEnemy : NetworkBehaviour
         {
             timer += Time.deltaTime;
             float lift = Mathf.SmoothStep(0f, 1f, timer / seconds);
-            clubPivot.localRotation = Quaternion.Euler(-150f * lift + Mathf.Sin(timer * 30f) * 3f * lift, 0f, 0f);
+            clubPivot.localRotation = Quaternion.Euler(-150f * Mathf.Min(1f, lift * 3f) + Mathf.Sin(timer * 40f) * 2f * lift, 0f, 0f);
             yield return null;
         }
 
         SynthSounds.PlayAt("whoosh", transform.position + Vector3.up * 2f, 1f, 0.6f, 25f);
         timer = 0f;
-        while (timer < 0.14f)
+        while (timer < 0.05f)
         {
             timer += Time.deltaTime;
-            clubPivot.localRotation = Quaternion.Euler(Mathf.Lerp(-150f, 35f, timer / 0.14f), 0f, 0f);
+            clubPivot.localRotation = Quaternion.Euler(Mathf.Lerp(-150f, 35f, timer / 0.05f), 0f, 0f);
             yield return null;
         }
 
         SynthSounds.PlayAt("thud", transform.position + transform.forward * 2.5f, 1f, 0.5f, 40f);
-        yield return new WaitForSeconds(0.8f);
+        yield return new WaitForSeconds(0.35f);
         timer = 0f;
-        while (timer < 0.5f)
+        while (timer < 0.3f)
         {
             timer += Time.deltaTime;
-            clubPivot.localRotation = Quaternion.Euler(Mathf.Lerp(35f, 0f, timer / 0.5f), 0f, 0f);
+            clubPivot.localRotation = Quaternion.Euler(Mathf.Lerp(35f, 0f, timer / 0.3f), 0f, 0f);
             yield return null;
         }
     }

@@ -129,6 +129,20 @@ public static class DevSettings
         set => PlayerPrefs.SetFloat("Dev_CaveBrightness", Mathf.Clamp(value, 0.2f, 3f));
     }
 
+    public static bool HideRoof { get; set; }
+
+    public static bool InfiniteCredits
+    {
+        get => PlayerPrefs.GetInt("Dev_InfiniteCredits", 0) == 1;
+        set => PlayerPrefs.SetInt("Dev_InfiniteCredits", value ? 1 : 0);
+    }
+
+    public static int LowGravityMode
+    {
+        get => Mathf.Clamp(PlayerPrefs.GetInt("Dev_LowGravity", 0), 0, 2);
+        set => PlayerPrefs.SetInt("Dev_LowGravity", Mathf.Clamp(value, 0, 2));
+    }
+
     public static void ResetToDefaults()
     {
         EnemyShove = DefaultEnemyShove;

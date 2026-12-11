@@ -17,16 +17,17 @@ public class Turret : MonoBehaviour
 
     [SerializeField] private float range = 18f;
     [SerializeField] private float warningTime = 1f;
-    [SerializeField] private float reloadTime = 2.2f;
-    [SerializeField] private int burstShots = 8;
-    [SerializeField] private float burstInterval = 0.09f;
+    [SerializeField] private float reloadTime = 3f;
+    [SerializeField] private int burstShots = 6;
+    [SerializeField] private float burstInterval = 0.4f;
     private int burstLeft;
+    private int volley;
     private float burstTimer;
     [SerializeField] private float offlineTime = 8f;
-    [SerializeField] private float turnSpeed = 150f;
+    [SerializeField] private float turnSpeed = 90f;
     [SerializeField] private float idleSweepAngle = 60f;
     [SerializeField] private float idleSweepSpeed = 0.5f;
-    [SerializeField] private float projectileSpeed = 32f;
+    [SerializeField] private float projectileSpeed = 38f;
     [SerializeField] private int damage = 1;
     [SerializeField] private float loseSightGrace = 0.4f;
     [SerializeField] private float aimHeight = 1.1f;
@@ -173,6 +174,29 @@ public class Turret : MonoBehaviour
             return;
         }
 
+        if (state == TurretState.Reloading && burstLeft > 0)
+        {
+            if (seen != null)
+            {
+                target = seen;
+            }
+
+            if (target != null)
+            {
+                TrackTarget();
+            }
+
+            burstTimer -= Time.deltaTime;
+            if (burstTimer <= 0f)
+            {
+                burstTimer = burstInterval;
+                burstLeft--;
+                Fire();
+            }
+
+            return;
+        }
+
         if (seen != null)
         {
             target = seen;
@@ -195,19 +219,6 @@ public class Turret : MonoBehaviour
             return;
         }
 
-        if (state == TurretState.Reloading && burstLeft > 0)
-        {
-            burstTimer -= Time.deltaTime;
-            if (burstTimer <= 0f)
-            {
-                burstTimer = burstInterval;
-                burstLeft--;
-                Fire();
-            }
-
-            return;
-        }
-
         stateTimer -= Time.deltaTime;
         if (stateTimer > 0f)
         {
@@ -217,6 +228,7 @@ public class Turret : MonoBehaviour
         if (state == TurretState.Warning)
         {
             SetState(TurretState.Reloading);
+            volley++;
             burstLeft = burstShots - 1;
             burstTimer = burstInterval;
             Fire();
@@ -347,17 +359,17 @@ public class Turret : MonoBehaviour
 
     private void Fire()
     {
-        Vector3 direction = AimPoint(target) - muzzle.position;
+        Vector3 direction = target != null ? AimPoint(target) - muzzle.position : head.forward;
         if (direction.sqrMagnitude < 0.01f)
         {
             direction = head.forward;
         }
 
-        direction = Vector3.Slerp(head.forward, direction.normalized, 0.5f);
-        direction = Quaternion.Euler(Random.Range(-1.6f, 1.6f), Random.Range(-2.2f, 2.2f), 0f) * direction;
+        direction = Vector3.Slerp(head.forward, direction.normalized, 0.35f);
+        direction = Quaternion.Euler(Random.Range(-1.2f, 1.2f), Random.Range(-1.8f, 1.8f), 0f) * direction;
         Vector3 velocity = direction.normalized * projectileSpeed;
         Stealth.MakeNoise(muzzle.position, 16f);
-        TurretProjectile.Launch(muzzle.position, velocity, transform, damage, warningMaterial);
+        TurretProjectile.Launch(muzzle.position, velocity, transform, damage, warningMaterial, Index * 100000 + volley);
         audioSource.PlayOneShot(TurretSounds.Shot);
         if (RunDirector.Instance != null)
         {
