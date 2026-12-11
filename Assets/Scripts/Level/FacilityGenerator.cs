@@ -90,6 +90,7 @@ public class FacilityGenerator : MonoBehaviour
     private void Start()
     {
         ShipHub.Create(shipPosition, floorMaterial, wallMaterial);
+        ToolRack.Create(shipPosition, wallMaterial);
     }
 
     private void OnDestroy()
@@ -176,6 +177,8 @@ public class FacilityGenerator : MonoBehaviour
 
         BuildTunnelDecor();
         BuildStalactites();
+        ElementalPuzzles.Build(layoutSeed, geometryRoot, elementSpots, wallMaterial);
+        MoveIntoCaveLight();
 
         SpawnTurrets();
         if (spawnNetworked)
@@ -211,6 +214,7 @@ public class FacilityGenerator : MonoBehaviour
         caveLights.Clear();
         caveLightBase.Clear();
         elementSpots.Clear();
+        ElementalPuzzles.Clear();
 
         foreach (Transform root in new[] { geometryRoot, surfaceRoot, markersRoot, itemsRoot })
         {
@@ -1128,6 +1132,22 @@ public class FacilityGenerator : MonoBehaviour
                 CreateBlock("Stalactite", geometryRoot, new Vector3(spot.x, top - pieceLength * 0.5f, spot.y), Quaternion.Euler(RandomRange(-3f, 3f), RandomRange(0f, 90f), RandomRange(-3f, 3f)), new Vector3(width, pieceLength, width), boulderMaterial, CaveLightLayer);
                 CreateBlock("Stalactite", geometryRoot, new Vector3(spot.x, top - pieceLength - 0.35f, spot.y), Quaternion.Euler(0f, RandomRange(0f, 90f), 0f), new Vector3(width * 0.5f, 1f, width * 0.5f), boulderMaterial, CaveLightLayer);
             }
+        }
+    }
+
+    private void MoveIntoCaveLight()
+    {
+        float outdoorReach = Layout.Exit.OuterRadius + 3f;
+        foreach (Renderer renderer in geometryRoot.GetComponentsInChildren<Renderer>(true))
+        {
+            if (renderer.renderingLayerMask != 1u)
+            {
+                continue;
+            }
+
+            Vector3 position = renderer.transform.position;
+            bool outdoors = (new Vector2(position.x, position.z) - Layout.Exit.Center).magnitude <= outdoorReach;
+            renderer.renderingLayerMask = outdoors ? OutdoorLightLayers : CaveLightLayer;
         }
     }
 

@@ -125,6 +125,7 @@ public static class ProceduralFacilityBuilder
         session.AddComponent<NetworkObject>();
         session.AddComponent<MissionState>();
         session.AddComponent<RunDirector>();
+        session.AddComponent<ElementalNet>();
         return NetworkPrefabTools.SavePrefab(session, SessionPrefabPath);
     }
 
