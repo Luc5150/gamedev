@@ -5,6 +5,8 @@ public static class AfterUpdate
 {
     private const string PendingKey = "GetLatestUpdate.RebuildPending";
     private const string PublishKey = "GetLatestUpdate.AlsoPublishToItch";
+    private const string MessageKey = "GetLatestUpdate.DoneMessage";
+    private const string DefaultMessage = "Done! You have the latest version and the facility was rebuilt. Press Play to try it.";
     private const string PublishMenu = "Tools/Also Publish To Itch After Update";
 
     static AfterUpdate()
@@ -18,6 +20,12 @@ public static class AfterUpdate
 
     public static void Schedule()
     {
+        Schedule(DefaultMessage);
+    }
+
+    public static void Schedule(string doneMessage)
+    {
+        SessionState.SetString(MessageKey, doneMessage);
         SessionState.SetBool(PendingKey, true);
         EditorApplication.update -= WaitThenRebuild;
         EditorApplication.update += WaitThenRebuild;
@@ -59,12 +67,12 @@ public static class AfterUpdate
 
         ProceduralFacilityBuilder.Build(false);
 
-        if (EditorPrefs.GetBool(PublishKey, false))
+        if (EditorPrefs.GetBool(PublishKey, false) && !GitTools.OnTestBuild())
         {
             ItchPublisher.PublishInBackground();
             return;
         }
 
-        EditorUtility.DisplayDialog("Get Latest Update", "Done! You have the latest version and the facility was rebuilt. Press Play to try it.", "OK");
+        EditorUtility.DisplayDialog("Get Latest Update", SessionState.GetString(MessageKey, DefaultMessage), "OK");
     }
 }
