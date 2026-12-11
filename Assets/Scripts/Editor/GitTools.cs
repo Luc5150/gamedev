@@ -299,6 +299,14 @@ public static class GitTools
         }
 
         Run("merge --abort", new StringBuilder());
+        StringBuilder retryLog = new StringBuilder();
+        if (Run("pull origin " + Branch + " --no-edit -X theirs", retryLog))
+        {
+            return true;
+        }
+
+        Run("merge --abort", new StringBuilder());
+        log.AppendLine(retryLog.ToString());
         ShowFailure("Could not download the latest version. Nothing was lost. Ask Claude for help and paste this message.", log);
         return false;
     }
