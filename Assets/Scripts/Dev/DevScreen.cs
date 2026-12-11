@@ -63,6 +63,12 @@ public static class DevScreen
             HazardNet.Instance.DevSpiderAttackRpc();
         }
 
+        DevSettings.LevelsPerRun = Mathf.Max(1, CountSlider("Levels per run (host, next run)", DevSettings.LevelsPerRun, 10));
+        if (RunDirector.Instance != null && RunDirector.Instance.MidRun && !RunDirector.Instance.RunInProgress && GUILayout.Button("Abandon this run (between levels)"))
+        {
+            RunDirector.Instance.RequestAbandonRpc();
+        }
+
         if (GUILayout.Button("Spawn a rivet gun 9 m in front of me (during a run)") && HazardNet.Instance != null)
         {
             HazardNet.Instance.DevRivetGunRpc();

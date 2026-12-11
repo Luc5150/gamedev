@@ -176,6 +176,7 @@ public class FacilityGenerator : MonoBehaviour
     public void Generate(int layoutSeed, bool isServer, int runTurretCount)
     {
         turretCount = Mathf.Max(0, runTurretCount);
+        CurrentLevel = RunDirector.LevelFromSeed(layoutSeed);
         if (HasGenerated)
         {
             ClearRun();
@@ -338,6 +339,8 @@ public class FacilityGenerator : MonoBehaviour
 
         turrets.Add(turret);
     }
+
+    public static int CurrentLevel { get; private set; } = 1;
 
     public Turret GetTurret(int index)
     {

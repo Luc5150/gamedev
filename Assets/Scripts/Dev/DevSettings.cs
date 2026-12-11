@@ -137,6 +137,12 @@ public static class DevSettings
         set => PlayerPrefs.SetInt("Dev_InfiniteCredits", value ? 1 : 0);
     }
 
+    public static int LevelsPerRun
+    {
+        get => Mathf.Clamp(PlayerPrefs.GetInt("Dev_LevelsPerRun", 5), 1, 10);
+        set => PlayerPrefs.SetInt("Dev_LevelsPerRun", Mathf.Clamp(value, 1, 10));
+    }
+
     public static int LowGravityMode
     {
         get => Mathf.Clamp(PlayerPrefs.GetInt("Dev_LowGravity", 0), 0, 2);

@@ -358,11 +358,13 @@ public class ShipHub : MonoBehaviour
         UpdateArmory(PlayerNetwork.Local);
 
         bool launched = RunDirector.Instance != null && RunDirector.Instance.RunInProgress;
-        if (launched != showingLaunched && button != null)
+        int nextLevel = RunDirector.Instance != null ? RunDirector.Instance.Level : 0;
+        string label = launched ? "Launched" : nextLevel > 0 ? "Press E to launch level " + nextLevel + " of " + RunDirector.Instance.LevelsInRun : "Press E to start a new run";
+        if (button != null && promptText != null && promptText.text != label)
         {
             showingLaunched = launched;
             buttonRenderer.sharedMaterial = launched ? buttonUsedMaterial : buttonReadyMaterial;
-            promptText.text = launched ? "Launched" : "Press E to launch";
+            promptText.text = label;
         }
 
         if (launched || button == null || RunDirector.Instance == null)

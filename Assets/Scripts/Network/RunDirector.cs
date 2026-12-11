@@ -5,12 +5,24 @@ public class RunDirector : NetworkBehaviour
 {
     private readonly NetworkVariable<int> activeSeed = new NetworkVariable<int>(0);
     private readonly NetworkVariable<int> runsCompleted = new NetworkVariable<int>(0);
+    private readonly NetworkVariable<int> runLevel = new NetworkVariable<int>(0);
+    private readonly NetworkVariable<int> levelsInRun = new NetworkVariable<int>(5);
+    private readonly NetworkVariable<int> bankedScore = new NetworkVariable<int>(0);
     private int appliedSeed;
+    private string banner;
+    private float bannerTimer;
+    private GUIStyle hudStyle;
+    private GUIStyle bannerStyle;
 
     public static RunDirector Instance { get; private set; }
 
     public bool RunInProgress => activeSeed.Value != 0;
     public int RunsCompleted => runsCompleted.Value;
+    public int Level => runLevel.Value;
+    public int LevelsInRun => levelsInRun.Value;
+    public int BankedScore => bankedScore.Value;
+    public bool MidRun => runLevel.Value > 0;
+    public static int LevelFromSeed(int seed) => Mathf.Clamp((seed >> 7) & 15, 1, 15);
 
     public override void OnNetworkSpawn()
     {
@@ -54,9 +66,19 @@ public class RunDirector : NetworkBehaviour
             MissionState.Instance.ResetForNewRun();
         }
 
-        int seed = (Random.Range(1, int.MaxValue >> 7) << 7) | (DevSettings.LowGravityMode << 5) | Mathf.Clamp(DevSettings.Turrets, 0, 31);
-        Debug.Log("Run " + (RunCounter.Completed + 1) + " started with layout seed " + seed + ".");
+        if (runLevel.Value <= 0)
+        {
+            levelsInRun.Value = Mathf.Clamp(DevSettings.LevelsPerRun, 1, 10);
+            bankedScore.Value = 0;
+            runLevel.Value = 1;
+        }
+
+        int level = runLevel.Value;
+        int turrets = Mathf.Clamp(DevSettings.Turrets + (DevSettings.Turrets > 0 ? (level - 1) / 2 : 0), 0, 31);
+        int seed = (Random.Range(1, int.MaxValue >> 11) << 11) | (Mathf.Min(level, 15) << 7) | (DevSettings.LowGravityMode << 5) | turrets;
+        Debug.Log("Run " + (RunCounter.Completed + 1) + ", level " + level + " of " + levelsInRun.Value + " started with layout seed " + seed + ".");
         activeSeed.Value = seed;
+        BannerRpc("LEVEL " + level + " OF " + levelsInRun.Value);
     }
 
     public void EndRun(bool completed)
@@ -76,9 +98,19 @@ public class RunDirector : NetworkBehaviour
             }
         }
 
-        int finalScore = MissionState.Instance != null ? MissionState.Instance.Score : 0;
-        if (completed)
+        int levelScore = MissionState.Instance != null ? MissionState.Instance.Score : 0;
+        int finalScore = bankedScore.Value + levelScore;
+        if (completed && runLevel.Value < levelsInRun.Value)
         {
+            bankedScore.Value = finalScore;
+            Debug.Log("Level " + runLevel.Value + " cleared. Run score so far: " + finalScore + ".");
+            BannerRpc("LEVEL " + runLevel.Value + " CLEARED!  Run score " + finalScore + ".  Launch when ready for level " + (runLevel.Value + 1) + ".");
+            runLevel.Value++;
+        }
+        else if (completed)
+        {
+            BannerRpc("RUN COMPLETE!  All " + levelsInRun.Value + " levels.  Final score " + finalScore + ".");
+            runLevel.Value = 0;
             RunCounter.AddCompletedRun();
             runsCompleted.Value = RunCounter.Completed;
             if (ShopNet.Instance != null)
@@ -95,6 +127,8 @@ public class RunDirector : NetworkBehaviour
             }
 
             Debug.Log("Everyone is down. Back to the ship.");
+            BannerRpc("RUN OVER.  Everyone went down on level " + runLevel.Value + ".  Final score " + finalScore + " (half goes to the shop).");
+            runLevel.Value = 0;
         }
 
         if (MissionState.Instance != null)
@@ -113,6 +147,69 @@ public class RunDirector : NetworkBehaviour
         }
 
         activeSeed.Value = 0;
+    }
+
+    public void AbandonRun()
+    {
+        if (!IsServer || RunInProgress || runLevel.Value <= 0)
+        {
+            return;
+        }
+
+        if (ShopNet.Instance != null)
+        {
+            ShopNet.Instance.ServerRunEnded(false, bankedScore.Value, RunCounter.Completed);
+        }
+
+        BannerRpc("Run abandoned. Banked score " + bankedScore.Value + " (half goes to the shop).");
+        runLevel.Value = 0;
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void RequestAbandonRpc()
+    {
+        AbandonRun();
+    }
+
+    [Rpc(SendTo.Everyone)]
+    private void BannerRpc(string text)
+    {
+        banner = text;
+        bannerTimer = 7f;
+    }
+
+    private void Update()
+    {
+        if (bannerTimer > 0f)
+        {
+            bannerTimer -= Time.deltaTime;
+        }
+    }
+
+    private void OnGUI()
+    {
+        if (!IsSpawned)
+        {
+            return;
+        }
+
+        hudStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 16, fontStyle = FontStyle.Bold };
+        bannerStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 26, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+        hudStyle.normal.textColor = new Color(1f, 0.85f, 0.4f);
+        bannerStyle.normal.textColor = Color.white;
+        if (runLevel.Value > 0)
+        {
+            string text = (RunInProgress ? "LEVEL " : "NEXT: LEVEL ") + runLevel.Value + " / " + levelsInRun.Value + "   Run score: " + bankedScore.Value;
+            GUI.Label(new Rect(Screen.width - 420f, 12f, 410f, 26f), text, hudStyle);
+        }
+
+        if (bannerTimer > 0f && !string.IsNullOrEmpty(banner))
+        {
+            Color old = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, Mathf.Clamp01(bannerTimer));
+            GUI.Label(new Rect(0f, Screen.height * 0.22f, Screen.width, 40f), banner, bannerStyle);
+            GUI.color = old;
+        }
     }
 
     public void ReportSideItemCollected(int index, int points)

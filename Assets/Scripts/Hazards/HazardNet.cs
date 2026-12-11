@@ -845,7 +845,7 @@ public class HazardNet : NetworkBehaviour
         int mineIndex = 0;
         foreach (bool deep in new[] { false, true })
         {
-            int explosive = deep ? 5 : 3;
+            int explosive = (deep ? 5 : 3) + (FacilityGenerator.CurrentLevel - 1) / (deep ? 1 : 2);
             int mystery = deep ? 2 : 2;
             for (int i = 0; i < explosive + mystery; i++)
             {

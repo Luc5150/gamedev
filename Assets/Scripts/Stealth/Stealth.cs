@@ -186,7 +186,7 @@ public static class Stealth
     {
         FacilityGenerator generator = FacilityGenerator.Instance;
         bool deep = generator != null && generator.Layout != null && generator.Layout.IsDeep(enemyPosition);
-        float value = deep ? DeepPerception : 1f;
+        float value = (deep ? DeepPerception : 1f) * (1f + 0.08f * (FacilityGenerator.CurrentLevel - 1));
         if (MissionState.Instance != null && MissionState.Instance.PartCollected)
         {
             value *= 1.15f;
