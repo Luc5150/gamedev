@@ -9,14 +9,11 @@ public class PlayerHealth : NetworkBehaviour
 
     [SerializeField] private int maxHits = 5;
     [SerializeField] private float invincibleTime = 1f;
-    [SerializeField] private Transform bodyVisual;
 
     private readonly NetworkVariable<int> hitsLeft = new NetworkVariable<int>(5);
     private readonly NetworkVariable<bool> ghost = new NetworkVariable<bool>(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
     private float invincibleTimer;
     private PlayerMotor motor;
-    private Vector3 bodyStandingPosition;
-    private Quaternion bodyStandingRotation;
 
     public static IReadOnlyList<PlayerHealth> All => all;
     public int MaxHits => maxHits;
@@ -47,11 +44,6 @@ public class PlayerHealth : NetworkBehaviour
     private void Awake()
     {
         motor = GetComponent<PlayerMotor>();
-        if (bodyVisual != null)
-        {
-            bodyStandingPosition = bodyVisual.localPosition;
-            bodyStandingRotation = bodyVisual.localRotation;
-        }
     }
 
     public override void OnNetworkSpawn()
@@ -162,22 +154,6 @@ public class PlayerHealth : NetworkBehaviour
         if (motor != null)
         {
             motor.Frozen = down;
-        }
-
-        if (bodyVisual == null)
-        {
-            return;
-        }
-
-        if (down)
-        {
-            bodyVisual.localPosition = new Vector3(bodyStandingPosition.x, 0.45f, bodyStandingPosition.z);
-            bodyVisual.localRotation = Quaternion.Euler(90f, 0f, 0f);
-        }
-        else
-        {
-            bodyVisual.localPosition = bodyStandingPosition;
-            bodyVisual.localRotation = bodyStandingRotation;
         }
     }
 }

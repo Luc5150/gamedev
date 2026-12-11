@@ -38,6 +38,9 @@ public class PlayerMelee : NetworkBehaviour
     private float cooldownTimer;
     private float lastServerSwingTime = -10f;
     private PlayerHealth health;
+    private PlayerMotor motor;
+    private MechBody mech;
+    private readonly HashSet<MechBody> mechsHit = new HashSet<MechBody>();
     private float swingTimer;
     private int shownTier = -1;
 
@@ -107,14 +110,23 @@ public class PlayerMelee : NetworkBehaviour
         }
 
         health = GetComponent<PlayerHealth>();
+        motor = GetComponent<PlayerMotor>();
+        mech = GetComponent<MechBody>();
     }
+
+    private bool ArmReady => (mech == null || !mech.RightArmMissing) && (motor == null || !motor.IsKnockedDown);
 
     private void Update()
     {
         cooldownTimer -= Time.deltaTime;
         ShowTier(CurrentTier);
 
-        bool canAttack = IsOwner && input != null && input.enabled && (health == null || !health.IsDown);
+        if (weaponPivot != null && weaponPivot.gameObject.activeSelf != (mech == null || !mech.RightArmMissing))
+        {
+            weaponPivot.gameObject.SetActive(mech == null || !mech.RightArmMissing);
+        }
+
+        bool canAttack = IsOwner && input != null && input.enabled && (health == null || !health.IsDown) && ArmReady;
         if (canAttack && input.Current.Attack && cooldownTimer <= 0f)
         {
             cooldownTimer = cooldown;
@@ -145,7 +157,7 @@ public class PlayerMelee : NetworkBehaviour
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
     private void SwingRpc(Vector3 origin, Vector3 forward)
     {
-        if (Time.time - lastServerSwingTime < cooldown * 0.8f || (health != null && health.IsDown))
+        if (Time.time - lastServerSwingTime < cooldown * 0.8f || (health != null && health.IsDown) || (mech != null && mech.RightArmMissing))
         {
             return;
         }
@@ -178,8 +190,23 @@ public class PlayerMelee : NetworkBehaviour
         Collider[] hits = Physics.OverlapSphere(center, hitRadius, ~0, QueryTriggerInteraction.Ignore);
 
         enemiesHit.Clear();
+        mechsHit.Clear();
         foreach (Collider hit in hits)
         {
+            MechBody teammate = hit.GetComponentInParent<MechBody>();
+            if (teammate != null)
+            {
+                if (teammate != mech && mechsHit.Add(teammate))
+                {
+                    Vector3 shove = teammate.transform.position - transform.position;
+                    shove.y = 0f;
+                    shove = shove.sqrMagnitude > 0.001f ? shove.normalized : transform.forward;
+                    teammate.ServerShove(shove * tier.knockbackSpeed * 0.45f + Vector3.up * 3f, CurrentTier >= tiers.Length - 1);
+                }
+
+                continue;
+            }
+
             Turret turret = hit.GetComponentInParent<Turret>();
             if (turret != null)
             {

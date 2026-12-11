@@ -34,6 +34,7 @@ public class PlayerTools : NetworkBehaviour
 
     private PlayerHealth health;
     private PlayerMotor motor;
+    private MechBody mech;
 
     private LineRenderer beam;
     private Transform impact;
@@ -62,12 +63,13 @@ public class PlayerTools : NetworkBehaviour
         return element != Element.None && (SlotElement(0) == element || SlotElement(1) == element);
     }
 
-    private bool Blocked => (health != null && health.IsDown) || (motor != null && (motor.IsGhost || motor.Frozen));
+    private bool Blocked => (health != null && health.IsDown) || (motor != null && (motor.IsGhost || motor.Frozen || motor.IsKnockedDown)) || (mech != null && mech.LeftArmMissing);
 
     private void Awake()
     {
         health = GetComponent<PlayerHealth>();
         motor = GetComponent<PlayerMotor>();
+        mech = GetComponent<MechBody>();
         if (input == null)
         {
             input = GetComponent<PlayerInputReader>();
@@ -331,7 +333,7 @@ public class PlayerTools : NetworkBehaviour
 
     private void UpdateHandTool()
     {
-        Element element = IsSpawned ? Selected : Element.None;
+        Element element = IsSpawned && (mech == null || !mech.LeftArmMissing) ? Selected : Element.None;
         if (element == shownHandElement)
         {
             return;

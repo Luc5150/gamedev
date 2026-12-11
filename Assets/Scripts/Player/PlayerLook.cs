@@ -8,6 +8,7 @@ public class PlayerLook : MonoBehaviour
     [SerializeField] private float maxPitch = 89f;
 
     private float pitch;
+    private PlayerMotor motor;
 
     private void Awake()
     {
@@ -15,6 +16,8 @@ public class PlayerLook : MonoBehaviour
         {
             input = GetComponent<PlayerInputReader>();
         }
+
+        motor = GetComponent<PlayerMotor>();
     }
 
     private void Update()
@@ -27,6 +30,7 @@ public class PlayerLook : MonoBehaviour
         Vector2 look = input.Current.Look;
         transform.Rotate(0f, look.x, 0f, Space.Self);
         pitch = Mathf.Clamp(pitch - look.y, minPitch, maxPitch);
-        cameraRoot.localRotation = Quaternion.Euler(pitch, 0f, 0f);
+        float roll = motor != null ? motor.CameraRoll : 0f;
+        cameraRoot.localRotation = Quaternion.Euler(pitch, 0f, roll);
     }
 }

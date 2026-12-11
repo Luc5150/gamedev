@@ -85,6 +85,11 @@ public class RunDirector : NetworkBehaviour
         foreach (PlayerHealth player in PlayerHealth.All)
         {
             player.ReviveFull();
+            MechBody mech = player.GetComponent<MechBody>();
+            if (mech != null)
+            {
+                mech.ServerRepair();
+            }
         }
 
         activeSeed.Value = 0;

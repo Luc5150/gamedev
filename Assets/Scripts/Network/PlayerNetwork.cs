@@ -31,6 +31,7 @@ public class PlayerNetwork : NetworkBehaviour
     public static IReadOnlyList<PlayerNetwork> All => all;
     public int PlayerIndex => Mathf.Max(0, playerIndex.Value);
     public PlayerMotor Motor => motor;
+    public bool SlidingSynced => sliding.Value;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()
@@ -43,7 +44,7 @@ public class PlayerNetwork : NetworkBehaviour
     {
         motor = GetComponent<PlayerMotor>();
         networkTransform = GetComponent<NetworkTransform>();
-        Transform body = transform.Find("Body");
+        Transform body = transform.Find("Mech/Body");
         bodyRenderer = body != null ? body.GetComponent<Renderer>() : null;
     }
 
@@ -60,7 +61,6 @@ public class PlayerNetwork : NetworkBehaviour
         }
 
         playerIndex.OnValueChanged += OnIndexChanged;
-        sliding.OnValueChanged += OnSlidingChanged;
         RefreshName();
 
         bool mine = IsOwner;
@@ -129,7 +129,6 @@ public class PlayerNetwork : NetworkBehaviour
     public override void OnNetworkDespawn()
     {
         playerIndex.OnValueChanged -= OnIndexChanged;
-        sliding.OnValueChanged -= OnSlidingChanged;
         all.Remove(this);
         if (Local == this)
         {
@@ -184,18 +183,6 @@ public class PlayerNetwork : NetworkBehaviour
         }
 
         return ShipHub.SpotFor(PlayerIndex);
-    }
-
-    private void OnSlidingChanged(bool previous, bool current)
-    {
-        Transform body = bodyRenderer != null ? bodyRenderer.transform : null;
-        if (body == null || motor == null || motor.IsDown || IsOwner)
-        {
-            return;
-        }
-
-        body.localPosition = current ? new Vector3(0f, 0.55f, -0.2f) : new Vector3(0f, 1f, 0f);
-        body.localRotation = current ? Quaternion.Euler(-65f, 0f, 0f) : Quaternion.identity;
     }
 
     private void OnIndexChanged(int previous, int current)
