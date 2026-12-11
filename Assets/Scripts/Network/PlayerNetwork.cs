@@ -174,6 +174,20 @@ public class PlayerNetwork : NetworkBehaviour
         }
     }
 
+    public void TeleportOwner(Vector3 position)
+    {
+        if (!IsOwner)
+        {
+            return;
+        }
+
+        motor.Teleport(position, transform.eulerAngles.y);
+        if (networkTransform != null && networkTransform.IsSpawned && networkTransform.CanCommitToTransform)
+        {
+            networkTransform.Teleport(transform.position, transform.rotation, transform.localScale);
+        }
+    }
+
     private Pose CurrentSpawnSpot()
     {
         bool inRun = RunDirector.Instance != null && RunDirector.Instance.RunInProgress;

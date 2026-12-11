@@ -10,6 +10,10 @@ public static class DevSettings
     public const int DefaultSlimes = 2;
     public const int DefaultStalkers = 1;
     public const int DefaultTurrets = 5;
+    public const int DefaultBrutes = 2;
+    public const int DefaultSpiders = 1;
+    public const int DefaultMeatballs = 2;
+    public const int DefaultGrabbers = 2;
     public const float DefaultEnemyShove = 7f;
     public const float DefaultKnockdownSeconds = 1.4f;
     public const float DefaultRamKnockdownSpeed = 9f;
@@ -57,6 +61,30 @@ public static class DevSettings
     {
         get => PlayerPrefs.GetInt("Dev_Stalkers", DefaultStalkers);
         set => PlayerPrefs.SetInt("Dev_Stalkers", Mathf.Clamp(value, 0, 10));
+    }
+
+    public static int Brutes
+    {
+        get => PlayerPrefs.GetInt("Dev_Brutes", DefaultBrutes);
+        set => PlayerPrefs.SetInt("Dev_Brutes", Mathf.Clamp(value, 0, 10));
+    }
+
+    public static int Spiders
+    {
+        get => PlayerPrefs.GetInt("Dev_Spiders", DefaultSpiders);
+        set => PlayerPrefs.SetInt("Dev_Spiders", Mathf.Clamp(value, 0, 6));
+    }
+
+    public static int Meatballs
+    {
+        get => PlayerPrefs.GetInt("Dev_Meatballs", DefaultMeatballs);
+        set => PlayerPrefs.SetInt("Dev_Meatballs", Mathf.Clamp(value, 0, 10));
+    }
+
+    public static int Grabbers
+    {
+        get => PlayerPrefs.GetInt("Dev_Grabbers", DefaultGrabbers);
+        set => PlayerPrefs.SetInt("Dev_Grabbers", Mathf.Clamp(value, 0, 6));
     }
 
     public static int Turrets
@@ -116,6 +144,10 @@ public static class DevSettings
         Slimes = DefaultSlimes;
         Stalkers = DefaultStalkers;
         Turrets = DefaultTurrets;
+        Brutes = DefaultBrutes;
+        Spiders = DefaultSpiders;
+        Meatballs = DefaultMeatballs;
+        Grabbers = DefaultGrabbers;
         CaveBrightness = DefaultCaveBrightness;
         PlayerPrefs.Save();
     }

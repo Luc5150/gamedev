@@ -23,6 +23,7 @@ public class PlayerInputReader : MonoBehaviour
     private InputAction lockCursorAction;
 
     public static System.Func<bool> PointerOverMenu;
+    public static bool ExtraMenuOpen;
 
     public PlayerInputState Current { get; private set; }
 
@@ -109,7 +110,7 @@ public class PlayerInputReader : MonoBehaviour
         {
             LockCursor(false);
         }
-        else if (lockCursorAction.WasPressedThisFrame() && Cursor.lockState != CursorLockMode.Locked && (PointerOverMenu == null || !PointerOverMenu()))
+        else if (lockCursorAction.WasPressedThisFrame() && Cursor.lockState != CursorLockMode.Locked && !ExtraMenuOpen && (PointerOverMenu == null || !PointerOverMenu()))
         {
             LockCursor(true);
         }
@@ -154,7 +155,7 @@ public class PlayerInputReader : MonoBehaviour
         }
     }
 
-    private static void LockCursor(bool locked)
+    public static void LockCursor(bool locked)
     {
         Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
         Cursor.visible = !locked;

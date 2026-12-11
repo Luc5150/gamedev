@@ -42,6 +42,17 @@ public class MissionState : NetworkBehaviour
         }
 
         partCollected.Value = true;
+        if (HazardNet.Instance != null)
+        {
+            foreach (ShipPartPickup part in ShipPartPickup.All)
+            {
+                if (part != null)
+                {
+                    HazardNet.Instance.ServerPartGrabbed(part.transform.position);
+                    break;
+                }
+            }
+        }
         Debug.Log("Ship part collected. Enemies are now faster! Bring it back to the flag.");
     }
 

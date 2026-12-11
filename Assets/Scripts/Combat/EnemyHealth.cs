@@ -28,6 +28,7 @@ public class EnemyHealth : NetworkBehaviour
     public bool IsDead => !alive.Value;
     public Vector3 SpawnPosition => spawnPosition;
     public event System.Action Died;
+    public event System.Action Hurt;
 
     public void ConfigureAsSplitChild(int health, int points)
     {
@@ -98,6 +99,7 @@ public class EnemyHealth : NetworkBehaviour
         }
 
         currentHealth = Mathf.Max(0, currentHealth - amount);
+        Hurt?.Invoke();
 
         if (currentHealth <= 0)
         {

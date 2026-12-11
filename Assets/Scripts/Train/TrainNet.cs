@@ -4,7 +4,6 @@ using UnityEngine;
 public class TrainNet : NetworkBehaviour
 {
     private const float SnapshotInterval = 0.2f;
-    private const float OreInterval = 0.1f;
 
     private readonly NetworkVariable<bool> running = new NetworkVariable<bool>(false);
     private readonly NetworkVariable<int> direction = new NetworkVariable<int>(1);
@@ -12,7 +11,6 @@ public class TrainNet : NetworkBehaviour
     private readonly NetworkVariable<float> acceleration = new NetworkVariable<float>(TrainSettings.DefaultAcceleration);
 
     private float snapshotTimer;
-    private float oreTimer;
 
     public static TrainNet Instance { get; private set; }
 
@@ -65,19 +63,6 @@ public class TrainNet : NetworkBehaviour
             snapshotTimer = SnapshotInterval;
             SnapshotRpc(train.Position, train.Speed, NetworkManager.ServerTime.Time);
         }
-
-        oreTimer -= Time.deltaTime;
-        if (oreTimer <= 0f)
-        {
-            oreTimer = OreInterval;
-            for (int i = 0; i < train.OreCount; i++)
-            {
-                if (train.OreNeedsSync(i, out Vector3 position, out Quaternion rotation))
-                {
-                    OreRpc((byte)i, position, rotation);
-                }
-            }
-        }
     }
 
     public void ServerResetForRun()
@@ -99,7 +84,6 @@ public class TrainNet : NetworkBehaviour
         }
 
         running.Value = false;
-        direction.Value = -direction.Value;
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
@@ -114,10 +98,22 @@ public class TrainNet : NetworkBehaviour
         bool next = !running.Value;
         if (next && train.AtEnd(direction.Value))
         {
-            direction.Value = -direction.Value;
+            return;
         }
 
         running.Value = next;
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void FlipRpc()
+    {
+        TeamTrain train = TeamTrain.Current;
+        if (train == null || running.Value || Mathf.Abs(train.Speed) > 0.05f)
+        {
+            return;
+        }
+
+        direction.Value = -direction.Value;
     }
 
     [Rpc(SendTo.NotServer, Delivery = RpcDelivery.Unreliable)]
@@ -143,49 +139,6 @@ public class TrainNet : NetworkBehaviour
         if (TeamTrain.Current != null)
         {
             TeamTrain.Current.ApplyRemoteRider(playerObjectId, car, local);
-        }
-    }
-
-    public void SendHold(int ore, Vector3 target)
-    {
-        if (IsSpawned)
-        {
-            HoldRpc((byte)ore, target);
-        }
-    }
-
-    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone, Delivery = RpcDelivery.Unreliable)]
-    private void HoldRpc(byte ore, Vector3 target, RpcParams rpcParams = default)
-    {
-        if (TeamTrain.Current != null)
-        {
-            TeamTrain.Current.ServerHold(ore, rpcParams.Receive.SenderClientId, target);
-        }
-    }
-
-    [Rpc(SendTo.NotServer, Delivery = RpcDelivery.Unreliable)]
-    private void OreRpc(byte ore, Vector3 position, Quaternion rotation)
-    {
-        if (TeamTrain.Current != null)
-        {
-            TeamTrain.Current.ApplyOrePose(ore, position, rotation);
-        }
-    }
-
-    public void SendStow(int ore, Vector3 localPosition, Quaternion localRotation)
-    {
-        if (IsServer && IsSpawned)
-        {
-            StowRpc((byte)ore, localPosition, localRotation);
-        }
-    }
-
-    [Rpc(SendTo.NotServer)]
-    private void StowRpc(byte ore, Vector3 localPosition, Quaternion localRotation)
-    {
-        if (TeamTrain.Current != null)
-        {
-            TeamTrain.Current.ApplyStow(ore, localPosition, localRotation);
         }
     }
 }

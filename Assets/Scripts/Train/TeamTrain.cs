@@ -9,9 +9,9 @@ public class TeamTrain : MonoBehaviour
     public const float CarGap = 0.6f;
     public const float CarWidth = 3f;
     public const float FloorTop = 1.15f;
-    public const int OrePerRun = 6;
+    public const float TrainLength = CarCount * CarLength + (CarCount - 1) * CarGap;
 
-    private const int CargoCar = 0;
+    private const int CargoIndex = 0;
     private const int PassengerCar = 1;
     private const int LocoCar = 2;
     private const float RearMargin = 3.4f;
@@ -19,13 +19,9 @@ public class TeamTrain : MonoBehaviour
     private const float BogieInset = 1.3f;
     private const float LeverReach = 2.2f;
     private const float PromptRange = 4.5f;
-    private const float DragReach = 3.5f;
-    private const float HoldTimeout = 0.35f;
-    private const float HoldSendInterval = 0.05f;
+    private const float GateClearance = 2f;
     private const float RiderSendInterval = 1f / 15f;
     private const float RemoteRiderTimeout = 0.6f;
-    private const float Spring = 25f;
-    private const float Damping = 7f;
     private const float RampLength = 2f;
     private const float RampDownAngle = -21.4f;
     private const float RampUpAngle = 80f;
@@ -34,32 +30,30 @@ public class TeamTrain : MonoBehaviour
     private static readonly Color PassengerColor = new Color(0.22f, 0.52f, 0.58f);
     private static readonly Color CargoColor = new Color(0.46f, 0.48f, 0.52f);
     private static readonly Color TrimColor = new Color(0.18f, 0.18f, 0.2f);
-    private static readonly Color OreColor = new Color(1f, 0.55f, 0.15f);
     private static readonly Color GoColor = new Color(0.25f, 1f, 0.35f);
     private static readonly Color StopColor = new Color(1f, 0.25f, 0.2f);
 
+    public class Gate
+    {
+        public float S;
+        public int Required;
+        public bool Door;
+        public Transform Mover;
+        public Renderer Lamp;
+        public TextMesh Sign;
+        public float Open01;
+        public string ShownText;
+    }
+
     private class Lever
     {
+        public bool Direction;
         public int Car;
         public Transform Stand;
         public Transform Handle;
         public Renderer Lamp;
         public TextMesh Prompt;
         public string ShownText;
-    }
-
-    private class Ore
-    {
-        public Transform Root;
-        public Rigidbody Body;
-        public Light Glow;
-        public TextMesh Prompt;
-        public bool Stowed;
-        public Vector3 NetPosition;
-        public Quaternion NetRotation;
-        public bool WasAwake;
-        public readonly Dictionary<ulong, Vector3> HoldTargets = new Dictionary<ulong, Vector3>();
-        public readonly Dictionary<ulong, float> HoldTimes = new Dictionary<ulong, float>();
     }
 
     private class RemoteRider
@@ -78,7 +72,7 @@ public class TeamTrain : MonoBehaviour
     private readonly Dictionary<Rigidbody, int> carBodies = new Dictionary<Rigidbody, int>();
     private readonly bool[] carOutdoors = new bool[CarCount];
     private readonly List<Lever> levers = new List<Lever>();
-    private readonly List<Ore> ores = new List<Ore>();
+    private readonly List<Gate> gates = new List<Gate>();
     private readonly Dictionary<ulong, RemoteRider> remoteRiders = new Dictionary<ulong, RemoteRider>();
     private readonly Dictionary<EnemyChaser, float> recentHits = new Dictionary<EnemyChaser, float>();
     private readonly Collider[] overlapBuffer = new Collider[32];
@@ -96,25 +90,30 @@ public class TeamTrain : MonoBehaviour
     private Light headlight;
     private Light taillight;
     private TextMesh cargoLabel;
-    private int stowedCount;
+    private int stowedOre;
+    private int stowedItems;
+    private int totalOre;
+    private float noiseTimer;
+    private TextMesh midpointSign;
     private Material goLamp;
     private Material stopLamp;
     private AudioSource engineSound;
     private bool soundedRunning;
     private bool leverSoundReady;
+    private bool leverHeld;
 
     private int ridingCar = -1;
     private Vector3 riderLocal;
     private float riderYaw;
     private float riderSendTimer;
     private bool riderAnnounced;
-    private int heldOre = -1;
-    private float holdDistance;
-    private float holdSendTimer;
 
     public float Position => position;
     public float Speed => speed;
-    public int OreCount => ores.Count;
+    public int StowedOre => stowedOre;
+    public int TotalOre { get => totalOre; set { totalOre = value; UpdateCargoLabel(); } }
+    public Transform CargoCar => cars[CargoIndex];
+    public bool PastMidpoint => gates.Count > 1 && position + TrainLength > gates[gates.Count - 1].S + 1f;
     public bool Running => TrainNet.Instance != null && TrainNet.Instance.IsSpawned ? TrainNet.Instance.Running : localRunning;
     public int Direction => TrainNet.Instance != null && TrainNet.Instance.IsSpawned ? TrainNet.Instance.Direction : localDirection;
     private float TopSpeed => TrainNet.Instance != null && TrainNet.Instance.IsSpawned ? TrainNet.Instance.TopSpeed : TrainSettings.TopSpeed;
@@ -184,7 +183,7 @@ public class TeamTrain : MonoBehaviour
 
         PlaceCars();
         Physics.SyncTransforms();
-        SpawnOre(seed);
+        BuildGates();
         UpdateCargoLabel();
     }
 
@@ -223,12 +222,12 @@ public class TeamTrain : MonoBehaviour
             Part(t, "CouplerFront", new Vector3(0f, 0.8f, half + 0.14f), new Vector3(0.24f, 0.2f, 0.28f), trim, false);
         }
 
-        if (index != CargoCar)
+        if (index != CargoIndex)
         {
             Part(t, "CouplerBack", new Vector3(0f, 0.8f, -half - 0.14f), new Vector3(0.24f, 0.2f, 0.28f), trim, false);
         }
 
-        if (index == CargoCar)
+        if (index == CargoIndex)
         {
             BuildCargo(t, paint, trim);
         }
@@ -264,7 +263,7 @@ public class TeamTrain : MonoBehaviour
         rampPivot.localRotation = Quaternion.Euler(RampDownAngle, 0f, 0f);
         Part(rampPivot, "Ramp", new Vector3(0f, -0.06f, -RampLength * 0.5f), new Vector3(2.4f, 0.12f, RampLength), trim, true);
 
-        AddLever(t, CargoCar, new Vector3(-1.1f, FloorTop, half - 0.45f), trim);
+        AddLever(t, CargoIndex, new Vector3(-1.1f, FloorTop, half - 0.45f), trim);
 
         cargoLabel = Label(t, "CargoLabel", new Vector3(0f, wallTop + 0.45f, half - 0.1f), Quaternion.LookRotation(Vector3.forward), 0.05f, new Color(1f, 0.8f, 0.35f));
         taillight = AddSpot(t, new Vector3(0f, FloorTop + 0.6f, -half - 0.2f), Quaternion.LookRotation(Vector3.back));
@@ -317,6 +316,7 @@ public class TeamTrain : MonoBehaviour
         Part(t, "HeadlampFront", new Vector3(0f, 2.3f, hoodFront + 0.03f), new Vector3(0.6f, 0.4f, 0.1f), lamp, false);
 
         AddLever(t, LocoCar, new Vector3(0.6f, FloorTop, 0.05f), trim);
+        AddLever(t, LocoCar, new Vector3(-0.6f, FloorTop, 0.05f), trim).Direction = true;
         engineSound = GameSounds.AddLoop(t.gameObject, GameSounds.TrainEngine);
         headlight = AddSpot(t, new Vector3(0f, 2.3f, hoodFront + 0.3f), Quaternion.LookRotation(new Vector3(0f, -0.12f, 1f)));
 
@@ -349,7 +349,7 @@ public class TeamTrain : MonoBehaviour
         return light;
     }
 
-    private void AddLever(Transform car, int carIndex, Vector3 basePosition, Material trim)
+    private Lever AddLever(Transform car, int carIndex, Vector3 basePosition, Material trim)
     {
         Transform stand = Part(car, "LeverStand", basePosition + Vector3.up * 0.45f, new Vector3(0.22f, 1f, 0.22f), trim, true).transform;
         GameObject pivot = new GameObject("LeverPivot");
@@ -358,7 +358,9 @@ public class TeamTrain : MonoBehaviour
         Part(pivot.transform, "LeverHandle", new Vector3(0f, 0.3f, 0f), new Vector3(0.07f, 0.6f, 0.07f), trim, false);
         Renderer lamp = Part(car, "LeverLamp", basePosition + Vector3.up * 1.0f + Vector3.right * 0.15f, new Vector3(0.1f, 0.14f, 0.14f), StateMaterial(false), false).GetComponent<Renderer>();
         TextMesh prompt = Label(car, "LeverPrompt", basePosition + Vector3.up * 1.85f, Quaternion.identity, 0.03f, Color.white);
-        levers.Add(new Lever { Car = carIndex, Stand = stand, Handle = pivot.transform, Lamp = lamp, Prompt = prompt });
+        Lever lever = new Lever { Car = carIndex, Stand = stand, Handle = pivot.transform, Lamp = lamp, Prompt = prompt };
+        levers.Add(lever);
+        return lever;
     }
 
     private static Material StateMaterial(bool going)
@@ -418,105 +420,6 @@ public class TeamTrain : MonoBehaviour
         return label;
     }
 
-    private void SpawnOre(int seed)
-    {
-        System.Random random = new System.Random(seed ^ 0x2f1a6b);
-        List<CavernChamber> chambers = new List<CavernChamber>();
-        foreach (CavernChamber chamber in layout.Chambers)
-        {
-            if (chamber != layout.Mouth && chamber != layout.Exit)
-            {
-                chambers.Add(chamber);
-            }
-        }
-
-        if (chambers.Count == 0)
-        {
-            return;
-        }
-
-        CavernLayout.Shuffle(chambers, random);
-        Material oreMaterial = ElementalPuzzles.Tinted(OreColor, "Train_Ore");
-        oreMaterial.EnableKeyword("_EMISSION");
-        oreMaterial.SetColor("_EmissionColor", OreColor * 0.6f);
-        Vector3 halfExtents = new Vector3(0.6f, 0.5f, 0.6f);
-
-        for (int i = 0; i < OrePerRun; i++)
-        {
-            CavernChamber chamber = chambers[i % chambers.Count];
-            for (int attempt = 0; attempt < 40; attempt++)
-            {
-                float angle = (float)random.NextDouble() * Mathf.PI * 2f;
-                float distance = Mathf.Lerp(0.15f, 0.7f, (float)random.NextDouble()) * chamber.RadiusAtAngle(angle);
-                Vector2 spot = chamber.Center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * distance;
-                Vector3 point = new Vector3(spot.x, layout.SampleFloor(spot) + 0.65f, spot.y);
-                if (!layout.IsOpenAt(spot) || track.DistanceTo(point, out _) < 5f || Physics.CheckBox(point, halfExtents, Quaternion.identity, ~0, QueryTriggerInteraction.Ignore) || TooCloseToOre(point))
-                {
-                    continue;
-                }
-
-                ores.Add(BuildOre(point, Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), oreMaterial, ores.Count));
-                break;
-            }
-        }
-    }
-
-    private bool TooCloseToOre(Vector3 point)
-    {
-        foreach (Ore ore in ores)
-        {
-            if ((ore.Root.position - point).sqrMagnitude < 9f)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private Ore BuildOre(Vector3 point, Quaternion rotation, Material material, int index)
-    {
-        GameObject root = new GameObject("MoonOre_" + index);
-        root.transform.SetParent(transform, false);
-        root.transform.SetPositionAndRotation(point, rotation);
-        BoxCollider box = root.AddComponent<BoxCollider>();
-        box.size = new Vector3(0.9f, 0.7f, 0.8f);
-        Part(root.transform, "OreChunk", Vector3.zero, new Vector3(0.9f, 0.7f, 0.8f), material, false);
-        GameObject bump = Part(root.transform, "OreChunk", new Vector3(0.2f, 0.3f, -0.1f), new Vector3(0.45f, 0.4f, 0.45f), material, false);
-        bump.transform.localRotation = Quaternion.Euler(20f, 35f, 10f);
-
-        Rigidbody body = root.AddComponent<Rigidbody>();
-        body.mass = TrainSettings.OreWeight;
-        if (IsAuthority)
-        {
-            body.interpolation = RigidbodyInterpolation.Interpolate;
-            body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-        }
-        else
-        {
-            body.isKinematic = true;
-        }
-
-        GameObject glowHolder = new GameObject("OreGlow");
-        glowHolder.transform.SetParent(root.transform, false);
-        glowHolder.transform.localPosition = Vector3.up * 0.8f;
-        Light glow = glowHolder.AddComponent<Light>();
-        glow.type = LightType.Point;
-        glow.color = OreColor;
-        glow.range = 4f;
-        glow.intensity = 1.4f;
-        glow.shadows = LightShadows.None;
-        glow.renderingLayerMask = -1;
-
-        foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>())
-        {
-            renderer.renderingLayerMask = FacilityGenerator.CaveLightLayer;
-        }
-
-        TextMesh prompt = Label(transform, "OrePrompt_" + index, point + Vector3.up * 1.2f, Quaternion.identity, 0.025f, Color.white);
-        return new Ore { Root = root.transform, Body = body, Glow = glow, Prompt = prompt, NetPosition = point, NetRotation = rotation };
-    }
-
     private void Update()
     {
         if (track == null)
@@ -528,7 +431,7 @@ public class TeamTrain : MonoBehaviour
         Simulate(deltaTime);
         PlaceCars();
         AnimateParts(deltaTime);
-        SmoothRemoteOre(deltaTime);
+        AnimateGates(deltaTime);
         Physics.SyncTransforms();
 
         PlayerNetwork local = PlayerNetwork.Local;
@@ -546,83 +449,16 @@ public class TeamTrain : MonoBehaviour
         if (active && !motor.IsDown)
         {
             HandleLevers(local, deltaTime);
-            HandleDragging(local, deltaTime);
         }
         else
         {
-            heldOre = -1;
             HideLeverPrompts();
         }
 
-        UpdateOrePrompts(local);
-
         if (IsAuthority)
         {
-            CheckStowing();
             HitMonsters();
-        }
-    }
-
-    private void FixedUpdate()
-    {
-        if (track == null || !IsAuthority)
-        {
-            return;
-        }
-
-        float now = Time.time;
-        float grip = TrainSettings.Grip;
-        for (int i = 0; i < ores.Count; i++)
-        {
-            Ore ore = ores[i];
-            if (ore.Stowed)
-            {
-                continue;
-            }
-
-            Vector3 target = Vector3.zero;
-            int holders = 0;
-            List<ulong> stale = null;
-            foreach (KeyValuePair<ulong, float> hold in ore.HoldTimes)
-            {
-                if (now - hold.Value > HoldTimeout)
-                {
-                    stale ??= new List<ulong>();
-                    stale.Add(hold.Key);
-                    continue;
-                }
-
-                target += ore.HoldTargets[hold.Key];
-                holders++;
-            }
-
-            if (stale != null)
-            {
-                foreach (ulong id in stale)
-                {
-                    ore.HoldTimes.Remove(id);
-                    ore.HoldTargets.Remove(id);
-                }
-            }
-
-            Rigidbody body = ore.Body;
-            if (!Mathf.Approximately(body.mass, TrainSettings.OreWeight))
-            {
-                body.mass = TrainSettings.OreWeight;
-            }
-
-            if (holders == 0)
-            {
-                body.angularDamping = 0.05f;
-                continue;
-            }
-
-            target /= holders;
-            Vector3 wanted = (target - body.worldCenterOfMass) * Spring - body.linearVelocity * Damping - Physics.gravity;
-            Vector3 force = Vector3.ClampMagnitude(wanted * body.mass, grip * holders);
-            body.angularDamping = 4f;
-            body.WakeUp();
-            body.AddForce(force);
+            MakeEngineNoise(deltaTime);
         }
     }
 
@@ -675,7 +511,8 @@ public class TeamTrain : MonoBehaviour
         float top = TopSpeed;
         float acceleration = Acceleration;
         float target = running ? direction * top : 0f;
-        float remaining = direction > 0 ? maxPosition - position : position - minPosition;
+        float limit = ForwardLimit();
+        float remaining = direction > 0 ? limit - position : position - minPosition;
         float stopping = speed * speed / (2f * acceleration);
         if (running && speed * direction > 0f && remaining <= stopping + 0.05f)
         {
@@ -688,9 +525,9 @@ public class TeamTrain : MonoBehaviour
         pendingCorrection -= correction;
         position += speed * deltaTime + correction;
 
-        if (position >= maxPosition)
+        if (position >= limit)
         {
-            position = maxPosition;
+            position = limit;
             speed = Mathf.Min(speed, 0f);
         }
         else if (position <= minPosition)
@@ -708,14 +545,58 @@ public class TeamTrain : MonoBehaviour
             else
             {
                 localRunning = false;
-                localDirection = -localDirection;
             }
         }
     }
 
     public bool AtEnd(int direction)
     {
+        return direction > 0 ? position >= ForwardLimit() - 0.05f : position <= minPosition + 0.05f;
+    }
+
+    public bool AtTrackEnd(int direction)
+    {
         return direction > 0 ? position >= maxPosition - 0.05f : position <= minPosition + 0.05f;
+    }
+
+    private float ForwardLimit()
+    {
+        float limit = maxPosition;
+        foreach (Gate gate in gates)
+        {
+            if (stowedOre >= gate.Required)
+            {
+                continue;
+            }
+
+            float stop = gate.S - GateClearance - TrainLength;
+            if (position <= stop + 0.5f)
+            {
+                limit = Mathf.Min(limit, stop);
+                break;
+            }
+        }
+
+        return Mathf.Max(minPosition, limit);
+    }
+
+    public Gate NextClosedGate()
+    {
+        foreach (Gate gate in gates)
+        {
+            if (stowedOre < gate.Required && position <= gate.S - GateClearance - TrainLength + 0.5f)
+            {
+                return gate;
+            }
+        }
+
+        return null;
+    }
+
+    public int OreNeededAhead()
+    {
+        Gate gate = NextClosedGate();
+        return gate != null ? Mathf.Max(0, gate.Required - stowedOre) : 0;
     }
 
     public void ApplySnapshot(float serverPosition, float serverSpeed, float latency)
@@ -802,10 +683,12 @@ public class TeamTrain : MonoBehaviour
         Material lamp = running ? goLamp : stopLamp;
         foreach (Lever lever in levers)
         {
-            lever.Handle.localRotation = Quaternion.Euler(running ? 35f : -35f, 0f, 0f);
-            if (lever.Lamp.sharedMaterial != lamp)
+            bool on = lever.Direction ? direction > 0 : running;
+            lever.Handle.localRotation = Quaternion.Euler(on ? 35f : -35f, 0f, 0f);
+            Material wanted = lever.Direction ? (direction > 0 ? goLamp : stopLamp) : lamp;
+            if (lever.Lamp.sharedMaterial != wanted)
             {
-                lever.Lamp.sharedMaterial = lamp;
+                lever.Lamp.sharedMaterial = wanted;
             }
         }
     }
@@ -912,42 +795,99 @@ public class TeamTrain : MonoBehaviour
     private void HandleLevers(PlayerNetwork local, float deltaTime)
     {
         PlayerInputReader input = local.GetComponent<PlayerInputReader>();
+        PlayerCarry carry = local.GetComponent<PlayerCarry>();
         Transform eyes = local.transform.Find("CameraRoot");
         Transform view = eyes != null ? eyes : local.transform;
         Lever closest = null;
-        float closestDistance = LeverReach;
-        bool running = Running;
+        float closestDistance = PromptRange;
         foreach (Lever lever in levers)
         {
             Vector3 offset = local.transform.position - lever.Stand.position;
             float vertical = Mathf.Abs(offset.y);
             offset.y = 0f;
             float distance = offset.magnitude;
-
-            bool show = distance <= PromptRange && vertical < 3f;
-            string text = show ? (running ? "STOP TRAIN [E]" : "GO [E]") : string.Empty;
-            if (lever.ShownText != text)
-            {
-                lever.ShownText = text;
-                lever.Prompt.text = text;
-                lever.Prompt.color = running ? StopColor : GoColor;
-            }
-
-            if (show)
-            {
-                lever.Prompt.transform.rotation = Quaternion.LookRotation(lever.Prompt.transform.position - view.position);
-            }
-
-            if (distance <= closestDistance && vertical < 2.5f)
+            if (distance <= closestDistance && vertical < 3f)
             {
                 closestDistance = distance;
                 closest = lever;
             }
         }
 
-        if (closest != null && heldOre < 0 && input != null && input.enabled && input.Current.Interact && OreInView(view, local.transform, out _) < 0)
+        bool running = Running;
+        int direction = Direction;
+        foreach (Lever lever in levers)
         {
-            RequestToggle();
+            string text = string.Empty;
+            Color color = Color.white;
+            if (lever == closest)
+            {
+                if (lever.Direction)
+                {
+                    text = running || Mathf.Abs(speed) > 0.05f ? "STOP FIRST TO REVERSE" : (direction > 0 ? "GOING DEEPER\nREVERSE [E]" : "HEADING BACK\nFORWARD [E]");
+                    color = running ? new Color(0.7f, 0.7f, 0.7f) : new Color(1f, 0.8f, 0.35f);
+                }
+                else if (running)
+                {
+                    text = "STOP TRAIN [E]";
+                    color = StopColor;
+                }
+                else if (AtEnd(direction))
+                {
+                    int needed = direction > 0 ? OreNeededAhead() : 0;
+                    text = needed > 0 ? "GATE LOCKED: STOW " + needed + " MORE ORE" : "END OF TRACK\nFLIP DIRECTION LEVER";
+                    color = new Color(1f, 0.8f, 0.35f);
+                }
+                else
+                {
+                    text = "GO [E]";
+                    color = GoColor;
+                }
+            }
+
+            if (lever.ShownText != text)
+            {
+                lever.ShownText = text;
+                lever.Prompt.text = text;
+                lever.Prompt.color = color;
+            }
+
+            if (text.Length > 0)
+            {
+                lever.Prompt.transform.rotation = Quaternion.LookRotation(lever.Prompt.transform.position - view.position);
+            }
+        }
+
+        bool handsFree = carry == null || !carry.IsCarryingPlayer;
+        if (closest != null && closestDistance <= LeverReach && handsFree && input != null && input.enabled && input.Current.Interact && !leverHeld)
+        {
+            leverHeld = true;
+            if (closest.Direction)
+            {
+                RequestFlip();
+            }
+            else
+            {
+                RequestToggle();
+            }
+        }
+
+        if (input == null || !input.Current.Interact)
+        {
+            leverHeld = false;
+        }
+    }
+
+    private void RequestFlip()
+    {
+        if (Networked)
+        {
+            TrainNet.Instance.FlipRpc();
+            return;
+        }
+
+        if (!Net.IsActive && !localRunning && Mathf.Abs(speed) < 0.05f)
+        {
+            localDirection = -localDirection;
         }
     }
 
@@ -976,256 +916,10 @@ public class TeamTrain : MonoBehaviour
             bool next = !localRunning;
             if (next && AtEnd(localDirection))
             {
-                localDirection = -localDirection;
+                return;
             }
 
             localRunning = next;
-        }
-    }
-
-    private void HandleDragging(PlayerNetwork local, float deltaTime)
-    {
-        PlayerInputReader input = local.GetComponent<PlayerInputReader>();
-        bool holding = input != null && input.enabled && input.Current.InteractHeld;
-        Transform view = local.transform.Find("CameraRoot");
-        if (view == null)
-        {
-            view = local.transform;
-        }
-
-        if (!holding)
-        {
-            heldOre = -1;
-            return;
-        }
-
-        if (heldOre < 0 && input.Current.Interact)
-        {
-            int ore = OreInView(view, local.transform, out float distance);
-            if (ore >= 0)
-            {
-                heldOre = ore;
-                holdDistance = Mathf.Clamp(distance, 1.8f, 3f);
-                holdSendTimer = 0f;
-            }
-        }
-
-        if (heldOre < 0)
-        {
-            return;
-        }
-
-        Ore held = ores[heldOre];
-        if (held.Stowed || (held.Root.position - view.position).sqrMagnitude > 36f)
-        {
-            heldOre = -1;
-            return;
-        }
-
-        Vector3 target = view.position + view.forward * holdDistance;
-        holdSendTimer -= deltaTime;
-        if (holdSendTimer > 0f)
-        {
-            return;
-        }
-
-        holdSendTimer = HoldSendInterval;
-        if (Networked)
-        {
-            TrainNet.Instance.SendHold(heldOre, target);
-        }
-        else if (IsAuthority)
-        {
-            ServerHold(heldOre, 0, target);
-        }
-    }
-
-    private int OreInView(Transform view, Transform player, out float distance)
-    {
-        distance = 0f;
-        RaycastHit[] hits = Physics.RaycastAll(view.position, view.forward, DragReach, ~0, QueryTriggerInteraction.Ignore);
-        float best = float.MaxValue;
-        int found = -1;
-        foreach (RaycastHit hit in hits)
-        {
-            if (hit.collider.transform.IsChildOf(player) || hit.distance >= best)
-            {
-                continue;
-            }
-
-            best = hit.distance;
-            found = -1;
-            for (int i = 0; i < ores.Count; i++)
-            {
-                if (!ores[i].Stowed && hit.collider.transform == ores[i].Root)
-                {
-                    found = i;
-                    break;
-                }
-            }
-        }
-
-        distance = best;
-        return found;
-    }
-
-    private void UpdateOrePrompts(PlayerNetwork local)
-    {
-        Transform view = local != null ? local.transform.Find("CameraRoot") : null;
-        for (int i = 0; i < ores.Count; i++)
-        {
-            Ore ore = ores[i];
-            string text = string.Empty;
-            if (!ore.Stowed && view != null && (ore.Root.position - view.position).sqrMagnitude <= PromptRange * PromptRange)
-            {
-                text = heldOre == i ? "DRAGGING" : "MOON ORE\nhold E to drag";
-                ore.Prompt.transform.position = ore.Root.position + Vector3.up * 1.1f;
-                ore.Prompt.transform.rotation = Quaternion.LookRotation(ore.Prompt.transform.position - view.position);
-            }
-
-            if (ore.Prompt.text != text)
-            {
-                ore.Prompt.text = text;
-            }
-        }
-    }
-
-    public void ServerHold(int index, ulong clientId, Vector3 target)
-    {
-        if (!IsAuthority || index < 0 || index >= ores.Count || ores[index].Stowed)
-        {
-            return;
-        }
-
-        Ore ore = ores[index];
-        if ((ore.Root.position - target).sqrMagnitude > 36f)
-        {
-            return;
-        }
-
-        ore.HoldTargets[clientId] = target;
-        ore.HoldTimes[clientId] = Time.time;
-    }
-
-    public bool OreNeedsSync(int index, out Vector3 position, out Quaternion rotation)
-    {
-        Ore ore = ores[index];
-        position = ore.Root.position;
-        rotation = ore.Root.rotation;
-        if (ore.Stowed)
-        {
-            return false;
-        }
-
-        bool awake = !ore.Body.IsSleeping();
-        bool send = awake || ore.WasAwake;
-        ore.WasAwake = awake;
-        return send;
-    }
-
-    public void ApplyOrePose(int index, Vector3 position, Quaternion rotation)
-    {
-        if (index < 0 || index >= ores.Count || ores[index].Stowed)
-        {
-            return;
-        }
-
-        ores[index].NetPosition = position;
-        ores[index].NetRotation = rotation;
-    }
-
-    private void SmoothRemoteOre(float deltaTime)
-    {
-        if (IsAuthority)
-        {
-            return;
-        }
-
-        float blend = Mathf.Min(1f, deltaTime * 12f);
-        foreach (Ore ore in ores)
-        {
-            if (ore.Stowed)
-            {
-                continue;
-            }
-
-            ore.Root.SetPositionAndRotation(Vector3.Lerp(ore.Root.position, ore.NetPosition, blend), Quaternion.Slerp(ore.Root.rotation, ore.NetRotation, blend));
-        }
-    }
-
-    private void CheckStowing()
-    {
-        Transform cargo = cars[CargoCar];
-        float halfWidth = CarWidth * 0.5f - 0.15f;
-        float half = CarLength * 0.5f;
-        for (int i = 0; i < ores.Count; i++)
-        {
-            Ore ore = ores[i];
-            if (ore.Stowed)
-            {
-                continue;
-            }
-
-            Vector3 local = cargo.InverseTransformPoint(ore.Body.worldCenterOfMass);
-            if (Mathf.Abs(local.x) < halfWidth && local.y > FloorTop && local.y < FloorTop + 1.7f && local.z > -half && local.z < half - 0.15f)
-            {
-                Vector3 localPosition = cargo.InverseTransformPoint(ore.Root.position);
-                Quaternion localRotation = Quaternion.Inverse(cargo.rotation) * ore.Root.rotation;
-                ApplyStow(i, localPosition, localRotation);
-                if (Networked)
-                {
-                    TrainNet.Instance.SendStow(i, localPosition, localRotation);
-                }
-
-                if (MissionState.Instance != null)
-                {
-                    MissionState.Instance.AddScore(TrainSettings.OreValue);
-                }
-            }
-        }
-    }
-
-    public void ApplyStow(int index, Vector3 localPosition, Quaternion localRotation)
-    {
-        if (index < 0 || index >= ores.Count || ores[index].Stowed)
-        {
-            return;
-        }
-
-        Ore ore = ores[index];
-        ore.Stowed = true;
-        ore.HoldTargets.Clear();
-        ore.HoldTimes.Clear();
-        if (heldOre == index)
-        {
-            heldOre = -1;
-        }
-
-        if (!ore.Body.isKinematic)
-        {
-            ore.Body.linearVelocity = Vector3.zero;
-            ore.Body.angularVelocity = Vector3.zero;
-        }
-
-        ore.Body.collisionDetectionMode = CollisionDetectionMode.Discrete;
-        ore.Body.isKinematic = true;
-        ore.Body.interpolation = RigidbodyInterpolation.None;
-        ore.Root.SetParent(cars[CargoCar], false);
-        ore.Root.localPosition = localPosition;
-        ore.Root.localRotation = localRotation;
-        ore.Glow.range = 3f;
-        ore.Prompt.text = string.Empty;
-        carBodies[ore.Body] = CargoCar;
-        stowedCount++;
-        UpdateCargoLabel();
-        SetCarLayers(CargoCar, carOutdoors[CargoCar]);
-    }
-
-    private void UpdateCargoLabel()
-    {
-        if (cargoLabel != null)
-        {
-            cargoLabel.text = "CARGO  " + stowedCount + " / " + ores.Count + " ORE";
         }
     }
 
@@ -1236,7 +930,7 @@ public class TeamTrain : MonoBehaviour
             return;
         }
 
-        Transform lead = speed > 0f ? cars[LocoCar] : cars[CargoCar];
+        Transform lead = speed > 0f ? cars[LocoCar] : cars[CargoIndex];
         float sign = speed > 0f ? 1f : -1f;
         Vector3 center = lead.TransformPoint(new Vector3(0f, 1.6f, sign * (CarLength * 0.5f + 0.9f)));
         int count = Physics.OverlapBoxNonAlloc(center, new Vector3(1.8f, 1.4f, 1.1f), overlapBuffer, lead.rotation, ~0, QueryTriggerInteraction.Ignore);
@@ -1263,6 +957,218 @@ public class TeamTrain : MonoBehaviour
             {
                 health.TakeDamage(TrainSettings.HitDamage);
             }
+        }
+    }
+
+    private void BuildGates()
+    {
+        gates.Clear();
+        CavernChamber mid = layout.Midpoint;
+        float hollowS = track.Length * 0.5f;
+        if (mid != null)
+        {
+            track.DistanceTo(mid.FloorPoint(mid.Center), out hollowS);
+        }
+
+        float firstMin = minPosition + TrainLength + GateClearance + 12f;
+        float firstS = Mathf.Max(firstMin, hollowS * 0.55f);
+        float doorS = hollowS;
+        if (mid != null)
+        {
+            while (doorS < track.Length - 25f)
+            {
+                Vector3 point = track.PointAt(doorS);
+                if (new Vector2(point.x - mid.Center.x, point.z - mid.Center.y).magnitude > mid.OuterRadius + 2f)
+                {
+                    break;
+                }
+
+                doorS += 1f;
+            }
+        }
+
+        if (firstS < hollowS - 15f)
+        {
+            gates.Add(BuildGate(firstS, 2, false));
+        }
+
+        if (doorS - TrainLength - GateClearance > minPosition + 10f && doorS < maxPosition + TrainLength - 10f)
+        {
+            gates.Add(BuildGate(doorS, 4, true));
+        }
+
+        Vector3 signBase = track.PointAt(hollowS) + track.FlatRightAt(hollowS) * 3.4f;
+        midpointSign = Label(transform, "MidpointSign", signBase + Vector3.up * 4.2f, Quaternion.identity, 0.06f, new Color(1f, 0.85f, 0.4f));
+        midpointSign.text = "MIDPOINT\nTake the part back to the ship\nor push deeper for more loot";
+        Material post = ElementalPuzzles.Tinted(TrimColor, "Train_Trim");
+        GameObject pole = Part(transform, "MidpointSignPole", signBase + Vector3.up * 1.6f, new Vector3(0.15f, 3.2f, 0.15f), post, true);
+        ApplyLayers(pole.transform, TrainTrackBuilder.IsOutdoors(layout, signBase) ? FacilityGenerator.OutdoorLightLayers : FacilityGenerator.CaveLightLayer);
+    }
+
+    private Gate BuildGate(float s, int required, bool door)
+    {
+        Vector3 point = track.PointAt(s);
+        Vector3 tangent = track.TangentAt(s);
+        tangent.y = 0f;
+        GameObject root = new GameObject(door ? "DeepDoor" : "OreGate");
+        root.transform.SetParent(transform, false);
+        root.transform.SetPositionAndRotation(point, Quaternion.LookRotation(tangent.sqrMagnitude > 0.001f ? tangent.normalized : Vector3.forward, Vector3.up));
+        Material trim = ElementalPuzzles.Tinted(TrimColor, "Train_Trim");
+        Material stripe = ElementalPuzzles.Tinted(new Color(0.95f, 0.75f, 0.15f), "Train_GateStripe");
+        Gate gate = new Gate { S = s, Required = required, Door = door };
+
+        if (door)
+        {
+            GameObject mover = new GameObject("DoorMover");
+            mover.transform.SetParent(root.transform, false);
+            Part(mover.transform, "DoorPanel", new Vector3(0f, 4.2f, 0f), new Vector3(CavernLayout.RailWidth + 1.4f, 9.4f, 0.5f), trim, true);
+            Part(mover.transform, "DoorStripe", new Vector3(0f, 1.2f, -0.32f), new Vector3(CavernLayout.RailWidth + 1.2f, 0.4f, 0.1f), stripe, false);
+            gate.Mover = mover.transform;
+            gate.Lamp = Part(root.transform, "GateLamp", new Vector3(0f, 4.6f, -0.45f), new Vector3(0.5f, 0.5f, 0.2f), StateMaterial(false), false).GetComponent<Renderer>();
+            gate.Lamp.transform.SetParent(mover.transform, true);
+            gate.Sign = Label(mover.transform, "GateSign", new Vector3(0f, 2.5f, -0.4f), Quaternion.identity, 0.05f, Color.white);
+        }
+        else
+        {
+            foreach (float x in new[] { -2.6f, 2.6f })
+            {
+                Part(root.transform, "GatePost", new Vector3(x, 0.9f, 0f), new Vector3(0.35f, 1.8f, 0.35f), trim, true);
+            }
+
+            GameObject mover = new GameObject("BarrierPivot");
+            mover.transform.SetParent(root.transform, false);
+            mover.transform.localPosition = new Vector3(-2.6f, 1.75f, 0f);
+            Part(mover.transform, "BarrierArm", new Vector3(2.5f, 0f, 0f), new Vector3(4.8f, 0.22f, 0.22f), stripe, false);
+            gate.Mover = mover.transform;
+            gate.Lamp = Part(root.transform, "GateLamp", new Vector3(2.6f, 2.05f, 0f), new Vector3(0.3f, 0.3f, 0.3f), StateMaterial(false), false).GetComponent<Renderer>();
+            gate.Sign = Label(root.transform, "GateSign", new Vector3(0f, 3.1f, -0.2f), Quaternion.identity, 0.04f, Color.white);
+        }
+
+        gate.Sign.transform.localRotation = Quaternion.LookRotation(Vector3.forward);
+        ApplyLayers(root.transform, TrainTrackBuilder.IsOutdoors(layout, point) ? FacilityGenerator.OutdoorLightLayers : FacilityGenerator.CaveLightLayer);
+        return gate;
+    }
+
+    private void AnimateGates(float deltaTime)
+    {
+        goLamp ??= StateMaterial(true);
+        stopLamp ??= StateMaterial(false);
+        foreach (Gate gate in gates)
+        {
+            bool open = stowedOre >= gate.Required;
+            float before = gate.Open01;
+            gate.Open01 = Mathf.MoveTowards(gate.Open01, open ? 1f : 0f, deltaTime * (gate.Door ? 0.3f : 0.8f));
+            if (before <= 0f && gate.Open01 > 0f)
+            {
+                SynthSounds.PlayAt(gate.Door ? "rumble" : "click", gate.Mover.position, 0.9f, gate.Door ? 0.8f : 1f, 60f);
+            }
+
+            if (gate.Door)
+            {
+                gate.Mover.localPosition = Vector3.up * 9.2f * gate.Open01;
+            }
+            else
+            {
+                gate.Mover.localRotation = Quaternion.Euler(0f, 0f, 82f * gate.Open01);
+            }
+
+            Material lamp = open ? goLamp : stopLamp;
+            if (gate.Lamp.sharedMaterial != lamp)
+            {
+                gate.Lamp.sharedMaterial = lamp;
+            }
+
+            string text = open ? (gate.Door ? "DEEP CAVERN OPEN" : "GATE OPEN") : (gate.Door ? "DEEP CAVERN\nSTOW " + gate.Required + " ORE TO OPEN\n" : "STOW " + gate.Required + " ORE\nTO OPEN\n") + Mathf.Min(stowedOre, gate.Required) + " / " + gate.Required;
+            if (gate.ShownText != text)
+            {
+                gate.ShownText = text;
+                gate.Sign.text = text;
+                gate.Sign.color = open ? GoColor : new Color(1f, 0.85f, 0.4f);
+            }
+        }
+
+        Camera view = Camera.main;
+        if (midpointSign != null && view != null)
+        {
+            Vector3 away = midpointSign.transform.position - view.transform.position;
+            away.y = 0f;
+            if (away.sqrMagnitude > 0.01f)
+            {
+                midpointSign.transform.rotation = Quaternion.LookRotation(away);
+            }
+        }
+    }
+
+    public bool InCargoBay(Vector3 world)
+    {
+        if (cars[CargoIndex] == null)
+        {
+            return false;
+        }
+
+        Vector3 local = cars[CargoIndex].InverseTransformPoint(world);
+        float half = CarLength * 0.5f;
+        return Mathf.Abs(local.x) < CarWidth * 0.5f - 0.15f && local.y > FloorTop && local.y < FloorTop + 1.7f && local.z > -half && local.z < half - 0.15f;
+    }
+
+    public void AcceptCargo(LootItem item)
+    {
+        if (item == null)
+        {
+            return;
+        }
+
+        if (item.Body != null)
+        {
+            carBodies[item.Body] = CargoIndex;
+        }
+
+        if (item.Kind == ItemKind.MoonOre)
+        {
+            stowedOre++;
+        }
+
+        stowedItems++;
+        ApplyLayers(item.transform, carOutdoors[CargoIndex] ? FacilityGenerator.OutdoorLightLayers : FacilityGenerator.CaveLightLayer);
+        UpdateCargoLabel();
+    }
+
+    private void UpdateCargoLabel()
+    {
+        if (cargoLabel == null)
+        {
+            return;
+        }
+
+        string ore = totalOre > 0 ? "ORE " + stowedOre + " / " + totalOre : "ORE " + stowedOre;
+        string loot = stowedItems > stowedOre ? "   LOOT " + (stowedItems - stowedOre) : string.Empty;
+        Gate next = null;
+        foreach (Gate gate in gates)
+        {
+            if (stowedOre < gate.Required)
+            {
+                next = gate;
+                break;
+            }
+        }
+
+        string gateLine = next != null ? "\nNEXT GATE NEEDS " + next.Required + " ORE" : (gates.Count > 0 ? "\nALL GATES OPEN" : string.Empty);
+        cargoLabel.text = ore + loot + gateLine;
+    }
+
+    private void MakeEngineNoise(float deltaTime)
+    {
+        if (Mathf.Abs(speed) < 0.5f)
+        {
+            noiseTimer = 0f;
+            return;
+        }
+
+        noiseTimer -= deltaTime;
+        if (noiseTimer <= 0f)
+        {
+            noiseTimer = 1f;
+            Stealth.MakeNoise(cars[LocoCar].position, 14f);
         }
     }
 

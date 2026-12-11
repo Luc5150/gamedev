@@ -77,6 +77,9 @@ public class PlayerMotor : MonoBehaviour
     private float getUpTimer;
     private Vector3 knockDirection;
 
+    private bool tethered;
+    private PlayerGear gear;
+
     private bool pulled;
     private Vector3 pullTarget;
     private float pullSpeed;
@@ -100,11 +103,15 @@ public class PlayerMotor : MonoBehaviour
     public bool IsBeingPulled => pulled;
     public bool IsSliding => sliding;
     public float Stamina01 => maxStamina > 0f ? stamina / maxStamina : 0f;
+    public bool Tethered => tethered;
+    public PlayerGear Gear => gear;
+    public event System.Action<float> Landed;
 
     private void Awake()
     {
         controller = GetComponent<CharacterController>();
         health = GetComponent<PlayerHealth>();
+        gear = GetComponent<PlayerGear>();
         if (GetComponent<MechFootsteps>() == null)
         {
             gameObject.AddComponent<MechFootsteps>();
@@ -141,6 +148,11 @@ public class PlayerMotor : MonoBehaviour
         if (IsGhost)
         {
             StepFly(input != null && input.enabled ? input.Current : default, Time.deltaTime);
+            return;
+        }
+
+        if (tethered)
+        {
             return;
         }
 
@@ -195,6 +207,48 @@ public class PlayerMotor : MonoBehaviour
         transform.position += Vector3.ClampMagnitude(move, 1f) * speed * deltaTime;
     }
 
+    public void SetTethered(bool value)
+    {
+        if (tethered == value)
+        {
+            return;
+        }
+
+        tethered = value;
+        EndMantle();
+        climbing = false;
+        pulled = false;
+        if (sliding)
+        {
+            EndSlide();
+        }
+
+        horizontalVelocity = Vector3.zero;
+        verticalVelocity = 0f;
+        externalVelocity = Vector3.zero;
+        knockedDown = false;
+        gettingUp = false;
+        CameraRoll = 0f;
+        groundWaitTimer = 0f;
+        if (!IsGhost)
+        {
+            controller.enabled = !value;
+        }
+
+        Physics.SyncTransforms();
+    }
+
+    public void MoveTethered(Vector3 position, float sharpness)
+    {
+        if (!tethered)
+        {
+            return;
+        }
+
+        float blend = sharpness <= 0f ? 1f : 1f - Mathf.Exp(-sharpness * Time.deltaTime);
+        transform.position = Vector3.Lerp(transform.position, position, blend);
+    }
+
     public void SetLocallyControlled(bool value)
     {
         locallyControlled = value;
@@ -205,7 +259,7 @@ public class PlayerMotor : MonoBehaviour
 
     public void AddImpulse(Vector3 impulse, bool knockDown)
     {
-        if (!locallyControlled || IsGhost || mantling || !controller.enabled)
+        if (!locallyControlled || IsGhost || mantling || tethered || !controller.enabled)
         {
             return;
         }
@@ -232,6 +286,15 @@ public class PlayerMotor : MonoBehaviour
         if (impulse.y > 0f)
         {
             verticalVelocity = Mathf.Max(verticalVelocity, 0f) + impulse.y;
+        }
+    }
+
+    public void ForceGetUp()
+    {
+        if (knockedDown && !gettingUp)
+        {
+            gettingUp = true;
+            getUpTimer = 0f;
         }
     }
 
@@ -317,6 +380,7 @@ public class PlayerMotor : MonoBehaviour
 
     public void Teleport(Vector3 position, float yaw)
     {
+        tethered = false;
         EndMantle();
         climbing = false;
         pulled = false;
@@ -384,8 +448,9 @@ public class PlayerMotor : MonoBehaviour
 
     public void Simulate(PlayerInputState state, float deltaTime)
     {
-        runSpeed = DevSettings.WalkSpeed;
+        runSpeed = DevSettings.WalkSpeed * (gear != null ? gear.SpeedMultiplier : 1f);
         sprintSpeed = runSpeed * DevSettings.SprintMultiplier;
+        float gravityScale = gear != null ? gear.GravityMultiplier : 1f;
         if (mantling)
         {
             StepMantle(deltaTime);
@@ -437,6 +502,11 @@ public class PlayerMotor : MonoBehaviour
         {
             StartSlide(flatVelocity);
             return;
+        }
+
+        if (justLanded && verticalVelocity < -6f)
+        {
+            Landed?.Invoke(-verticalVelocity);
         }
 
         float fallKnockSpeed = DevSettings.FallKnockdownSpeed;
@@ -499,12 +569,12 @@ public class PlayerMotor : MonoBehaviour
 
         if (jumpBufferTimer > 0f && coyoteTimer > 0f)
         {
-            verticalVelocity = Mathf.Sqrt(2f * jumpHeight * gravity) * Mathf.Lerp(0.6f, 1f, slow);
+            verticalVelocity = Mathf.Sqrt(2f * jumpHeight * gravity * gravityScale) * Mathf.Lerp(0.6f, 1f, slow);
             jumpBufferTimer = 0f;
             coyoteTimer = 0f;
         }
 
-        verticalVelocity -= gravity * deltaTime;
+        verticalVelocity -= gravity * gravityScale * deltaTime;
 
         StepExternal(grounded, deltaTime);
         CollisionFlags flags = controller.Move((horizontalVelocity + externalVelocity + Vector3.up * verticalVelocity) * deltaTime);

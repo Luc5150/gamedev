@@ -18,6 +18,14 @@ public static class ElementalPuzzles
 
     public static IReadOnlyList<ElementTarget> Targets => targets;
 
+    public static void SetTemplate(Material wallMaterial)
+    {
+        if (wallMaterial != null)
+        {
+            template = wallMaterial;
+        }
+    }
+
     public static void Build(int seed, Transform parent, List<Pose> spots, Material wallMaterial)
     {
         Clear();
@@ -321,9 +329,7 @@ public static class ElementalPuzzles
         }
         else
         {
-            GameObject temporary = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            material = new Material(temporary.GetComponent<Renderer>().sharedMaterial);
-            Object.Destroy(temporary);
+            material = new Material(RuntimeMaterials.Lit(color, name));
         }
 
         material.name = name;

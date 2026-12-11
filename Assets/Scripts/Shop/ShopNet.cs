@@ -1,0 +1,218 @@
+using Unity.Netcode;
+using UnityEngine;
+
+public class ShopNet : NetworkBehaviour
+{
+    public const string CreditsKey = "Shop_Credits";
+    public const string TokensKey = "Shop_FreeUpgrades";
+    public const int RunsPerFreeUpgrade = 3;
+
+    public struct Offer
+    {
+        public string Name;
+        public string Blurb;
+        public ItemKind Kind;
+        public int Price;
+    }
+
+    public static readonly Offer[] Items =
+    {
+        new Offer { Name = "Flare", Blurb = "Throw it: lights an area and pulls monster attention", Kind = ItemKind.Flare, Price = 2 },
+        new Offer { Name = "Noise decoy", Blurb = "Throw it: beeps loudly for 15 s, monsters go check it", Kind = ItemKind.Decoy, Price = 3 },
+        new Offer { Name = "Laser pointer", Blurb = "Click to toggle: point at stuff, monsters look at the dot", Kind = ItemKind.LaserPointer, Price = 3 },
+        new Offer { Name = "Megaphone", Blurb = "Click to HONK. Your voice is louder while you hold it", Kind = ItemKind.Megaphone, Price = 4 }
+    };
+
+    public static readonly int[] UpgradePrices = { 5, 8, 12 };
+
+    private readonly NetworkVariable<int> credits = new NetworkVariable<int>(0);
+    private readonly NetworkVariable<int> freeUpgrades = new NetworkVariable<int>(0);
+
+    public static ShopNet Instance { get; private set; }
+    public int Credits => credits.Value;
+    public int FreeUpgrades => freeUpgrades.Value;
+
+    private void Awake()
+    {
+        Instance = this;
+    }
+
+    public override void OnNetworkSpawn()
+    {
+        Instance = this;
+        if (IsServer)
+        {
+            credits.Value = PlayerPrefs.GetInt(CreditsKey, 0);
+            freeUpgrades.Value = PlayerPrefs.GetInt(TokensKey, 0);
+            NetworkManager.OnClientConnectedCallback += OnClientConnected;
+        }
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        if (IsServer && NetworkManager != null)
+        {
+            NetworkManager.OnClientConnectedCallback -= OnClientConnected;
+        }
+
+        if (Instance == this)
+        {
+            Instance = null;
+        }
+    }
+
+    private void OnClientConnected(ulong clientId)
+    {
+        ApplySavedUpgrades();
+    }
+
+    private void Update()
+    {
+        if (IsServer && IsSpawned && Time.frameCount % 120 == 0)
+        {
+            ApplySavedUpgrades();
+        }
+    }
+
+    private static int SlotOf(PlayerGear gear)
+    {
+        NetworkManager manager = NetworkManager.Singleton;
+        if (manager == null)
+        {
+            return 0;
+        }
+
+        int index = 0;
+        foreach (ulong id in manager.ConnectedClientsIds)
+        {
+            if (id == gear.OwnerClientId)
+            {
+                return Mathf.Min(index, 5);
+            }
+
+            index++;
+        }
+
+        return 0;
+    }
+
+    private void ApplySavedUpgrades()
+    {
+        foreach (PlayerHealth player in PlayerHealth.All)
+        {
+            PlayerGear gear = player != null ? player.GetComponent<PlayerGear>() : null;
+            if (gear == null || !gear.IsSpawned)
+            {
+                continue;
+            }
+
+            int slot = SlotOf(gear);
+            int legs = PlayerPrefs.GetInt("Shop_Legs_" + slot, 0);
+            int arms = PlayerPrefs.GetInt("Shop_Arms_" + slot, 0);
+            if (gear.LegsLevel != legs || gear.ArmsLevel != arms)
+            {
+                gear.ServerSetUpgrades(legs, arms);
+            }
+        }
+    }
+
+    public void ServerRunEnded(bool completed, int score, int runsCompleted)
+    {
+        if (!IsServer)
+        {
+            return;
+        }
+
+        int earned = completed ? Mathf.Max(1, score) : Mathf.Max(0, score / 2);
+        credits.Value += earned;
+        if (completed && runsCompleted > 0 && runsCompleted % RunsPerFreeUpgrade == 0)
+        {
+            freeUpgrades.Value += 1;
+        }
+
+        Save();
+    }
+
+    private void Save()
+    {
+        PlayerPrefs.SetInt(CreditsKey, credits.Value);
+        PlayerPrefs.SetInt(TokensKey, freeUpgrades.Value);
+        PlayerPrefs.Save();
+    }
+
+    public static int UpgradePrice(int level)
+    {
+        return level >= 0 && level < UpgradePrices.Length ? UpgradePrices[level] : -1;
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void BuyItemRpc(int index, RpcParams rpcParams = default)
+    {
+        PlayerCarry carry = ItemNet.CarryOf(rpcParams.Receive.SenderClientId);
+        if (carry == null || index < 0 || index >= Items.Length || ItemNet.Instance == null)
+        {
+            return;
+        }
+
+        Offer offer = Items[index];
+        if (credits.Value < offer.Price)
+        {
+            ResultRpc("Not enough credits", RpcTarget.Single(rpcParams.Receive.SenderClientId, RpcTargetUse.Temp));
+            return;
+        }
+
+        credits.Value -= offer.Price;
+        Save();
+        ItemNet.Instance.ServerSpawnGear(offer.Kind, carry, carry.transform.position + carry.transform.forward + Vector3.up);
+        ResultRpc("Bought " + offer.Name + "!", RpcTarget.Single(rpcParams.Receive.SenderClientId, RpcTargetUse.Temp));
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void BuyUpgradeRpc(bool legs, RpcParams rpcParams = default)
+    {
+        PlayerCarry carry = ItemNet.CarryOf(rpcParams.Receive.SenderClientId);
+        PlayerGear gear = carry != null ? carry.GetComponent<PlayerGear>() : null;
+        RpcParams reply = RpcTarget.Single(rpcParams.Receive.SenderClientId, RpcTargetUse.Temp);
+        if (gear == null)
+        {
+            return;
+        }
+
+        int level = legs ? gear.LegsLevel : gear.ArmsLevel;
+        int price = UpgradePrice(level);
+        if (price < 0)
+        {
+            ResultRpc("Already maxed out", reply);
+            return;
+        }
+
+        bool free = freeUpgrades.Value > 0;
+        if (!free && credits.Value < price)
+        {
+            ResultRpc("Not enough credits", reply);
+            return;
+        }
+
+        if (free)
+        {
+            freeUpgrades.Value -= 1;
+        }
+        else
+        {
+            credits.Value -= price;
+        }
+
+        int slot = SlotOf(gear);
+        PlayerPrefs.SetInt((legs ? "Shop_Legs_" : "Shop_Arms_") + slot, level + 1);
+        Save();
+        gear.ServerSetUpgrades(legs ? level + 1 : gear.LegsLevel, legs ? gear.ArmsLevel : level + 1);
+        ResultRpc((legs ? "Legs" : "Arms") + " upgraded to level " + (level + 1) + (free ? " (free!)" : string.Empty), reply);
+    }
+
+    [Rpc(SendTo.SpecifiedInParams)]
+    private void ResultRpc(string message, RpcParams rpcParams)
+    {
+        ShipShop.ShowResult(message);
+        SynthSounds.Play2D("coin", 0.5f);
+    }
+}

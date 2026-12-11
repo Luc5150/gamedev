@@ -29,6 +29,7 @@ public class MechBody : NetworkBehaviour
     private readonly GameObject[] debris = new GameObject[2];
     private readonly Dictionary<MechBody, float> lastRamTime = new Dictionary<MechBody, float>();
     private int nextFrontSide;
+    private readonly List<GameObject> slicedParts = new List<GameObject>();
 
     private PlayerMotor motor;
     private PlayerHealth health;
@@ -38,6 +39,7 @@ public class MechBody : NetworkBehaviour
     private string shownStatus;
 
     public static MechBody Local { get; private set; }
+    public bool KnockedSynced => knockDirection.Value.sqrMagnitude > 0.01f;
     public bool LeftArmMissing => (missingArms.Value & 1) != 0;
     public bool RightArmMissing => (missingArms.Value & 2) != 0;
 
@@ -62,6 +64,10 @@ public class MechBody : NetworkBehaviour
     {
         missingArms.OnValueChanged += OnArmsChanged;
         ApplyArms(0, missingArms.Value, false);
+        if (health != null)
+        {
+            health.Revived += RestoreSliced;
+        }
         if (IsOwner)
         {
             Local = this;
@@ -73,6 +79,11 @@ public class MechBody : NetworkBehaviour
     public override void OnNetworkDespawn()
     {
         missingArms.OnValueChanged -= OnArmsChanged;
+        if (health != null)
+        {
+            health.Revived -= RestoreSliced;
+        }
+
         if (Local == this)
         {
             Local = null;
@@ -237,6 +248,95 @@ public class MechBody : NetworkBehaviour
         {
             motor.AddImpulse(impulse, knockDown);
         }
+    }
+
+    [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Everyone)]
+    public void GetUpRpc()
+    {
+        if (motor != null)
+        {
+            motor.ForceGetUp();
+        }
+    }
+
+    public void ServerBreakArm(int side)
+    {
+        if (!IsServer || !IsSpawned || DevSettings.ArmHitsToBreak <= 0)
+        {
+            return;
+        }
+
+        if (IsArmMissing(side))
+        {
+            side = 1 - side;
+        }
+
+        if (IsArmMissing(side))
+        {
+            return;
+        }
+
+        armHits[side] = 0;
+        missingArms.Value = (byte)(missingArms.Value | (1 << side));
+    }
+
+    private void RestoreSliced()
+    {
+        foreach (GameObject part in slicedParts)
+        {
+            if (part != null)
+            {
+                part.SetActive(true);
+            }
+        }
+
+        slicedParts.Clear();
+        ApplyArms(0, missingArms.Value, false);
+    }
+
+    public void SliceVisual()
+    {
+        if (mechRoot == null)
+        {
+            return;
+        }
+
+        GameObject top = new GameObject("SlicedTop_" + name);
+        top.transform.SetPositionAndRotation(mechRoot.position, mechRoot.rotation);
+        foreach (string part in new[] { "Body", "Pilot", "EyeL", "EyeR", "ArmL", "ArmR", "HelmetBand", "HelmetLamp" })
+        {
+            Transform source = mechRoot.Find(part);
+            if (source == null || !source.gameObject.activeInHierarchy)
+            {
+                continue;
+            }
+
+            GameObject copy = Instantiate(source.gameObject, source.position, source.rotation, top.transform);
+            copy.name = part;
+            source.gameObject.SetActive(false);
+            slicedParts.Add(source.gameObject);
+            foreach (Renderer renderer in copy.GetComponentsInChildren<Renderer>(true))
+            {
+                renderer.shadowCastingMode = ShadowCastingMode.On;
+            }
+        }
+
+        BoxCollider box = top.AddComponent<BoxCollider>();
+        box.center = new Vector3(0f, 1.55f, 0f);
+        box.size = new Vector3(1.1f, 0.9f, 0.8f);
+        top.layer = 2;
+        Rigidbody body = top.AddComponent<Rigidbody>();
+        body.mass = 40f;
+        body.linearVelocity = transform.right * Random.Range(-2f, 2f) + transform.forward * 2.5f + Vector3.up * 1.5f;
+        body.angularVelocity = transform.right * 3f;
+        Collider own = GetComponent<CharacterController>();
+        if (own != null)
+        {
+            Physics.IgnoreCollision(box, own, true);
+        }
+
+        Destroy(top, 25f);
+        GameSounds.PlayAt(GameSounds.TrainLever, transform.position + Vector3.up, 1f, 0.6f);
     }
 
     public void ServerShove(Vector3 impulse, bool knockDown)

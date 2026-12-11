@@ -164,7 +164,7 @@ public struct CavernLedge
 
 public class CavernLayout
 {
-    public const float Width = 210f;
+    public const float Width = 400f;
     public const float Depth = 130f;
     public const float Step = 1.5f;
     public const float RockTop = 42f;
@@ -194,6 +194,18 @@ public class CavernLayout
 
     public CavernChamber Mouth { get; private set; }
     public CavernChamber Exit { get; private set; }
+    public CavernChamber Midpoint { get; private set; }
+    public float DeepStartX => Midpoint != null ? Midpoint.Center.x + Midpoint.OuterRadius : Width * 0.5f;
+
+    public bool IsDeep(Vector3 position)
+    {
+        return position.x > DeepStartX;
+    }
+
+    public bool IsDeep(Vector2 point)
+    {
+        return point.x > DeepStartX;
+    }
 
     private CavernLayout(int seed)
     {
@@ -251,9 +263,17 @@ public class CavernLayout
         Mouth = AddChamber(CavernChamberKind.Mouth, new Vector2(17f, Range(random, 35f, Depth - 35f)), 10f, 16f, 6f, 12f, random);
         Exit = AddChamber(CavernChamberKind.Sinkhole, new Vector2(Width - 21f, Range(random, 35f, Depth - 35f)), 13f, 8f, 8f, 8f, random);
         Exit.OpenSky = true;
-        CavernChamber hollow = AddChamber(CavernChamberKind.Hollow, new Vector2(Range(random, 92f, 118f), Range(random, 52f, 78f)), 22f, 0f, 8f, 34f, random);
+        CavernChamber hollow = AddChamber(CavernChamberKind.Hollow, new Vector2(Range(random, 188f, 208f), Range(random, 52f, 78f)), 22f, 0f, 8f, 34f, random);
+        Midpoint = hollow;
         PlanRail(hollow, random);
 
+        float split = hollow.Center.x;
+        PlaceHalf(random, Margin + 2f, split - 20f);
+        PlaceHalf(random, split + 20f, Width - Margin - 2f);
+    }
+
+    private void PlaceHalf(System.Random random, float minX, float maxX)
+    {
         List<CavernChamberKind> kinds = new List<CavernChamberKind> { CavernChamberKind.Grotto, CavernChamberKind.Spires, CavernChamberKind.Boulders, CavernChamberKind.Geode, CavernChamberKind.Columns };
         Shuffle(kinds, random);
         kinds.Add(random.Next(2) == 0 ? CavernChamberKind.Spires : CavernChamberKind.Boulders);
@@ -266,7 +286,14 @@ public class CavernLayout
             {
                 float radius = kind == CavernChamberKind.Geode ? Range(random, 9f, 11f) : Range(random, 11f, 15f);
                 float reach = radius * 1.23f + Margin + 2f;
-                Vector2 center = new Vector2(Range(random, reach, Width - reach), Range(random, reach, Depth - reach));
+                float low = Mathf.Max(reach, minX + radius);
+                float high = Mathf.Min(Width - reach, maxX - radius);
+                if (high <= low)
+                {
+                    break;
+                }
+
+                Vector2 center = new Vector2(Range(random, low, high), Range(random, reach, Depth - reach));
                 bool clear = true;
                 foreach (CavernChamber other in Chambers)
                 {
@@ -289,6 +316,11 @@ public class CavernLayout
                 break;
             }
         }
+    }
+
+    private bool InDeepHalf(CavernChamber chamber)
+    {
+        return chamber == Exit || (chamber != Midpoint && chamber.Center.x > Midpoint.Center.x);
     }
 
     private void ConnectChambers(System.Random random)
@@ -315,6 +347,11 @@ public class CavernLayout
         List<Vector2Int> spare = new List<Vector2Int>();
         foreach (Vector2Int pair in pairs)
         {
+            if (InDeepHalf(Chambers[pair.x]) != InDeepHalf(Chambers[pair.y]))
+            {
+                continue;
+            }
+
             int groupA = Find(groups, pair.x);
             int groupB = Find(groups, pair.y);
             if (groupA == groupB)
@@ -331,7 +368,7 @@ public class CavernLayout
         int extra = 0;
         foreach (Vector2Int pair in spare)
         {
-            if (extra >= 2 || PairDistance(pair) > 95f)
+            if (extra >= 4 || PairDistance(pair) > 95f)
             {
                 break;
             }
@@ -347,7 +384,8 @@ public class CavernLayout
         }
 
         AddRailLegs();
-        AddRift(random);
+        AddRift(random, 42f, 80f);
+        AddRift(random, Midpoint.Center.x + 60f, Midpoint.Center.x + 110f);
     }
 
     private void PlanRail(CavernChamber hollow, System.Random random)
@@ -483,7 +521,7 @@ public class CavernLayout
         return false;
     }
 
-    private void AddRift(System.Random random)
+    private void AddRift(System.Random random, float minX, float maxX)
     {
         CavernTunnel rift = new CavernTunnel
         {
@@ -500,9 +538,9 @@ public class CavernLayout
         List<Vector2> bestPoints = null;
         for (int attempt = 0; attempt < 24; attempt++)
         {
-            Vector2 a = new Vector2(Range(random, 42f, 80f), Margin + 4f);
-            Vector2 b = new Vector2(Range(random, 42f, 80f), Depth - Margin - 4f);
-            Vector2 control = new Vector2(Range(random, 38f, 85f), Range(random, Depth * 0.3f, Depth * 0.7f));
+            Vector2 a = new Vector2(Range(random, minX, maxX), Margin + 4f);
+            Vector2 b = new Vector2(Range(random, minX, maxX), Depth - Margin - 4f);
+            Vector2 control = new Vector2(Range(random, minX - 4f, maxX + 5f), Range(random, Depth * 0.3f, Depth * 0.7f));
             List<Vector2> points = new List<Vector2>();
             for (int i = 0; i <= 16; i++)
             {

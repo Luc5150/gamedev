@@ -66,14 +66,25 @@ public class RunDirector : NetworkBehaviour
             return;
         }
 
+        HazardNet.CountLevelPlayed();
+        int finalScore = MissionState.Instance != null ? MissionState.Instance.Score : 0;
         if (completed)
         {
             RunCounter.AddCompletedRun();
             runsCompleted.Value = RunCounter.Completed;
+            if (ShopNet.Instance != null)
+            {
+                ShopNet.Instance.ServerRunEnded(true, finalScore, RunCounter.Completed);
+            }
             Debug.Log("Run complete! Runs completed so far: " + RunCounter.Completed + ". Back to the ship.");
         }
         else
         {
+            if (ShopNet.Instance != null)
+            {
+                ShopNet.Instance.ServerRunEnded(false, finalScore, RunCounter.Completed);
+            }
+
             Debug.Log("Everyone is down. Back to the ship.");
         }
 

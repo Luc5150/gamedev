@@ -271,11 +271,7 @@ public class PlayerGrapple : NetworkBehaviour
 
         if (ropeMaterial == null)
         {
-            GameObject temporary = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            ropeMaterial = new Material(temporary.GetComponent<Renderer>().sharedMaterial);
-            Destroy(temporary);
-            ropeMaterial.name = "GrappleRopeCyan";
-            ropeMaterial.color = ropeColor;
+            ropeMaterial = RuntimeMaterials.Glow(ropeColor, "GrappleRopeCyan", 0.6f);
         }
 
         rope.sharedMaterial = ropeMaterial;

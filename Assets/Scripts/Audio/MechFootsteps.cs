@@ -78,6 +78,10 @@ public class MechFootsteps : MonoBehaviour
         {
             travelled = 0f;
             GameSounds.PlayRandomAt(GameSounds.Footsteps, feet, Volume, 0.55f, 0.7f);
+            if (Net.IsServer)
+            {
+                Stealth.MakeNoise(feet, distance / deltaTime > 8.5f ? 12f : 4.5f);
+            }
         }
     }
 }

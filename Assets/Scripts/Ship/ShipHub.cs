@@ -127,6 +127,7 @@ public class ShipHub : MonoBehaviour
         Wall("RightWing_Wall_N", new Vector3(edgeX, 0f, 5.5f), new Vector3(wingFar, 0f, 5.5f), false, hull);
         Wall("RightWing_Wall_S", new Vector3(edgeX, 0f, -5.5f), new Vector3(wingFar, 0f, -5.5f), false, hull);
         BuildArmory(wingFar, wallMaterial);
+        ShipShop.Create(transform, new Vector3(-edgeX + 1.1f, 0f, 3.2f), Quaternion.Euler(0f, 90f, 0f));
 
         float backFar = edgeZ + 8.5f;
         float backNear = edgeZ + WallThickness * 0.5f;
@@ -434,9 +435,7 @@ public class ShipHub : MonoBehaviour
         }
         else
         {
-            GameObject temporary = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            material = new Material(temporary.GetComponent<Renderer>().sharedMaterial);
-            Destroy(temporary);
+            material = new Material(RuntimeMaterials.Lit(color, materialName));
         }
 
         material.name = materialName;

@@ -1,0 +1,339 @@
+using UnityEngine;
+
+public class LootItem : MonoBehaviour
+{
+    public const ulong NoHolder = ulong.MaxValue;
+
+    private static readonly Color OreColor = new Color(1f, 0.55f, 0.15f);
+
+    public int Id { get; private set; }
+    public ItemKind Kind { get; private set; }
+    public int Value { get; private set; }
+    public ItemDef Def { get; private set; }
+    public Rigidbody Body { get; private set; }
+    public Collider Shape { get; private set; }
+    public ulong HolderId { get; set; } = NoHolder;
+    public bool Stowed { get; set; }
+    public bool Active { get; set; }
+    public float ActiveTimer { get; set; }
+    public Vector3 NetPosition { get; set; }
+    public Quaternion NetRotation { get; set; }
+    public bool WasAwake { get; set; }
+    public float LastClank { get; set; }
+    public float LastThrown { get; set; } = -10f;
+    public bool IsHeld => HolderId != NoHolder;
+
+    private Transform visual;
+    private Light glow;
+    private float glowBase;
+    private Renderer blinker;
+    private AudioSource loop;
+
+    public static LootItem Create(int id, ItemKind kind, Vector3 position, Quaternion rotation, Transform parent, bool authority)
+    {
+        GameObject root = new GameObject(kind + "_" + id);
+        root.transform.SetParent(parent, false);
+        root.transform.SetPositionAndRotation(position, rotation);
+        LootItem item = root.AddComponent<LootItem>();
+        item.Setup(id, kind, authority);
+        return item;
+    }
+
+    private void Setup(int id, ItemKind kind, bool authority)
+    {
+        Id = id;
+        Kind = kind;
+        Def = ItemCatalog.Get(kind);
+        Value = ItemCatalog.ValueOf(kind, id);
+        NetPosition = transform.position;
+        NetRotation = transform.rotation;
+        visual = new GameObject("Visual").transform;
+        visual.SetParent(transform, false);
+        BuildVisual();
+
+        BoxCollider box = gameObject.AddComponent<BoxCollider>();
+        Bounds bounds = VisualBounds();
+        box.center = transform.InverseTransformPoint(bounds.center);
+        box.size = Vector3.Max(bounds.size, Vector3.one * 0.2f);
+        Shape = box;
+
+        Body = gameObject.AddComponent<Rigidbody>();
+        Body.mass = Mathf.Max(0.5f, Def.Weight);
+        Body.angularDamping = 0.5f;
+        if (authority)
+        {
+            Body.interpolation = RigidbodyInterpolation.Interpolate;
+            Body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        }
+        else
+        {
+            Body.isKinematic = true;
+        }
+
+        foreach (Renderer renderer in GetComponentsInChildren<Renderer>(true))
+        {
+            renderer.renderingLayerMask = uint.MaxValue;
+        }
+    }
+
+    private Bounds VisualBounds()
+    {
+        Renderer[] renderers = visual.GetComponentsInChildren<Renderer>();
+        Bounds bounds = new Bounds(transform.position, Vector3.one * 0.2f);
+        bool first = true;
+        foreach (Renderer renderer in renderers)
+        {
+            if (first)
+            {
+                bounds = renderer.bounds;
+                first = false;
+            }
+            else
+            {
+                bounds.Encapsulate(renderer.bounds);
+            }
+        }
+
+        return bounds;
+    }
+
+    private void BuildVisual()
+    {
+        switch (Kind)
+        {
+            case ItemKind.MoonOre:
+            {
+                Material ore = RuntimeMaterials.Glow(OreColor, "Item_Ore", 0.6f);
+                Prims.Box(visual, "Chunk", Vector3.zero, new Vector3(0.75f, 0.55f, 0.65f), ore);
+                GameObject bump = Prims.Box(visual, "Chunk", new Vector3(0.16f, 0.24f, -0.08f), new Vector3(0.36f, 0.32f, 0.36f), ore);
+                bump.transform.localRotation = Quaternion.Euler(20f, 35f, 10f);
+                AddGlow(OreColor, 3.5f, 1.2f);
+                break;
+            }
+            case ItemKind.Crystal:
+            {
+                Color color = Id % 2 == 0 ? new Color(0.35f, 0.9f, 1f) : new Color(0.8f, 0.45f, 1f);
+                Material crystal = RuntimeMaterials.Glow(color, "Item_Crystal" + (Id % 2), 2f);
+                GameObject shard = Prims.Box(visual, "Shard", new Vector3(0f, 0.1f, 0f), new Vector3(0.18f, 0.5f, 0.18f), crystal);
+                shard.transform.localRotation = Quaternion.Euler(10f, 45f, 12f);
+                GameObject small = Prims.Box(visual, "Shard", new Vector3(0.12f, 0f, 0.05f), new Vector3(0.12f, 0.3f, 0.12f), crystal);
+                small.transform.localRotation = Quaternion.Euler(-25f, 20f, -30f);
+                AddGlow(color, 3f, 1.4f);
+                break;
+            }
+            case ItemKind.Sample:
+            {
+                Material glass = RuntimeMaterials.Lit(new Color(0.75f, 0.85f, 0.85f), "Item_Jar");
+                Material goo = RuntimeMaterials.Glow(new Color(0.45f, 1f, 0.3f), "Item_Goo", 1.2f);
+                Prims.Tube(visual, "Jar", Vector3.zero, new Vector3(0.26f, 0.18f, 0.26f), glass);
+                Prims.Ball(visual, "Goo", new Vector3(0f, 0.02f, 0f), new Vector3(0.2f, 0.24f, 0.2f), goo);
+                Prims.Tube(visual, "Lid", new Vector3(0f, 0.2f, 0f), new Vector3(0.28f, 0.03f, 0.28f), RuntimeMaterials.Lit(new Color(0.2f, 0.2f, 0.22f), "Item_Lid"));
+                AddGlow(new Color(0.45f, 1f, 0.3f), 2.2f, 0.8f);
+                break;
+            }
+            case ItemKind.Electronic:
+            {
+                int type = Mathf.Abs(Id * 31) % 4;
+                if (type == 0)
+                {
+                    Prims.Box(visual, "Board", Vector3.zero, new Vector3(0.45f, 0.04f, 0.3f), RuntimeMaterials.Lit(new Color(0.1f, 0.45f, 0.2f), "Item_Board"));
+                    Prims.Box(visual, "Chip", new Vector3(0.08f, 0.04f, 0.04f), new Vector3(0.12f, 0.04f, 0.12f), RuntimeMaterials.Lit(new Color(0.1f, 0.1f, 0.1f), "Item_Chip"));
+                    Prims.Box(visual, "Chip", new Vector3(-0.12f, 0.04f, -0.06f), new Vector3(0.08f, 0.04f, 0.08f), RuntimeMaterials.Lit(new Color(0.1f, 0.1f, 0.1f), "Item_Chip"));
+                }
+                else if (type == 1)
+                {
+                    Prims.Tube(visual, "Battery", Vector3.zero, new Vector3(0.16f, 0.2f, 0.16f), RuntimeMaterials.Lit(new Color(0.9f, 0.75f, 0.1f), "Item_Battery"));
+                    Prims.Tube(visual, "Cap", new Vector3(0f, 0.21f, 0f), new Vector3(0.07f, 0.02f, 0.07f), RuntimeMaterials.Lit(new Color(0.6f, 0.6f, 0.6f), "Item_Cap"));
+                }
+                else if (type == 2)
+                {
+                    Prims.Box(visual, "Base", Vector3.zero, new Vector3(0.22f, 0.12f, 0.22f), RuntimeMaterials.Lit(new Color(0.4f, 0.42f, 0.45f), "Item_Metal"));
+                    Prims.Tube(visual, "Rod", new Vector3(0f, 0.25f, 0f), new Vector3(0.03f, 0.2f, 0.03f), RuntimeMaterials.Lit(new Color(0.75f, 0.75f, 0.78f), "Item_Rod"));
+                    Prims.Ball(visual, "Tip", new Vector3(0f, 0.46f, 0f), Vector3.one * 0.07f, RuntimeMaterials.Glow(new Color(1f, 0.2f, 0.2f), "Item_RedTip", 2f));
+                }
+                else
+                {
+                    Prims.Box(visual, "Chip", Vector3.zero, new Vector3(0.22f, 0.06f, 0.22f), RuntimeMaterials.Glow(new Color(0.3f, 0.6f, 1f), "Item_GlowChip", 1.5f));
+                    AddGlow(new Color(0.3f, 0.6f, 1f), 1.8f, 0.6f);
+                }
+
+                break;
+            }
+            case ItemKind.Lure:
+            {
+                Color color = new Color(1f, 0.85f, 0.55f);
+                Prims.Ball(visual, "Body", Vector3.zero, new Vector3(0.3f, 0.26f, 0.3f), RuntimeMaterials.Glow(color, "Item_Lure", 2.2f));
+                Material eye = RuntimeMaterials.Lit(new Color(0.05f, 0.05f, 0.05f), "Item_Eye");
+                Prims.Ball(visual, "Eye", new Vector3(-0.06f, 0.04f, 0.13f), Vector3.one * 0.05f, eye);
+                Prims.Ball(visual, "Eye", new Vector3(0.06f, 0.04f, 0.13f), Vector3.one * 0.05f, eye);
+                AddGlow(color, 4f, 1.6f);
+                break;
+            }
+            case ItemKind.Flare:
+            {
+                Prims.Tube(visual, "Stick", Vector3.zero, new Vector3(0.06f, 0.14f, 0.06f), RuntimeMaterials.Lit(new Color(0.85f, 0.15f, 0.1f), "Item_Flare"));
+                Prims.Tube(visual, "Cap", new Vector3(0f, 0.15f, 0f), new Vector3(0.065f, 0.02f, 0.065f), RuntimeMaterials.Lit(new Color(0.95f, 0.95f, 0.9f), "Item_FlareCap"));
+                AddGlow(new Color(1f, 0.25f, 0.15f), 14f, 0f);
+                break;
+            }
+            case ItemKind.Decoy:
+            {
+                Prims.Box(visual, "Box", Vector3.zero, new Vector3(0.22f, 0.16f, 0.14f), RuntimeMaterials.Lit(new Color(0.95f, 0.6f, 0.1f), "Item_Decoy"));
+                Prims.Tube(visual, "Antenna", new Vector3(0.07f, 0.16f, 0f), new Vector3(0.02f, 0.1f, 0.02f), RuntimeMaterials.Lit(new Color(0.2f, 0.2f, 0.2f), "Item_DecoyRod"));
+                blinker = Prims.Ball(visual, "Blink", new Vector3(-0.05f, 0.1f, 0.075f), Vector3.one * 0.05f, RuntimeMaterials.Glow(new Color(0.2f, 1f, 0.3f), "Item_Blink", 2.5f)).GetComponent<Renderer>();
+                break;
+            }
+            case ItemKind.Megaphone:
+            {
+                Material white = RuntimeMaterials.Lit(new Color(0.92f, 0.92f, 0.9f), "Item_Mega");
+                GameObject horn = Prims.Tube(visual, "Horn", new Vector3(0f, 0f, 0.12f), new Vector3(0.22f, 0.12f, 0.22f), white);
+                horn.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                Prims.Box(visual, "Handle", new Vector3(0f, -0.1f, 0f), new Vector3(0.05f, 0.16f, 0.06f), RuntimeMaterials.Lit(new Color(0.9f, 0.45f, 0.1f), "Item_MegaHandle"));
+                break;
+            }
+            case ItemKind.LaserPointer:
+            {
+                GameObject body = Prims.Tube(visual, "Body", Vector3.zero, new Vector3(0.04f, 0.1f, 0.04f), RuntimeMaterials.Lit(new Color(0.12f, 0.12f, 0.14f), "Item_Laser"));
+                body.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                Prims.Ball(visual, "Tip", new Vector3(0f, 0f, 0.1f), Vector3.one * 0.035f, RuntimeMaterials.Glow(new Color(1f, 0.1f, 0.1f), "Item_LaserTip", 3f));
+                break;
+            }
+        }
+    }
+
+    private void AddGlow(Color color, float range, float intensity)
+    {
+        glow = Prims.PointLight(visual, Vector3.up * 0.35f, color, range, intensity);
+        glowBase = intensity;
+        glow.enabled = intensity > 0f;
+    }
+
+    public void SetShown(bool shown)
+    {
+        if (visual.gameObject.activeSelf != shown)
+        {
+            visual.gameObject.SetActive(shown);
+        }
+    }
+
+    public void SetPhysical(bool physical, bool authority)
+    {
+        Shape.enabled = physical;
+        if (!authority)
+        {
+            Body.isKinematic = true;
+            return;
+        }
+
+        if (physical)
+        {
+            Body.isKinematic = false;
+            Body.interpolation = RigidbodyInterpolation.Interpolate;
+            Body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            Body.WakeUp();
+        }
+        else
+        {
+            if (!Body.isKinematic)
+            {
+                Body.linearVelocity = Vector3.zero;
+                Body.angularVelocity = Vector3.zero;
+            }
+
+            Body.collisionDetectionMode = CollisionDetectionMode.Discrete;
+            Body.isKinematic = true;
+            Body.interpolation = RigidbodyInterpolation.None;
+        }
+    }
+
+    public void Activate()
+    {
+        if (Active)
+        {
+            return;
+        }
+
+        Active = true;
+        if (Kind == ItemKind.Flare)
+        {
+            ActiveTimer = 45f;
+            if (glow != null)
+            {
+                glow.intensity = 3.5f;
+                glow.enabled = true;
+            }
+
+            Stealth.AddMovingLight(transform);
+            loop = SynthSounds.Loop(gameObject, "hum", 10f);
+            loop.pitch = 3f;
+            loop.volume = 0.12f;
+        }
+        else if (Kind == ItemKind.Decoy)
+        {
+            ActiveTimer = 15f;
+        }
+    }
+
+    private void Update()
+    {
+        if (Kind == ItemKind.Lure && visual != null && !IsHeld)
+        {
+            visual.localPosition = Vector3.up * (0.08f + Mathf.Sin(Time.time * 2.4f + Id) * 0.06f);
+            if (glow != null)
+            {
+                glow.intensity = glowBase * (0.8f + 0.2f * Mathf.Sin(Time.time * 3f + Id));
+            }
+        }
+
+        if (!Active)
+        {
+            return;
+        }
+
+        ActiveTimer -= Time.deltaTime;
+        if (Kind == ItemKind.Flare && glow != null)
+        {
+            glow.intensity = ActiveTimer > 0f ? 3.2f + Mathf.PerlinNoise(Time.time * 8f, Id) * 1.2f : 0f;
+            glow.enabled = ActiveTimer > 0f;
+            if (ActiveTimer <= 0f && loop != null)
+            {
+                Destroy(loop);
+                loop = null;
+            }
+        }
+
+        if (Kind == ItemKind.Decoy && blinker != null)
+        {
+            bool on = ActiveTimer > 0f && Mathf.Repeat(Time.time, 0.8f) < 0.2f;
+            blinker.enabled = on || ActiveTimer <= 0f;
+        }
+    }
+
+    private void OnCollisionEnter(Collision collision)
+    {
+        if (!Net.IsServer && Net.IsActive)
+        {
+            return;
+        }
+
+        float speed = collision.relativeVelocity.magnitude;
+        if (speed < 3f || Time.time - LastClank < 0.3f || IsHeld)
+        {
+            return;
+        }
+
+        LastClank = Time.time;
+        float loud = Mathf.Clamp01(speed / 12f);
+        float radius = (Def.Weight >= 20f ? 15f : 8f) * (0.5f + loud);
+        Stealth.MakeNoise(transform.position, radius);
+        if (Time.time - LastThrown < 4f)
+        {
+            Stealth.Distract(transform.position);
+        }
+
+        if (ItemNet.Instance != null)
+        {
+            ItemNet.Instance.ServerClank(Id, loud);
+        }
+    }
+}

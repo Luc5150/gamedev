@@ -67,7 +67,21 @@ public static class DevScreen
         DevSettings.Slimes = CountSlider("Slimes", DevSettings.Slimes, 10);
         DevSettings.Stalkers = CountSlider("Stalkers", DevSettings.Stalkers, 10);
         DevSettings.Turrets = CountSlider("Turrets", DevSettings.Turrets, 20);
-        ToolSettings.DrawControls();
+        DevSettings.Brutes = CountSlider("Brutes (big club)", DevSettings.Brutes, 10);
+        DevSettings.Spiders = CountSlider("Kidnapper spiders", DevSettings.Spiders, 6);
+        DevSettings.Meatballs = CountSlider("Meatballs", DevSettings.Meatballs, 10);
+        DevSettings.Grabbers = CountSlider("Ceiling grabbers over the track", DevSettings.Grabbers, 6);
+        int mystery = HazardNet.MysteryMode;
+        string[] modes = { "Auto (nice for your first 2 levels / 30 min)", "Always nice", "Can explode" };
+        GUILayout.Label("Mystery mines: " + modes[Mathf.Clamp(mystery, 0, 2)] + "   (levels played " + HazardNet.LevelsPlayed + ", " + Mathf.FloorToInt(HazardNet.PlaytimeSeconds / 60f) + " min)");
+        if (GUILayout.Button("Change mystery mine mode"))
+        {
+            HazardNet.MysteryMode = (mystery + 1) % 3;
+        }
+        if (GameFeatures.ElementalTools)
+        {
+            ToolSettings.DrawControls();
+        }
         TrainSettings.DrawControls();
 
         GUILayout.Space(10f);

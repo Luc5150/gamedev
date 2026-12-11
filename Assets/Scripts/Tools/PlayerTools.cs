@@ -95,7 +95,7 @@ public class PlayerTools : NetworkBehaviour
 
     public override void OnNetworkSpawn()
     {
-        if (!IsOwner)
+        if (!IsOwner || !GameFeatures.ElementalTools)
         {
             return;
         }
@@ -163,6 +163,11 @@ public class PlayerTools : NetworkBehaviour
 
     private void Update()
     {
+        if (!GameFeatures.ElementalTools)
+        {
+            return;
+        }
+
         if (IsSpawned && IsOwner)
         {
             OwnerTick();
@@ -376,11 +381,7 @@ public class PlayerTools : NetworkBehaviour
             return material;
         }
 
-        GameObject temporary = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        material = new Material(temporary.GetComponent<Renderer>().sharedMaterial);
-        Destroy(temporary);
-        material.name = "ElementBeam" + element;
-        material.color = Elements.ColorOf(element);
+        material = new Material(RuntimeMaterials.Glow(Elements.ColorOf(element), "ElementBeam" + element, 1.2f));
         beamMaterials[element] = material;
         return material;
     }
