@@ -377,9 +377,9 @@ public class FacilityGenerator : MonoBehaviour
     private void PrepareMaterials()
     {
         Material basis = wallMaterial != null ? wallMaterial : floorMaterial;
-        rockFloor = rockMaterial != null ? rockMaterial : SurfaceMaterial(SurfaceKit.CaveFloor, basis, new Color(0.38f, 0.37f, 0.42f));
-        rockCeiling = rockCeilingMaterial != null ? rockCeilingMaterial : SurfaceMaterial(SurfaceKit.CaveWall, basis, new Color(0.29f, 0.28f, 0.33f));
-        surface = surfaceMaterial != null ? surfaceMaterial : SurfaceMaterial(SurfaceKit.CaveFloor, basis, new Color(0.62f, 0.62f, 0.66f));
+        rockFloor = SurfaceKit.IsTextured(rockMaterial) ? rockMaterial : SurfaceMaterial(SurfaceKit.CaveFloor, rockMaterial != null ? rockMaterial : basis, ColorOr(rockMaterial, new Color(0.38f, 0.37f, 0.42f)));
+        rockCeiling = SurfaceKit.IsTextured(rockCeilingMaterial) ? rockCeilingMaterial : SurfaceMaterial(SurfaceKit.CaveWall, rockCeilingMaterial != null ? rockCeilingMaterial : basis, ColorOr(rockCeilingMaterial, new Color(0.29f, 0.28f, 0.33f)));
+        surface = SurfaceKit.IsTextured(surfaceMaterial) ? surfaceMaterial : SurfaceMaterial(SurfaceKit.CaveFloor, surfaceMaterial != null ? surfaceMaterial : basis, ColorOr(surfaceMaterial, new Color(0.62f, 0.62f, 0.66f)));
         boulderMaterial = SurfaceMaterial(SurfaceKit.CaveWall, rockFloor, new Color(0.44f, 0.42f, 0.47f));
         crystals = new Material[CrystalColors.Length];
         for (int i = 0; i < CrystalColors.Length; i++)
@@ -391,6 +391,11 @@ public class FacilityGenerator : MonoBehaviour
             crystal.SetColor("_EmissionColor", CrystalColors[i] * 1.6f);
             crystals[i] = crystal;
         }
+    }
+
+    private static Color ColorOr(Material material, Color fallback)
+    {
+        return material != null && material.HasProperty("_BaseColor") ? material.GetColor("_BaseColor") : fallback;
     }
 
     private Material SurfaceMaterial(string surfaceName, Material fallback, Color color)
