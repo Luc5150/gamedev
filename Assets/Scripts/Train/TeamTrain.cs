@@ -810,6 +810,7 @@ public partial class TeamTrain : MonoBehaviour
 
         bool running = Running;
         int direction = Direction;
+        routePrompt = string.Empty;
         foreach (Lever lever in levers)
         {
             string text = string.Empty;
@@ -820,8 +821,8 @@ public partial class TeamTrain : MonoBehaviour
                 {
                     string route = activeRoute == 0 ? "ROUTE: ONWARD (UNKNOWN ARM)" : "ROUTE: BACK THE KNOWN WAY";
                     bool can = CanSwitchRoute();
-                    text = knownTrack == null ? string.Empty : route + (can ? "\nSWITCH [E]" : "\nSTOP PAST THE JUNCTION TO SWITCH");
-                    color = can ? new Color(1f, 0.8f, 0.35f) : new Color(0.7f, 0.7f, 0.7f);
+                    routePrompt = knownTrack == null ? string.Empty : route + (can ? "   Switch [E]" : "   (stop past the junction to switch)");
+                    text = string.Empty;
                 }
                 else if (lever.Direction)
                 {
@@ -911,6 +912,7 @@ public partial class TeamTrain : MonoBehaviour
 
     private void HideLeverPrompts()
     {
+        routePrompt = string.Empty;
         foreach (Lever lever in levers)
         {
             if (!string.IsNullOrEmpty(lever.ShownText))
