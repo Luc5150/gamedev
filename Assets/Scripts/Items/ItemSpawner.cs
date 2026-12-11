@@ -11,7 +11,8 @@ public static class ItemSpawner
 
     private static readonly Batch[] Batches =
     {
-        new Batch { Kind = ItemKind.MoonOre, FirstHalf = 5, DeepHalf = 5 },
+        new Batch { Kind = ItemKind.MoonOre, FirstHalf = 4, DeepHalf = 5 },
+        new Batch { Kind = ItemKind.Boulder, FirstHalf = 1, DeepHalf = 3 },
         new Batch { Kind = ItemKind.Crystal, FirstHalf = 3, DeepHalf = 4 },
         new Batch { Kind = ItemKind.Sample, FirstHalf = 2, DeepHalf = 3 },
         new Batch { Kind = ItemKind.Electronic, FirstHalf = 2, DeepHalf = 4 },

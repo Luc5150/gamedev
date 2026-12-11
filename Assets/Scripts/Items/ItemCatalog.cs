@@ -11,7 +11,9 @@ public enum ItemKind : byte
     Decoy,
     Megaphone,
     LaserPointer,
-    Relic
+    Relic,
+    Pebble,
+    Boulder
 }
 
 public struct ItemDef
@@ -33,16 +35,18 @@ public static class ItemCatalog
     {
         switch (kind)
         {
-            case ItemKind.MoonOre: return new ItemDef { Name = "Moon ore", Value = 3, Weight = 30f, Size = 0.8f, Loot = true };
-            case ItemKind.Crystal: return new ItemDef { Name = "Glowing crystal", Value = 2, Weight = 6f, Size = 0.5f, Loot = true };
-            case ItemKind.Sample: return new ItemDef { Name = "Organic sample", Value = 2, Weight = 4f, Size = 0.4f, Loot = true };
-            case ItemKind.Electronic: return new ItemDef { Name = "Electronic part", Value = 2, Weight = 5f, Size = 0.45f, Loot = true };
-            case ItemKind.Lure: return new ItemDef { Name = "Little glowing thing", Value = 3, Weight = 1f, Size = 0.3f, Loot = true };
+            case ItemKind.MoonOre: return new ItemDef { Name = "Moon ore", Value = 20, Weight = 20f, Size = 0.8f, Loot = true };
+            case ItemKind.Crystal: return new ItemDef { Name = "Glowing crystal", Value = 8, Weight = 8f, Size = 0.5f, Loot = true };
+            case ItemKind.Sample: return new ItemDef { Name = "Organic sample", Value = 5, Weight = 5f, Size = 0.4f, Loot = true };
+            case ItemKind.Electronic: return new ItemDef { Name = "Electronic part", Value = 6, Weight = 6f, Size = 0.45f, Loot = true };
+            case ItemKind.Lure: return new ItemDef { Name = "Little glowing thing", Value = 2, Weight = 2f, Size = 0.3f, Loot = true };
             case ItemKind.Flare: return new ItemDef { Name = "Flare", Value = 0, Weight = 1f, Size = 0.3f, ThrowToUse = true };
             case ItemKind.Decoy: return new ItemDef { Name = "Noisy decoy", Value = 0, Weight = 2f, Size = 0.35f, ThrowToUse = true };
             case ItemKind.Megaphone: return new ItemDef { Name = "Megaphone", Value = 0, Weight = 3f, Size = 0.45f, UseInHand = true };
             case ItemKind.LaserPointer: return new ItemDef { Name = "Laser pointer", Value = 0, Weight = 0.5f, Size = 0.25f, UseInHand = true };
-            case ItemKind.Relic: return new ItemDef { Name = "Golden relic", Value = 10, Weight = 14f, Size = 0.5f, Loot = true };
+            case ItemKind.Relic: return new ItemDef { Name = "Golden relic", Value = 60, Weight = 60f, Size = 0.5f, Loot = true };
+            case ItemKind.Pebble: return new ItemDef { Name = "Moon pebble", Value = 3, Weight = 3f, Size = 0.3f, Loot = true };
+            case ItemKind.Boulder: return new ItemDef { Name = "Ore boulder", Value = 45, Weight = 45f, Size = 1.1f, Loot = true };
             default: return new ItemDef { Name = "Thing", Value = 0, Weight = 1f, Size = 0.3f };
         }
     }
@@ -54,7 +58,7 @@ public static class ItemCatalog
 
     public static int ValueOf(ItemKind kind, int id)
     {
-        return kind == ItemKind.Electronic ? ElectronicValue(id) : Get(kind).Value;
+        return Mathf.RoundToInt(Get(kind).Weight);
     }
 
     public static string Describe(ItemKind kind, int id)

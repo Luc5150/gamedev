@@ -148,10 +148,11 @@ public class TrainNet : NetworkBehaviour
         }
 
         stationOpen.Value = true;
+        netOn.Value = false;
         SoldRpc(mass, earned);
     }
 
-    public void ServerDepart(int towardPlunge)
+    public void ServerNetOn()
     {
         if (!IsServer || !IsSpawned)
         {
@@ -159,8 +160,6 @@ public class TrainNet : NetworkBehaviour
         }
 
         netOn.Value = true;
-        direction.Value = towardPlunge;
-        running.Value = true;
     }
 
     [Rpc(SendTo.Everyone)]
@@ -174,7 +173,7 @@ public class TrainNet : NetworkBehaviour
 
         if (RunDirector.Instance != null)
         {
-            RunDirector.Instance.ShowBanner("STATION!  Sold " + mass + " kg of cargo for " + earned + ".  Net is on: hold tight and pull GO to plunge.");
+            RunDirector.Instance.ShowBanner("STATION 2!  Sold " + mass + " kg of cargo for " + earned + ".  Next level in a few seconds.");
         }
     }
 

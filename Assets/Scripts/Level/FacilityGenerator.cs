@@ -391,6 +391,11 @@ public class FacilityGenerator : MonoBehaviour
                 continue;
             }
 
+            if (chamber.Room != null && chamber.Room.IsRoute)
+            {
+                continue;
+            }
+
             if (Layout.IsDeep(chamber.Center) == deep)
             {
                 pool.Add(chamber);
@@ -1787,28 +1792,20 @@ public class FacilityGenerator : MonoBehaviour
         }
 
         int count = Mathf.Min(sideItemCount, sideItemPoints.Count);
+        if (ItemNet.Instance == null)
+        {
+            return;
+        }
+
         for (int i = 0; i < count; i++)
         {
-            GameObject item = new GameObject("SideItem_" + (i + 1));
-            item.transform.SetParent(itemsRoot, false);
-            item.transform.position = sideItemPoints[i];
-
-            GameObject visual = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            visual.name = "Visual";
-            visual.transform.SetParent(item.transform, false);
-            visual.transform.localPosition = new Vector3(0f, 0.8f, 0f);
-            visual.transform.localScale = Vector3.one * 0.45f;
-            Destroy(visual.GetComponent<Collider>());
-            if (sideItemMaterial != null)
+            Vector3 point = sideItemPoints[i];
+            if (InTrainCorridor(new Vector2(point.x, point.z), 1f))
             {
-                visual.GetComponent<Renderer>().sharedMaterial = sideItemMaterial;
+                continue;
             }
 
-            visual.GetComponent<Renderer>().renderingLayerMask = OutdoorLightLayers;
-
-            SideItemPickup pickupItem = item.AddComponent<SideItemPickup>();
-            pickupItem.Configure(visual.transform, i);
-            sideItems.Add(pickupItem);
+            ItemNet.Instance.SpawnLocal(1300 + i, ItemKind.Pebble, point + Vector3.up * 0.5f, Quaternion.identity, null);
         }
     }
 

@@ -7,7 +7,7 @@ public partial class TeamTrain
     private const float RespawnSeconds = 2.5f;
     private const float PadRadius = 1.9f;
     private const float BoardRange = 8f;
-    private const float PlungeSpeed = 16f;
+    private const float PlungeSpeed = 13f;
     private const float PlungeAcceleration = 9f;
     private const int MaxSeats = 6;
     private const int VipBonus = 20;
@@ -22,6 +22,7 @@ public partial class TeamTrain
         public float S;
         public bool OnTrack;
         public bool Station;
+        public bool Vip;
         public int RequiredMass;
         public bool Latched;
         public Transform Mover;
@@ -47,13 +48,15 @@ public partial class TeamTrain
     private float topEndMain;
     private float stationMain;
     private float stationKnown;
+    private float chuteGateKnown;
+    private float chuteEndKnown;
     private float stowedMass;
     private float saleTimer;
     private float departTimer;
     private const float DepartSeconds = 8f;
     private bool localStationOpen;
     private bool localNet;
-    private bool plungeSent;
+    private bool departSent;
     private bool netShown;
     private int localBoarded;
     private readonly List<Barrier> barriers = new List<Barrier>();
@@ -75,9 +78,10 @@ public partial class TeamTrain
 
     private bool OnPlunge(int direction)
     {
-        float stopS = activeRoute == 0 ? stationMain : stationKnown;
-        return activeRoute == 0 ? direction > 0 && position + TrainLength > stopS + 0.5f : direction < 0 && position < stopS - 0.5f;
+        return activeRoute == 1 && direction < 0 && position < chuteGateKnown && position > chuteEndKnown;
     }
+
+    private bool VipAboard => passengers.Count == 0 || (BoardedMask & 1) != 0;
 
     private void SetupRoutes(TrainTrack known)
     {
@@ -90,6 +94,8 @@ public partial class TeamTrain
         {
             junctionKnown = knownTrack.NearestS(layout.JunctionPoint);
             stationKnown = knownTrack.NearestS(layout.StationStopPoint);
+            chuteGateKnown = knownTrack.NearestS(layout.ChuteGatePoint);
+            chuteEndKnown = knownTrack.NearestS(layout.ChuteEndPoint);
         }
 
         activeRoute = 0;
@@ -163,6 +169,11 @@ public partial class TeamTrain
         if (barrier.Station)
         {
             return StationOpen;
+        }
+
+        if (barrier.Vip)
+        {
+            return VipAboard;
         }
 
         if (!barrier.Latched && stowedMass + 0.01f >= barrier.RequiredMass)
@@ -242,7 +253,7 @@ public partial class TeamTrain
         int direction = Direction;
         foreach (Barrier barrier in barriers)
         {
-            if (!barrier.OnTrack || barrier.Station || BarrierOpen(barrier))
+            if (!barrier.OnTrack || barrier.Station || barrier.Vip || BarrierOpen(barrier))
             {
                 continue;
             }
@@ -259,7 +270,7 @@ public partial class TeamTrain
         {
             foreach (Barrier barrier in barriers)
             {
-                if (!barrier.Station && !BarrierOpen(barrier) && (best == null || barrier.RequiredMass < best.RequiredMass))
+                if (!barrier.Station && !barrier.Vip && !BarrierOpen(barrier) && (best == null || barrier.RequiredMass < best.RequiredMass))
                 {
                     best = barrier;
                 }
@@ -275,26 +286,13 @@ public partial class TeamTrain
         passengers.Clear();
         int level = Mathf.Max(1, FacilityGenerator.CurrentLevel);
         int count = level >= 5 ? 3 : (level >= 3 ? 2 : 1);
-        List<KitRoom> stops = new List<KitRoom>();
-        int top = (layout.Route.Count - 1) / 2;
-        stops.Add(layout.Route[top]);
-        if (count >= 2)
-        {
-            stops.Add(layout.Route[Mathf.Min(layout.Route.Count - 3, top + 4)]);
-        }
-
-        if (count >= 3)
-        {
-            stops.Add(layout.Route[Mathf.Max(2, top - 4)]);
-        }
-
+        count = Mathf.Min(count, layout.PassengerPoints.Count);
         List<float> stopS = new List<float>();
-        foreach (KitRoom room in stops)
+        for (int i = 0; i < count; i++)
         {
-            stopS.Add(mainTrack.NearestS(new Vector3(room.RailMid.x, room.Floor, room.RailMid.y)));
+            stopS.Add(mainTrack.NearestS(layout.PassengerPoints[i]));
         }
 
-        stopS.Sort();
         float baseMass = 40f + 45f * (level - 1);
         Material trim = ElementalPuzzles.Tinted(TrimColor, "Train_Trim");
         Material stripe = ElementalPuzzles.Tinted(new Color(0.95f, 0.75f, 0.15f), "Train_GateStripe");
@@ -315,10 +313,19 @@ public partial class TeamTrain
             passenger.Figure.rotation = Quaternion.LookRotation(-right);
             passengers.Add(passenger);
 
-            float tollS = s - TrainLength - 16f;
+            float tollS = mainTrack.NearestS(layout.TollPoints[i]);
             if (tollS > junctionMain + 4f)
             {
-                int mass = Mathf.RoundToInt(baseMass * (1f + 0.6f * i) / 5f) * 5;
+                int rank = 0;
+                foreach (float other in stopS)
+                {
+                    if (other < s - 0.1f)
+                    {
+                        rank++;
+                    }
+                }
+
+                int mass = Mathf.RoundToInt(baseMass * (1f + 0.6f * rank) / 5f) * 5;
                 barriers.Add(BuildBooth(mainTrack, tollS, mass, trim, stripe));
             }
         }
@@ -327,6 +334,19 @@ public partial class TeamTrain
         {
             stationBarrier = BuildStationGate(mainTrack, stationMain, trim, stripe);
             barriers.Add(stationBarrier);
+        }
+
+        Material vipStripe = ElementalPuzzles.Tinted(new Color(0.65f, 0.35f, 1f), "Train_VipStripe");
+        Barrier vipMain = BuildStationGate(mainTrack, mainTrack.NearestS(layout.VipGatePoint), trim, vipStripe);
+        vipMain.Station = false;
+        vipMain.Vip = true;
+        barriers.Add(vipMain);
+        if (knownTrack != null)
+        {
+            Barrier vipKnown = BuildStationGate(knownTrack, chuteGateKnown, trim, vipStripe);
+            vipKnown.Station = false;
+            vipKnown.Vip = true;
+            barriers.Add(vipKnown);
         }
 
         BuildStationPlatform(mainTrack, mainTrack.NearestS(layout.Mouth.FloorPoint(layout.Mouth.Center)), platform, new Color(0.35f, 1f, 0.45f));
@@ -564,8 +584,8 @@ public partial class TeamTrain
         TryBoardPassengers(mask);
         TrySell(deltaTime);
         TryDepart(deltaTime);
+        TryNet();
         TryRespawns(deltaTime);
-        TryPlunge();
     }
 
     public static int CountBits(int mask)
@@ -653,13 +673,14 @@ public partial class TeamTrain
         else
         {
             localStationOpen = true;
+            localNet = false;
             ClearCargo();
         }
     }
 
     private void TryDepart(float deltaTime)
     {
-        if (!StationOpen || NetOn)
+        if (!StationOpen || departSent)
         {
             return;
         }
@@ -670,16 +691,27 @@ public partial class TeamTrain
             return;
         }
 
-        int towardPlunge = activeRoute == 0 ? 1 : -1;
+        departSent = true;
+        if (RunDirector.Instance != null && RunDirector.Instance.IsSpawned)
+        {
+            RunDirector.Instance.ServerPlunge(CountBits(BoardedMask));
+        }
+    }
+
+    private void TryNet()
+    {
+        if (NetOn || !Running || !OnPlunge(Direction))
+        {
+            return;
+        }
+
         if (Networked)
         {
-            TrainNet.Instance.ServerDepart(towardPlunge);
+            TrainNet.Instance.ServerNetOn();
         }
         else
         {
             localNet = true;
-            localDirection = towardPlunge;
-            localRunning = true;
         }
     }
 
@@ -740,27 +772,6 @@ public partial class TeamTrain
         }
     }
 
-    private void TryPlunge()
-    {
-        if (plungeSent || !NetOn)
-        {
-            return;
-        }
-
-        int direction = activeRoute == 0 ? 1 : -1;
-        bool atBottom = direction > 0 ? position >= maxPosition - 0.3f : position <= minPosition + 0.3f;
-        if (!atBottom)
-        {
-            return;
-        }
-
-        plungeSent = true;
-        if (RunDirector.Instance != null && RunDirector.Instance.IsSpawned)
-        {
-            RunDirector.Instance.ServerPlunge(CountBits(BoardedMask));
-        }
-    }
-
     private void AnimateBarriers(float deltaTime)
     {
         goLamp ??= StateMaterial(true);
@@ -806,7 +817,7 @@ public partial class TeamTrain
 
         if (StationOpen && !NetOn)
         {
-            ScreenPrompt.Show("Cargo sold!  Get on the train: the net drops and it leaves for the next level in a few seconds", new Color(1f, 0.85f, 0.4f));
+            ScreenPrompt.Show("Cargo sold!  The next level starts in a few seconds", new Color(1f, 0.85f, 0.4f));
         }
 
         ticketBig ??= new GUIStyle(GUI.skin.label) { fontSize = 26, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleRight };

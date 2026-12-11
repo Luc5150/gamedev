@@ -514,8 +514,9 @@ public partial class TeamTrain : MonoBehaviour
         int direction = Direction;
         bool running = Running;
         bool plunging = running && OnPlunge(direction);
+        bool fast = plunging || Mathf.Abs(speed) > TopSpeed + 0.1f;
         float top = plunging ? PlungeSpeed : TopSpeed;
-        float acceleration = plunging ? PlungeAcceleration : Acceleration;
+        float acceleration = fast ? PlungeAcceleration : Acceleration;
         float target = running ? direction * top : 0f;
         float limit = ForwardLimit();
         float backLimit = BackwardLimit();
@@ -837,6 +838,10 @@ public partial class TeamTrain : MonoBehaviour
                     if (blocking != null && blocking.Station)
                     {
                         text = "STATION: SELLING CARGO...";
+                    }
+                    else if (blocking != null && blocking.Vip)
+                    {
+                        text = "VIP GATE: PICK UP THE PASSENGER AT THE TOP FIRST";
                     }
                     else if (blocking != null)
                     {

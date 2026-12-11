@@ -38,7 +38,8 @@ public enum RoomTemplate
     AbyssRoom,
     BoulderChase,
     Junction,
-    CrossTunnel
+    CrossTunnel,
+    Passage
 }
 
 public class KitRoom
@@ -164,9 +165,15 @@ public class CavernTunnel
     public float Length;
     public readonly List<Vector2> Points = new List<Vector2>();
     public readonly List<float> Distances = new List<float>();
+    public List<float> Profile;
 
     public float FloorAt(float s)
     {
+        if (Profile != null && Profile.Count == Points.Count)
+        {
+            return ProfileAt(s);
+        }
+
         if (Cliff)
         {
             return Mathf.Max(FloorFrom, FloorTo);
@@ -180,6 +187,26 @@ public class CavernTunnel
     public float CeilingAt(float s)
     {
         return FloorAt(s) + Headroom;
+    }
+
+    private float ProfileAt(float s)
+    {
+        if (s <= 0f)
+        {
+            return Profile[0];
+        }
+
+        for (int i = 1; i < Points.Count; i++)
+        {
+            if (s <= Distances[i])
+            {
+                float segment = Distances[i] - Distances[i - 1];
+                float t = segment > 0.0001f ? (s - Distances[i - 1]) / segment : 0f;
+                return Mathf.Lerp(Profile[i - 1], Profile[i], t);
+            }
+        }
+
+        return Profile[Profile.Count - 1];
     }
 
     public float RampProgress(float s)
@@ -256,7 +283,7 @@ public partial class CavernLayout
 {
     public const float Cell = 39f;
     public const int GridColumns = 8;
-    public const int GridRows = 3;
+    public const int GridRows = 5;
     public const float Width = 6f * 2f + Cell * GridColumns;
     public const float Depth = 6f * 2f + Cell * GridRows;
     public const float Step = 1.5f;
@@ -264,8 +291,8 @@ public partial class CavernLayout
     public const float BottomLimit = -16f;
     public const float Margin = 6f;
     public const float RiftFloor = -12f;
-    public const float RailWidth = 8f;
-    public const float RailHeadroom = 7.5f;
+    public const float RailWidth = 7.2f;
+    public const float RailHeadroom = 6.2f;
     public const float MouthWidth = 3.6f;
     public const float MouthDepth = 3.5f;
     public const float RailClearance = 6f;
@@ -291,7 +318,7 @@ public partial class CavernLayout
     public CavernChamber Exit { get; private set; }
     public CavernChamber Midpoint { get; private set; }
     public bool ExitOutdoors => Exit != null && Exit.OpenSky;
-    public float DeepStartZ => Margin + Cell * (GridRows - 1);
+    public float DeepStartZ => Margin + Cell * RowB;
 
     public bool IsDeep(Vector3 position)
     {

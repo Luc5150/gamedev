@@ -205,6 +205,25 @@ public class LootItem : MonoBehaviour
                 AddGlow(gold, 4f, 1.6f);
                 break;
             }
+            case ItemKind.Pebble:
+            {
+                Color blue = new Color(0.35f, 0.75f, 1f);
+                Prims.Ball(visual, "Pebble", Vector3.zero, Vector3.one * 0.3f, RuntimeMaterials.Glow(blue, "Item_Pebble", 1.4f));
+                AddGlow(blue, 2.5f, 1f);
+                break;
+            }
+            case ItemKind.Boulder:
+            {
+                Material ore = RuntimeMaterials.Glow(OreColor, "Item_Ore", 0.6f);
+                Material rock = RuntimeMaterials.Lit(new Color(0.42f, 0.4f, 0.38f), "Item_BoulderRock");
+                Prims.Box(visual, "Rock", Vector3.zero, new Vector3(1.05f, 0.8f, 0.9f), rock);
+                GameObject vein = Prims.Box(visual, "Vein", new Vector3(0.2f, 0.25f, -0.1f), new Vector3(0.55f, 0.45f, 0.5f), ore);
+                vein.transform.localRotation = Quaternion.Euler(15f, 30f, 8f);
+                GameObject vein2 = Prims.Box(visual, "Vein", new Vector3(-0.3f, -0.1f, 0.25f), new Vector3(0.4f, 0.35f, 0.4f), ore);
+                vein2.transform.localRotation = Quaternion.Euler(-10f, 50f, 20f);
+                AddGlow(OreColor, 4.5f, 1.4f);
+                break;
+            }
             case ItemKind.LaserPointer:
             {
                 GameObject body = Prims.Tube(visual, "Body", Vector3.zero, new Vector3(0.04f, 0.1f, 0.04f), RuntimeMaterials.Lit(new Color(0.12f, 0.12f, 0.14f), "Item_Laser"));

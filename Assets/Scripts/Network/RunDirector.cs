@@ -133,9 +133,9 @@ public class RunDirector : NetworkBehaviour
 
         runLevel.Value++;
         int seed = NewSeed(runLevel.Value);
-        Debug.Log("Plunged into level " + runLevel.Value + " of " + levelsInRun.Value + " with layout seed " + seed + ".");
+        Debug.Log("Moved on to level " + runLevel.Value + " of " + levelsInRun.Value + " with layout seed " + seed + ".");
         activeSeed.Value = seed;
-        BannerRpc("THE PLUNGE!  LEVEL " + runLevel.Value + " OF " + levelsInRun.Value + "   VIPs aboard: " + vips.Value + "   Run score " + bankedScore.Value);
+        BannerRpc("NEXT STATION!  LEVEL " + runLevel.Value + " OF " + levelsInRun.Value + "   VIPs aboard: " + vips.Value + "   Run score " + bankedScore.Value);
     }
 
     public void EndRun(bool completed)
