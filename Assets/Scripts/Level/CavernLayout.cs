@@ -70,7 +70,6 @@ public class CavernTunnel
     public float FloorTo;
     public float RampStart;
     public float RampEnd;
-    public float Dip;
     public float Length;
     public readonly List<Vector2> Points = new List<Vector2>();
     public readonly List<float> Distances = new List<float>();
@@ -84,21 +83,11 @@ public class CavernTunnel
 
         float u = RampProgress(s);
         float floor = Mathf.Lerp(FloorFrom, FloorTo, u);
-        if (Rift)
-        {
-            floor -= Dip * Mathf.Clamp01(Mathf.Min(u, 1f - u) / 0.3f);
-        }
-
         return floor;
     }
 
     public float CeilingAt(float s)
     {
-        if (Rift)
-        {
-            return Mathf.Max(FloorFrom, FloorTo) + Headroom;
-        }
-
         return FloorAt(s) + Headroom;
     }
 
@@ -180,6 +169,7 @@ public class CavernLayout
     public const float RockTop = 42f;
     public const float BottomLimit = -16f;
     public const float Margin = 6f;
+    public const float RiftFloor = -12f;
 
     public readonly int Seed;
     public readonly int Columns;
@@ -256,6 +246,8 @@ public class CavernLayout
 
         List<CavernChamberKind> kinds = new List<CavernChamberKind> { CavernChamberKind.Grotto, CavernChamberKind.Spires, CavernChamberKind.Boulders, CavernChamberKind.Geode, CavernChamberKind.Columns };
         Shuffle(kinds, random);
+        kinds.Add(random.Next(2) == 0 ? CavernChamberKind.Spires : CavernChamberKind.Boulders);
+        kinds.Add(random.Next(2) == 0 ? CavernChamberKind.Grotto : CavernChamberKind.Columns);
         float[] floors = { 0f, 4f, 8f, 12f, 14f };
 
         foreach (CavernChamberKind kind in kinds)
@@ -268,7 +260,7 @@ public class CavernLayout
                 bool clear = true;
                 foreach (CavernChamber other in Chambers)
                 {
-                    if ((other.Center - center).magnitude < 1.25f * (other.Radius + radius) + 12f)
+                    if ((other.Center - center).magnitude < 1.23f * (other.Radius + radius) + 9f)
                     {
                         clear = false;
                         break;
@@ -323,7 +315,7 @@ public class CavernLayout
 
             groups[groupA] = groupB;
             linked.Add(Key(pair.x, pair.y));
-            AddTunnel(pair.x, pair.y, false, random);
+            AddTunnel(pair.x, pair.y, random);
         }
 
         int extra = 0;
@@ -340,39 +332,112 @@ public class CavernLayout
             }
 
             linked.Add(Key(pair.x, pair.y));
-            AddTunnel(pair.x, pair.y, false, random);
+            AddTunnel(pair.x, pair.y, random);
             extra++;
         }
 
-        Vector2Int riftPair = new Vector2Int(-1, -1);
-        float bestScore = 0f;
-        foreach (Vector2Int pair in pairs)
+        AddRift(random);
+    }
+
+    private void AddRift(System.Random random)
+    {
+        CavernTunnel rift = new CavernTunnel
         {
-            CavernChamber a = Chambers[pair.x];
-            CavernChamber b = Chambers[pair.y];
-            if (a == Mouth || b == Mouth || a == Exit || b == Exit || linked.Contains(Key(pair.x, pair.y)))
+            From = -1,
+            To = -1,
+            Rift = true,
+            Width = 6.5f,
+            Headroom = 9f,
+            FloorFrom = RiftFloor,
+            FloorTo = RiftFloor
+        };
+
+        float bestScore = float.MinValue;
+        List<Vector2> bestPoints = null;
+        for (int attempt = 0; attempt < 24; attempt++)
+        {
+            Vector2 a = new Vector2(Range(random, 42f, 80f), Margin + 4f);
+            Vector2 b = new Vector2(Range(random, 42f, 80f), Depth - Margin - 4f);
+            Vector2 control = new Vector2(Range(random, 38f, 85f), Range(random, Depth * 0.3f, Depth * 0.7f));
+            List<Vector2> points = new List<Vector2>();
+            for (int i = 0; i <= 16; i++)
             {
-                continue;
+                float t = i / 16f;
+                points.Add((1f - t) * (1f - t) * a + 2f * (1f - t) * t * control + t * t * b);
             }
 
-            float distance = PairDistance(pair);
-            if (distance < 55f || distance > 130f || Mathf.Abs(a.Floor - b.Floor) > 4.5f)
+            float score = 0f;
+            foreach (Vector2 point in points)
             {
-                continue;
+                foreach (CavernChamber chamber in Chambers)
+                {
+                    if ((point - chamber.Center).magnitude < chamber.OuterRadius + 2f)
+                    {
+                        score -= 3f;
+                    }
+                }
             }
 
-            float score = Mathf.Abs(a.Center.y - b.Center.y) + random.Next(20);
+            foreach (CavernTunnel tunnel in Tunnels)
+            {
+                if (PolylinesCross(points, tunnel.Points))
+                {
+                    score += 15f;
+                }
+            }
+
             if (score > bestScore)
             {
                 bestScore = score;
-                riftPair = pair;
+                bestPoints = points;
             }
         }
 
-        if (riftPair.x >= 0)
+        float total = 0f;
+        for (int i = 0; i < bestPoints.Count; i++)
         {
-            AddTunnel(riftPair.x, riftPair.y, true, random);
+            if (i > 0)
+            {
+                total += (bestPoints[i] - bestPoints[i - 1]).magnitude;
+            }
+
+            rift.Points.Add(bestPoints[i]);
+            rift.Distances.Add(total);
         }
+
+        rift.Length = total;
+        rift.RampStart = 0f;
+        rift.RampEnd = total;
+        Tunnels.Add(rift);
+    }
+
+    private static bool PolylinesCross(List<Vector2> first, List<Vector2> second)
+    {
+        for (int i = 1; i < first.Count; i++)
+        {
+            for (int j = 1; j < second.Count; j++)
+            {
+                Vector2 a = first[i - 1];
+                Vector2 b = first[i];
+                Vector2 c = second[j - 1];
+                Vector2 d = second[j];
+                float d1 = Cross(b - a, c - a);
+                float d2 = Cross(b - a, d - a);
+                float d3 = Cross(d - c, a - c);
+                float d4 = Cross(d - c, b - c);
+                if (d1 * d2 < 0f && d3 * d4 < 0f)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static float Cross(Vector2 u, Vector2 v)
+    {
+        return u.x * v.y - u.y * v.x;
     }
 
     private float PairDistance(Vector2Int pair)
@@ -380,7 +445,7 @@ public class CavernLayout
         return (Chambers[pair.x].Center - Chambers[pair.y].Center).magnitude;
     }
 
-    private void AddTunnel(int from, int to, bool rift, System.Random random)
+    private void AddTunnel(int from, int to, System.Random random)
     {
         CavernChamber a = Chambers[from];
         CavernChamber b = Chambers[to];
@@ -388,9 +453,8 @@ public class CavernLayout
         {
             From = from,
             To = to,
-            Rift = rift,
-            Width = rift ? 7f : Range(random, 5f, 7f),
-            Headroom = rift ? 7f : Range(random, 4.5f, 6.5f),
+            Width = Range(random, 5f, 7f),
+            Headroom = Range(random, 4.5f, 6.5f),
             FloorFrom = a.Floor,
             FloorTo = b.Floor
         };
@@ -439,11 +503,7 @@ public class CavernLayout
 
         float run = tunnel.RampEnd - tunnel.RampStart;
         float rise = Mathf.Abs(a.Floor - b.Floor);
-        if (rift)
-        {
-            tunnel.Dip = Mathf.Min(12f, run * 0.27f, Mathf.Min(a.Floor, b.Floor) - BottomLimit);
-        }
-        else if (rise > 0.5f && (run < 8f || rise / Mathf.Max(0.01f, run) > 0.5f || (rise >= 6f && random.NextDouble() < 0.35)))
+        if (rise > 0.5f && (run < 8f || rise / Mathf.Max(0.01f, run) > 0.62f || (rise >= 6f && rise <= 12f && random.NextDouble() < 0.35)))
         {
             tunnel.Cliff = true;
         }
@@ -634,14 +694,13 @@ public class CavernLayout
             {
                 float wanted = tunnel.FloorAt(s);
                 float actual = SampleFloor(tunnel.PointAt(s));
-                bool gap = actual < wanted - 2.5f;
-                if (gap && gapStart < 0f)
+                if (gapStart < 0f && actual < wanted - 2.5f)
                 {
                     gapStart = s;
                 }
-                else if (!gap && gapStart >= 0f)
+                else if (gapStart >= 0f && actual >= wanted - 1.2f)
                 {
-                    if (Mathf.Abs(actual - wanted) < 0.3f && s - gapStart <= 48f && gapStart > 1f)
+                    if (actual <= wanted + 1.2f && s - gapStart <= 48f && gapStart > 1f)
                     {
                         float from = gapStart - 1.5f;
                         float to = s + 1f;
