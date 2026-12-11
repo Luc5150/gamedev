@@ -60,6 +60,18 @@ public static class ItemSpawner
             net.SpawnLocal(highId++, kind, spot + Vector3.up * 0.4f, Quaternion.identity, parent);
         }
 
+        ItemKind[] scaffoldLoot = { ItemKind.Electronic, ItemKind.Crystal, ItemKind.MoonOre, ItemKind.Sample };
+        int scaffoldId = 1000;
+        foreach (Vector3 spot in MiningScaffold.HighSpots)
+        {
+            ItemKind kind = scaffoldLoot[(scaffoldId - 1000) % scaffoldLoot.Length];
+            net.SpawnLocal(scaffoldId++, kind, spot + Vector3.up * 0.4f, Quaternion.identity, parent);
+            if (kind == ItemKind.MoonOre)
+            {
+                ore++;
+            }
+        }
+
         return ore;
     }
 }

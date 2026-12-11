@@ -234,6 +234,7 @@ public class FacilityGenerator : MonoBehaviour
         MoveIntoCaveLight();
         HazardNet.BuildLevelHazards(this, Layout, decorRandom, geometryRoot);
         LowGravityZone.Build(this, Layout, new System.Random(layoutSeed ^ 0x13572468), geometryRoot);
+        MiningScaffold.Build(this, Layout, new System.Random(layoutSeed ^ 0x24681357), geometryRoot);
         int ore = ItemSpawner.Spawn(this, decorRandom, null);
         if (train != null)
         {
