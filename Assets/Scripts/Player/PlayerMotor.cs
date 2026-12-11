@@ -254,6 +254,16 @@ public class PlayerMotor : MonoBehaviour
         Physics.SyncTransforms();
     }
 
+    public void MoveTetheredLinear(Vector3 position, float speed)
+    {
+        if (!tethered)
+        {
+            return;
+        }
+
+        transform.position = Vector3.MoveTowards(transform.position, position, speed * Time.deltaTime);
+    }
+
     public void MoveTethered(Vector3 position, float sharpness)
     {
         if (!tethered)

@@ -17,9 +17,9 @@ public class Turret : MonoBehaviour
 
     [SerializeField] private float range = 18f;
     [SerializeField] private float warningTime = 1f;
-    [SerializeField] private float reloadTime = 3f;
+    [SerializeField] private float reloadTime = 2.5f;
     [SerializeField] private int burstShots = 6;
-    [SerializeField] private float burstInterval = 0.4f;
+    [SerializeField] private float burstInterval = 0.33f;
     private int burstLeft;
     private int volley;
     private float burstTimer;
@@ -27,7 +27,7 @@ public class Turret : MonoBehaviour
     [SerializeField] private float turnSpeed = 90f;
     [SerializeField] private float idleSweepAngle = 60f;
     [SerializeField] private float idleSweepSpeed = 0.5f;
-    [SerializeField] private float projectileSpeed = 38f;
+    [SerializeField] private float projectileSpeed = 60f;
     [SerializeField] private int damage = 1;
     [SerializeField] private float loseSightGrace = 0.4f;
     [SerializeField] private float aimHeight = 1.1f;
