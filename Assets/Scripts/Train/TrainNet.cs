@@ -10,6 +10,10 @@ public class TrainNet : NetworkBehaviour
     private readonly NetworkVariable<float> topSpeed = new NetworkVariable<float>(TrainSettings.DefaultTopSpeed);
     private readonly NetworkVariable<float> acceleration = new NetworkVariable<float>(TrainSettings.DefaultAcceleration);
 
+    private readonly NetworkVariable<int> route = new NetworkVariable<int>(0);
+    private readonly NetworkVariable<bool> stationOpen = new NetworkVariable<bool>(false);
+    private readonly NetworkVariable<bool> netOn = new NetworkVariable<bool>(false);
+    private readonly NetworkVariable<int> boarded = new NetworkVariable<int>(0);
     private readonly NetworkVariable<int> doorsClosed = new NetworkVariable<int>(0);
     private readonly float[] doorTimers = new float[BlastDoor.MaxDoors];
     private const float DoorCloseSeconds = 25f;
@@ -20,6 +24,10 @@ public class TrainNet : NetworkBehaviour
     public static TrainNet Instance { get; private set; }
 
     public bool Running => running.Value;
+    public int RouteIndex => route.Value;
+    public bool StationOpen => stationOpen.Value;
+    public bool NetOn => netOn.Value;
+    public int BoardedMask => boarded.Value;
     public int Direction => direction.Value;
     public float TopSpeed => topSpeed.Value;
     public float Acceleration => acceleration.Value;
@@ -91,7 +99,7 @@ public class TrainNet : NetworkBehaviour
         if (snapshotTimer <= 0f)
         {
             snapshotTimer = SnapshotInterval;
-            SnapshotRpc(train.Position, train.Speed, NetworkManager.ServerTime.Time);
+            SnapshotRpc(train.Position, train.Speed, NetworkManager.ServerTime.Time, train.Route);
         }
     }
 
@@ -104,6 +112,74 @@ public class TrainNet : NetworkBehaviour
 
         running.Value = false;
         direction.Value = 1;
+        route.Value = 0;
+        stationOpen.Value = false;
+        netOn.Value = false;
+        boarded.Value = 0;
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void SwitchRouteRpc()
+    {
+        TeamTrain train = TeamTrain.Current;
+        if (train == null || !train.CanSwitchRoute())
+        {
+            return;
+        }
+
+        route.Value = 1 - route.Value;
+    }
+
+    public void ServerBoard(int index)
+    {
+        if (!IsServer || !IsSpawned || index < 0 || index > 30)
+        {
+            return;
+        }
+
+        boarded.Value |= 1 << index;
+    }
+
+    public void ServerOpenStation(int mass, int earned)
+    {
+        if (!IsServer || !IsSpawned)
+        {
+            return;
+        }
+
+        stationOpen.Value = true;
+        netOn.Value = true;
+        SoldRpc(mass, earned);
+    }
+
+    [Rpc(SendTo.Everyone)]
+    private void SoldRpc(int mass, int earned)
+    {
+        if (TeamTrain.Current != null)
+        {
+            TeamTrain.Current.ClearCargo();
+            SynthSounds.PlayAt("coin", TeamTrain.Current.CargoCar.position, 1f, 0.8f, 60f);
+        }
+
+        if (RunDirector.Instance != null)
+        {
+            RunDirector.Instance.ShowBanner("STATION!  Sold " + mass + " kg of cargo for " + earned + ".  Net is on: hold tight and pull GO to plunge.");
+        }
+    }
+
+    public void ServerRespawnPop(Vector3 at)
+    {
+        if (IsServer && IsSpawned)
+        {
+            PopRpc(at);
+        }
+    }
+
+    [Rpc(SendTo.Everyone)]
+    private void PopRpc(Vector3 at)
+    {
+        SynthSounds.PlayAt("pop", at + Vector3.up, 1f, 0.8f, 40f);
+        SynthSounds.PlayAt("sparkle", at + Vector3.up, 0.8f, 1f, 40f);
     }
 
     public void ServerArrived()
@@ -169,11 +245,11 @@ public class TrainNet : NetworkBehaviour
     }
 
     [Rpc(SendTo.NotServer, Delivery = RpcDelivery.Unreliable)]
-    private void SnapshotRpc(float position, float speed, double sentAt)
+    private void SnapshotRpc(float position, float speed, double sentAt, int routeIndex)
     {
         if (TeamTrain.Current != null)
         {
-            TeamTrain.Current.ApplySnapshot(position, speed, (float)(NetworkManager.ServerTime.Time - sentAt));
+            TeamTrain.Current.ApplySnapshot(position, speed, (float)(NetworkManager.ServerTime.Time - sentAt), routeIndex);
         }
     }
 

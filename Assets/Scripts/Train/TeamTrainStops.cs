@@ -1,0 +1,816 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+public partial class TeamTrain
+{
+    private const float SaleSeconds = 2.5f;
+    private const float RespawnSeconds = 2.5f;
+    private const float PadRadius = 1.9f;
+    private const float BoardRange = 8f;
+    private const float PlungeSpeed = 16f;
+    private const float PlungeAcceleration = 9f;
+    private const int MaxSeats = 6;
+    private const int VipBonus = 20;
+
+    private static readonly Color TicketPaper = new Color(0.96f, 0.9f, 0.74f);
+    private static readonly Color TicketStub = new Color(0.86f, 0.74f, 0.52f);
+    private static readonly Color TicketInk = new Color(0.32f, 0.18f, 0.1f);
+
+    public class Barrier
+    {
+        public Vector3 World;
+        public float S;
+        public bool OnTrack;
+        public bool Station;
+        public int RequiredMass;
+        public bool Latched;
+        public Transform Mover;
+        public Renderer Lamp;
+        public float Open01;
+        public Vector3 Pad;
+        public bool HasPad;
+    }
+
+    private class Passenger
+    {
+        public Vector3 Spot;
+        public Transform Figure;
+        public bool Boarded;
+    }
+
+    private TrainTrack mainTrack;
+    private TrainTrack knownTrack;
+    private int activeRoute;
+    private int localRoute;
+    private float junctionMain;
+    private float junctionKnown;
+    private float topEndMain;
+    private float stationMain;
+    private float stationKnown;
+    private float stowedMass;
+    private float saleTimer;
+    private bool localStationOpen;
+    private bool localNet;
+    private bool plungeSent;
+    private bool netShown;
+    private int localBoarded;
+    private readonly List<Barrier> barriers = new List<Barrier>();
+    private readonly List<Passenger> passengers = new List<Passenger>();
+    private readonly List<Transform> seatFigures = new List<Transform>();
+    private readonly List<GameObject> netPieces = new List<GameObject>();
+    private readonly Dictionary<PlayerHealth, float> padTimers = new Dictionary<PlayerHealth, float>();
+    private Barrier stationBarrier;
+    private Lever routeLever;
+    private GUIStyle ticketBig;
+    private GUIStyle ticketSmall;
+
+    public float StowedMass => stowedMass;
+    public int Route => activeRoute;
+    public bool StationOpen => Networked ? TrainNet.Instance.StationOpen : localStationOpen;
+    public bool NetOn => Networked ? TrainNet.Instance.NetOn : localNet;
+    public int BoardedMask => Networked ? TrainNet.Instance.BoardedMask : localBoarded;
+    private int WantedRoute => Networked ? TrainNet.Instance.RouteIndex : localRoute;
+
+    private bool OnPlunge(int direction)
+    {
+        float stopS = activeRoute == 0 ? stationMain : stationKnown;
+        return activeRoute == 0 ? direction > 0 && position + TrainLength > stopS + 0.5f : direction < 0 && position < stopS - 0.5f;
+    }
+
+    private void SetupRoutes(TrainTrack known)
+    {
+        mainTrack = track;
+        knownTrack = known;
+        junctionMain = mainTrack.NearestS(layout.JunctionPoint);
+        topEndMain = mainTrack.NearestS(layout.TopEndPoint);
+        stationMain = mainTrack.NearestS(layout.StationStopPoint);
+        if (knownTrack != null)
+        {
+            junctionKnown = knownTrack.NearestS(layout.JunctionPoint);
+            stationKnown = knownTrack.NearestS(layout.StationStopPoint);
+        }
+
+        activeRoute = 0;
+        ApplyRouteLimits();
+    }
+
+    private void ApplyRouteLimits()
+    {
+        if (activeRoute == 0)
+        {
+            minPosition = RearMargin;
+            maxPosition = track.Length - TrainLength - 0.6f;
+        }
+        else
+        {
+            minPosition = 0.6f;
+            maxPosition = track.Length - FrontMargin - TrainLength;
+        }
+
+        foreach (Barrier barrier in barriers)
+        {
+            float s = track.NearestS(barrier.World);
+            barrier.S = s;
+            barrier.OnTrack = (track.PointAt(s) - barrier.World).sqrMagnitude < 4f;
+        }
+    }
+
+    public bool CanSwitchRoute()
+    {
+        if (knownTrack == null || Running || Mathf.Abs(speed) > 0.05f)
+        {
+            return false;
+        }
+
+        return activeRoute == 0 ? position >= junctionMain + 1f && position + TrainLength <= topEndMain - 1f : position >= junctionKnown + 1f;
+    }
+
+    private void SyncRoute()
+    {
+        int wanted = WantedRoute;
+        if (wanted == activeRoute || knownTrack == null)
+        {
+            return;
+        }
+
+        position = wanted == 1 ? position - junctionMain + junctionKnown : position - junctionKnown + junctionMain;
+        pendingCorrection = 0f;
+        track = wanted == 1 ? knownTrack : mainTrack;
+        activeRoute = wanted;
+        ApplyRouteLimits();
+        position = Mathf.Clamp(position, minPosition, maxPosition);
+        SynthSounds.PlayAt("click", cars[LocoCar].position, 1f, 0.7f, 40f);
+    }
+
+    public void RequestRouteSwitch()
+    {
+        if (Networked)
+        {
+            TrainNet.Instance.SwitchRouteRpc();
+            return;
+        }
+
+        if (!Net.IsActive && CanSwitchRoute())
+        {
+            localRoute = 1 - localRoute;
+        }
+    }
+
+    private bool BarrierOpen(Barrier barrier)
+    {
+        if (barrier.Station)
+        {
+            return StationOpen;
+        }
+
+        if (!barrier.Latched && stowedMass + 0.01f >= barrier.RequiredMass)
+        {
+            barrier.Latched = true;
+        }
+
+        return barrier.Latched;
+    }
+
+    private float BackwardLimit()
+    {
+        float limit = minPosition;
+        foreach (Barrier barrier in barriers)
+        {
+            if (!barrier.OnTrack || BarrierOpen(barrier))
+            {
+                continue;
+            }
+
+            float stop = barrier.S + GateClearance;
+            if (position >= stop - 0.5f)
+            {
+                limit = Mathf.Max(limit, stop);
+            }
+        }
+
+        return Mathf.Min(limit, maxPosition);
+    }
+
+    private float ForwardLimit()
+    {
+        float limit = maxPosition;
+        foreach (Barrier barrier in barriers)
+        {
+            if (!barrier.OnTrack || BarrierOpen(barrier))
+            {
+                continue;
+            }
+
+            float stop = barrier.S - GateClearance - TrainLength;
+            if (position <= stop + 0.5f)
+            {
+                limit = Mathf.Min(limit, stop);
+            }
+        }
+
+        return Mathf.Max(minPosition, limit);
+    }
+
+    public Barrier NextClosedBarrier(int direction)
+    {
+        Barrier best = null;
+        float bestDistance = float.MaxValue;
+        foreach (Barrier barrier in barriers)
+        {
+            if (!barrier.OnTrack || BarrierOpen(barrier))
+            {
+                continue;
+            }
+
+            float distance = direction > 0 ? barrier.S - (position + TrainLength) : position - barrier.S;
+            if (distance > -1f && distance < bestDistance)
+            {
+                bestDistance = distance;
+                best = barrier;
+            }
+        }
+
+        return best;
+    }
+
+    public int NextTollMass()
+    {
+        Barrier best = null;
+        float bestDistance = float.MaxValue;
+        int direction = Direction;
+        foreach (Barrier barrier in barriers)
+        {
+            if (!barrier.OnTrack || barrier.Station || BarrierOpen(barrier))
+            {
+                continue;
+            }
+
+            float distance = direction > 0 ? barrier.S - (position + TrainLength) : position - barrier.S;
+            if (distance > -1f && distance < bestDistance)
+            {
+                bestDistance = distance;
+                best = barrier;
+            }
+        }
+
+        if (best == null)
+        {
+            foreach (Barrier barrier in barriers)
+            {
+                if (!barrier.Station && !BarrierOpen(barrier) && (best == null || barrier.RequiredMass < best.RequiredMass))
+                {
+                    best = barrier;
+                }
+            }
+        }
+
+        return best != null ? best.RequiredMass : -1;
+    }
+
+    private void BuildStops(int seed)
+    {
+        barriers.Clear();
+        passengers.Clear();
+        int level = Mathf.Max(1, FacilityGenerator.CurrentLevel);
+        int count = level >= 5 ? 3 : (level >= 3 ? 2 : 1);
+        List<KitRoom> stops = new List<KitRoom>();
+        int top = (layout.Route.Count - 1) / 2;
+        stops.Add(layout.Route[top]);
+        if (count >= 2)
+        {
+            stops.Add(layout.Route[Mathf.Min(layout.Route.Count - 3, top + 4)]);
+        }
+
+        if (count >= 3)
+        {
+            stops.Add(layout.Route[Mathf.Max(2, top - 4)]);
+        }
+
+        List<float> stopS = new List<float>();
+        foreach (KitRoom room in stops)
+        {
+            stopS.Add(mainTrack.NearestS(new Vector3(room.RailMid.x, room.Floor, room.RailMid.y)));
+        }
+
+        stopS.Sort();
+        float baseMass = 40f + 45f * (level - 1);
+        Material trim = ElementalPuzzles.Tinted(TrimColor, "Train_Trim");
+        Material stripe = ElementalPuzzles.Tinted(new Color(0.95f, 0.75f, 0.15f), "Train_GateStripe");
+        Material platform = ElementalPuzzles.Tinted(new Color(0.5f, 0.48f, 0.44f), "Train_Platform");
+        for (int i = 0; i < stopS.Count; i++)
+        {
+            float s = stopS[i];
+            Vector3 point = mainTrack.PointAt(s);
+            Vector3 right = mainTrack.FlatRightAt(s);
+            Vector3 spot = point + right * 3.4f;
+            Quaternion facing = Quaternion.LookRotation(mainTrack.TangentAt(s));
+            GameObject deck = Part(transform, "PassengerPlatform", spot + Vector3.up * 0.3f, new Vector3(2.2f, 0.6f, 7f), platform, true);
+            deck.transform.rotation = Quaternion.LookRotation(new Vector3(mainTrack.TangentAt(s).x, 0f, mainTrack.TangentAt(s).z));
+            ApplyLayers(deck.transform, FacilityGenerator.CaveLightLayer);
+            Passenger passenger = new Passenger { Spot = spot + Vector3.up * 0.6f };
+            passenger.Figure = BuildPassengerFigure(transform, seed + i * 17);
+            passenger.Figure.position = passenger.Spot;
+            passenger.Figure.rotation = Quaternion.LookRotation(-right);
+            passengers.Add(passenger);
+
+            float tollS = s - TrainLength - 16f;
+            if (tollS > junctionMain + 4f)
+            {
+                int mass = Mathf.RoundToInt(baseMass * (1f + 0.6f * i) / 5f) * 5;
+                barriers.Add(BuildBooth(mainTrack, tollS, mass, trim, stripe));
+            }
+        }
+
+        if (stationMain > 0f)
+        {
+            stationBarrier = BuildStationGate(mainTrack, stationMain, trim, stripe);
+            barriers.Add(stationBarrier);
+        }
+
+        BuildStationPlatform(mainTrack, mainTrack.NearestS(layout.Mouth.FloorPoint(layout.Mouth.Center)), platform, new Color(0.35f, 1f, 0.45f));
+        BuildStationPlatform(mainTrack, stationMain - 9f, platform, new Color(1f, 0.6f, 0.2f));
+        BuildSeats();
+        BuildNet();
+        ApplyRouteLimits();
+    }
+
+    private Barrier BuildBooth(TrainTrack rail, float s, int mass, Material trim, Material stripe)
+    {
+        Vector3 point = rail.PointAt(s);
+        Vector3 tangent = rail.TangentAt(s);
+        tangent.y = 0f;
+        Vector3 right = rail.FlatRightAt(s);
+        GameObject root = new GameObject("TollBooth");
+        root.transform.SetParent(transform, false);
+        root.transform.SetPositionAndRotation(point, Quaternion.LookRotation(tangent.sqrMagnitude > 0.001f ? tangent.normalized : Vector3.forward, Vector3.up));
+        Barrier barrier = new Barrier { World = point, RequiredMass = mass };
+
+        Part(root.transform, "BoothCabin", new Vector3(3.4f, 1.3f, 0f), new Vector3(1.6f, 2.6f, 1.8f), trim, true);
+        Part(root.transform, "BoothRoof", new Vector3(3.4f, 2.7f, 0f), new Vector3(2f, 0.2f, 2.2f), stripe, false);
+        Part(root.transform, "BoothWindow", new Vector3(2.58f, 1.6f, 0f), new Vector3(0.05f, 0.7f, 1.1f), ElementalPuzzles.Tinted(new Color(0.55f, 0.8f, 0.9f), "Train_BoothGlass"), false);
+        Part(root.transform, "GatePost", new Vector3(-2.6f, 0.9f, 0f), new Vector3(0.35f, 1.8f, 0.35f), trim, true);
+        GameObject mover = new GameObject("BarrierPivot");
+        mover.transform.SetParent(root.transform, false);
+        mover.transform.localPosition = new Vector3(2.5f, 1.75f, 0f);
+        Part(mover.transform, "BarrierArm", new Vector3(-2.5f, 0f, 0f), new Vector3(4.8f, 0.22f, 0.22f), stripe, false);
+        barrier.Mover = mover.transform;
+        barrier.Lamp = Part(root.transform, "GateLamp", new Vector3(2.6f, 2.05f, -0.95f), new Vector3(0.3f, 0.3f, 0.3f), StateMaterial(false), false).GetComponent<Renderer>();
+
+        Vector3 pad = point - right * 4.4f;
+        pad.y = layout.SampleFloor(new Vector2(pad.x, pad.z));
+        barrier.Pad = pad;
+        barrier.HasPad = true;
+        Material padGlow = RuntimeMaterials.Glow(new Color(0.55f, 0.35f, 1f), "Train_RespawnPad", 1.6f);
+        GameObject disc = Prims.Tube(transform, "RespawnPad", pad + Vector3.up * 0.06f, new Vector3(2.6f, 0.06f, 2.6f), padGlow, true);
+        disc.transform.position = pad + Vector3.up * 0.06f;
+        GameObject ring = Prims.Tube(transform, "RespawnRing", pad + Vector3.up * 0.12f, new Vector3(3.1f, 0.03f, 3.1f), trim);
+        ring.transform.position = pad + Vector3.up * 0.03f;
+        Light glow = Prims.PointLight(disc.transform, Vector3.up * 8f, new Color(0.6f, 0.4f, 1f), 7f, 1.4f);
+        glow.renderingLayerMask = -1;
+        ApplyLayers(root.transform, FacilityGenerator.CaveLightLayer);
+        ApplyLayers(disc.transform, FacilityGenerator.CaveLightLayer);
+        ApplyLayers(ring.transform, FacilityGenerator.CaveLightLayer);
+        return barrier;
+    }
+
+    private Barrier BuildStationGate(TrainTrack rail, float s, Material trim, Material stripe)
+    {
+        Vector3 point = rail.PointAt(s);
+        Vector3 tangent = rail.TangentAt(s);
+        tangent.y = 0f;
+        GameObject root = new GameObject("StationGate");
+        root.transform.SetParent(transform, false);
+        root.transform.SetPositionAndRotation(point, Quaternion.LookRotation(tangent.sqrMagnitude > 0.001f ? tangent.normalized : Vector3.forward, Vector3.up));
+        Barrier barrier = new Barrier { World = point, Station = true };
+        foreach (float x in new[] { -2.4f, 2.4f })
+        {
+            Part(root.transform, "StationPost", new Vector3(x, 2.4f, 0f), new Vector3(0.4f, 4.8f, 0.4f), trim, true);
+        }
+
+        Part(root.transform, "StationBeam", new Vector3(0f, 4.9f, 0f), new Vector3(5.4f, 0.4f, 0.5f), stripe, false);
+        GameObject mover = new GameObject("StationBar");
+        mover.transform.SetParent(root.transform, false);
+        Part(mover.transform, "StationBarPanel", new Vector3(0f, 1.2f, 0f), new Vector3(4.4f, 0.3f, 0.3f), stripe, true);
+        Part(mover.transform, "StationBarPanel", new Vector3(0f, 2.2f, 0f), new Vector3(4.4f, 0.3f, 0.3f), stripe, true);
+        barrier.Mover = mover.transform;
+        barrier.Lamp = Part(root.transform, "GateLamp", new Vector3(0f, 4.4f, -0.4f), new Vector3(0.5f, 0.5f, 0.2f), StateMaterial(false), false).GetComponent<Renderer>();
+        ApplyLayers(root.transform, FacilityGenerator.CaveLightLayer);
+        return barrier;
+    }
+
+    private void BuildStationPlatform(TrainTrack rail, float centerS, Material platform, Color lampColor)
+    {
+        Material lamp = RuntimeMaterials.Glow(lampColor, "Train_StationLamp" + lampColor.r.ToString("F1"), 2f);
+        Material trim = ElementalPuzzles.Tinted(TrimColor, "Train_Trim");
+        foreach (float side in new[] { -1f, 1f })
+        {
+            for (float offset = -8f; offset <= 8f; offset += 4f)
+            {
+                float s = Mathf.Clamp(centerS + offset, 0f, rail.Length);
+                Vector3 point = rail.PointAt(s);
+                Vector3 right = rail.FlatRightAt(s);
+                Vector3 tangent = rail.TangentAt(s);
+                tangent.y = 0f;
+                Quaternion facing = Quaternion.LookRotation(tangent.sqrMagnitude > 0.001f ? tangent.normalized : Vector3.forward);
+                GameObject slab = Part(transform, "StationPlatform", point + right * side * 3.3f + Vector3.up * 0.45f, new Vector3(2f, 0.9f, 4.05f), platform, true);
+                slab.transform.rotation = facing;
+                ApplyLayers(slab.transform, FacilityGenerator.CaveLightLayer);
+                if (Mathf.Abs(offset) < 0.1f || Mathf.Abs(offset) > 7.9f)
+                {
+                    Vector3 basePoint = point + right * side * 4f + Vector3.up * 0.9f;
+                    GameObject post = Part(transform, "StationLampPost", basePoint + Vector3.up * 1.6f, new Vector3(0.18f, 3.2f, 0.18f), trim, true);
+                    GameObject bulb = Part(transform, "StationLamp", basePoint + Vector3.up * 3.3f, new Vector3(0.45f, 0.3f, 0.45f), lamp, false);
+                    Light light = Prims.PointLight(bulb.transform, Vector3.zero, lampColor, 11f, 1.8f);
+                    light.renderingLayerMask = -1;
+                    ApplyLayers(post.transform, FacilityGenerator.CaveLightLayer);
+                    ApplyLayers(bulb.transform, FacilityGenerator.CaveLightLayer);
+                }
+            }
+        }
+    }
+
+    private static Transform BuildPassengerFigure(Transform parent, int seed)
+    {
+        System.Random random = new System.Random(seed);
+        Color[] suits = { new Color(0.55f, 0.15f, 0.2f), new Color(0.15f, 0.3f, 0.6f), new Color(0.2f, 0.45f, 0.25f), new Color(0.45f, 0.3f, 0.6f) };
+        Color suit = suits[random.Next(suits.Length)];
+        GameObject root = new GameObject("Passenger");
+        root.transform.SetParent(parent, false);
+        Material cloth = RuntimeMaterials.Lit(suit, "Passenger_Suit" + suit.r.ToString("F2"));
+        Material skin = RuntimeMaterials.Lit(new Color(0.7f, 0.85f, 0.55f), "Passenger_Skin");
+        Material hat = RuntimeMaterials.Lit(new Color(0.08f, 0.08f, 0.09f), "Passenger_Hat");
+        Material eye = RuntimeMaterials.Glow(new Color(1f, 0.95f, 0.6f), "Passenger_Eye", 1.5f);
+        Prims.Tube(root.transform, "Body", new Vector3(0f, 0.38f, 0f), new Vector3(0.5f, 0.38f, 0.42f), cloth);
+        Prims.Ball(root.transform, "Head", new Vector3(0f, 0.95f, 0f), new Vector3(0.42f, 0.38f, 0.42f), skin);
+        Prims.Ball(root.transform, "Eye", new Vector3(-0.09f, 0.98f, 0.18f), Vector3.one * 0.07f, eye);
+        Prims.Ball(root.transform, "Eye", new Vector3(0.09f, 0.98f, 0.18f), Vector3.one * 0.07f, eye);
+        Prims.Tube(root.transform, "HatBrim", new Vector3(0f, 1.12f, 0f), new Vector3(0.5f, 0.02f, 0.5f), hat);
+        Prims.Tube(root.transform, "HatTop", new Vector3(0f, 1.3f, 0f), new Vector3(0.3f, 0.18f, 0.3f), hat);
+        Prims.Box(root.transform, "Suitcase", new Vector3(0.36f, 0.2f, 0.05f), new Vector3(0.12f, 0.3f, 0.4f), RuntimeMaterials.Lit(new Color(0.45f, 0.28f, 0.15f), "Passenger_Case"));
+        foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
+        {
+            renderer.renderingLayerMask = FacilityGenerator.CaveLightLayer;
+        }
+
+        return root.transform;
+    }
+
+    private void BuildSeats()
+    {
+        Transform car = cars[PassengerCar];
+        for (int i = 0; i < MaxSeats; i++)
+        {
+            float side = i % 2 == 0 ? -1f : 1f;
+            float z = -1.1f + (i / 2) * 1.1f;
+            Transform figure = BuildPassengerFigure(car, 1000 + i * 7);
+            figure.localPosition = new Vector3(side * 0.62f, FloorTop + 0.02f, z);
+            figure.localRotation = Quaternion.LookRotation(new Vector3(side, 0f, 0f));
+            figure.localScale = new Vector3(0.9f, 0.72f, 0.9f);
+            figure.gameObject.SetActive(false);
+            seatFigures.Add(figure);
+        }
+    }
+
+    private void BuildNet()
+    {
+        Material rope = ElementalPuzzles.Tinted(new Color(0.85f, 0.78f, 0.55f), "Train_Net");
+        for (int c = 0; c < CarCount; c++)
+        {
+            Transform car = cars[c];
+            float half = CarLength * 0.5f;
+            float height = c == LocoCar ? 3.7f : FloorTop + 1.9f;
+            for (int i = 0; i < 5; i++)
+            {
+                float x = -CarWidth * 0.5f + CarWidth * i / 4f;
+                float y = height - Mathf.Abs(x) * 0.35f;
+                netPieces.Add(Part(car, "NetRope", new Vector3(x, y, 0f), new Vector3(0.05f, 0.05f, CarLength + 0.2f), rope, false));
+            }
+
+            for (float z = -half + 0.3f; z <= half - 0.2f; z += 0.9f)
+            {
+                GameObject cross = Part(car, "NetRope", new Vector3(0f, height - 0.25f, z), new Vector3(CarWidth + 0.2f, 0.05f, 0.05f), rope, false);
+                netPieces.Add(cross);
+            }
+
+            foreach (float side in new[] { -1f, 1f })
+            {
+                netPieces.Add(Part(car, "NetSide", new Vector3(side * (CarWidth * 0.5f + 0.05f), (FloorTop + height) * 0.5f, 0f), new Vector3(0.04f, height - FloorTop, CarLength), rope, false));
+            }
+        }
+
+        foreach (GameObject piece in netPieces)
+        {
+            piece.GetComponent<Renderer>().renderingLayerMask = FacilityGenerator.CaveLightLayer;
+            piece.SetActive(false);
+        }
+    }
+
+    private void UpdateStops(float deltaTime)
+    {
+        bool net = NetOn;
+        if (net != netShown)
+        {
+            netShown = net;
+            foreach (GameObject piece in netPieces)
+            {
+                piece.SetActive(net);
+            }
+
+            if (net)
+            {
+                SynthSounds.PlayAt("whoosh", cars[PassengerCar].position + Vector3.up * 3f, 1f, 0.8f, 50f);
+                SynthSounds.PlayAt("thud", cars[PassengerCar].position, 0.8f, 1.2f, 40f);
+            }
+        }
+
+        int mask = BoardedMask;
+        for (int i = 0; i < passengers.Count; i++)
+        {
+            Passenger passenger = passengers[i];
+            bool boarded = (mask & (1 << i)) != 0;
+            if (boarded != passenger.Boarded)
+            {
+                passenger.Boarded = boarded;
+                passenger.Figure.gameObject.SetActive(!boarded);
+                if (boarded)
+                {
+                    SynthSounds.PlayAt("chirp", passenger.Spot + Vector3.up, 0.8f, 1f, 30f);
+                }
+            }
+
+            if (!boarded)
+            {
+                passenger.Figure.position = passenger.Spot + Vector3.up * Mathf.Abs(Mathf.Sin(Time.time * 2.4f + i)) * 0.08f;
+            }
+        }
+
+        int seated = Mathf.Min(MaxSeats, (RunDirector.Instance != null ? RunDirector.Instance.Vips : 0) + CountBits(mask));
+        for (int i = 0; i < seatFigures.Count; i++)
+        {
+            bool show = i < seated;
+            if (seatFigures[i].gameObject.activeSelf != show)
+            {
+                seatFigures[i].gameObject.SetActive(show);
+            }
+        }
+
+        if (!IsAuthority)
+        {
+            return;
+        }
+
+        TryBoardPassengers(mask);
+        TrySell(deltaTime);
+        TryRespawns(deltaTime);
+        TryPlunge();
+    }
+
+    public static int CountBits(int mask)
+    {
+        int count = 0;
+        while (mask != 0)
+        {
+            count += mask & 1;
+            mask >>= 1;
+        }
+
+        return count;
+    }
+
+    private void TryBoardPassengers(int mask)
+    {
+        if (Mathf.Abs(speed) > 0.1f)
+        {
+            return;
+        }
+
+        Vector3 seat = cars[PassengerCar].position;
+        for (int i = 0; i < passengers.Count; i++)
+        {
+            if ((mask & (1 << i)) != 0)
+            {
+                continue;
+            }
+
+            Vector3 offset = passengers[i].Spot - seat;
+            offset.y = 0f;
+            if (offset.magnitude <= BoardRange)
+            {
+                if (Networked)
+                {
+                    TrainNet.Instance.ServerBoard(i);
+                }
+                else
+                {
+                    localBoarded |= 1 << i;
+                }
+            }
+        }
+    }
+
+    private void TrySell(float deltaTime)
+    {
+        if (stationBarrier == null || !stationBarrier.OnTrack || StationOpen)
+        {
+            saleTimer = 0f;
+            return;
+        }
+
+        bool touching = activeRoute == 0 ? position >= stationBarrier.S - GateClearance - TrainLength - 1f : position <= stationBarrier.S + GateClearance + 1f;
+        if (!touching || Mathf.Abs(speed) > 0.05f)
+        {
+            saleTimer = 0f;
+            return;
+        }
+
+        saleTimer += deltaTime;
+        if (saleTimer < SaleSeconds)
+        {
+            return;
+        }
+
+        saleTimer = 0f;
+        int vips = (RunDirector.Instance != null ? RunDirector.Instance.Vips : 0) + CountBits(BoardedMask);
+        int earned = Mathf.RoundToInt(stowedMass) + vips * VipBonus;
+        if (MissionState.Instance != null)
+        {
+            MissionState.Instance.AddScore(earned);
+        }
+
+        if (ItemNet.Instance != null)
+        {
+            ItemNet.Instance.ServerSellCargo();
+        }
+
+        if (Networked)
+        {
+            TrainNet.Instance.ServerOpenStation(Mathf.RoundToInt(stowedMass), earned);
+        }
+        else
+        {
+            localStationOpen = true;
+            localNet = true;
+            ClearCargo();
+        }
+    }
+
+    public void ClearCargo()
+    {
+        stowedMass = 0f;
+        stowedOre = 0;
+        stowedItems = 0;
+    }
+
+    private void TryRespawns(float deltaTime)
+    {
+        foreach (PlayerHealth player in PlayerHealth.All)
+        {
+            if (player == null || !player.IsDown || player.IsGhost)
+            {
+                padTimers.Remove(player);
+                continue;
+            }
+
+            bool onPad = false;
+            foreach (Barrier barrier in barriers)
+            {
+                if (!barrier.HasPad)
+                {
+                    continue;
+                }
+
+                Vector3 offset = player.transform.position - barrier.Pad;
+                if (Mathf.Abs(offset.y) < 2.5f && new Vector2(offset.x, offset.z).magnitude < PadRadius)
+                {
+                    onPad = true;
+                    break;
+                }
+            }
+
+            if (!onPad)
+            {
+                padTimers.Remove(player);
+                continue;
+            }
+
+            padTimers.TryGetValue(player, out float timer);
+            timer += deltaTime;
+            if (timer >= RespawnSeconds)
+            {
+                padTimers.Remove(player);
+                player.ReviveFull();
+                if (TrainNet.Instance != null && TrainNet.Instance.IsSpawned)
+                {
+                    TrainNet.Instance.ServerRespawnPop(player.transform.position);
+                }
+
+                continue;
+            }
+
+            padTimers[player] = timer;
+        }
+    }
+
+    private void TryPlunge()
+    {
+        if (plungeSent || !NetOn)
+        {
+            return;
+        }
+
+        int direction = activeRoute == 0 ? 1 : -1;
+        bool atBottom = direction > 0 ? position >= maxPosition - 0.3f : position <= minPosition + 0.3f;
+        if (!atBottom)
+        {
+            return;
+        }
+
+        plungeSent = true;
+        if (RunDirector.Instance != null && RunDirector.Instance.IsSpawned)
+        {
+            RunDirector.Instance.ServerPlunge(CountBits(BoardedMask));
+        }
+    }
+
+    private void AnimateBarriers(float deltaTime)
+    {
+        goLamp ??= StateMaterial(true);
+        stopLamp ??= StateMaterial(false);
+        foreach (Barrier barrier in barriers)
+        {
+            bool open = BarrierOpen(barrier);
+            float before = barrier.Open01;
+            barrier.Open01 = Mathf.MoveTowards(barrier.Open01, open ? 1f : 0f, deltaTime * (barrier.Station ? 0.6f : 0.8f));
+            if (before <= 0f && barrier.Open01 > 0f)
+            {
+                SynthSounds.PlayAt(barrier.Station ? "rumble" : "coin", barrier.Mover.position, 0.9f, 1f, 60f);
+            }
+
+            if (barrier.Station)
+            {
+                barrier.Mover.localPosition = Vector3.down * 2.6f * barrier.Open01;
+            }
+            else
+            {
+                barrier.Mover.localRotation = Quaternion.Euler(0f, 0f, -82f * barrier.Open01);
+            }
+
+            Material lamp = open ? goLamp : stopLamp;
+            if (barrier.Lamp.sharedMaterial != lamp)
+            {
+                barrier.Lamp.sharedMaterial = lamp;
+            }
+        }
+    }
+
+    private bool LocalRunActive()
+    {
+        return PlayerNetwork.Local != null && RunDirector.Instance != null && RunDirector.Instance.RunInProgress;
+    }
+
+    private void OnGUI()
+    {
+        if (!LocalRunActive() || GuideConsole.IsOpen)
+        {
+            return;
+        }
+
+        ticketBig ??= new GUIStyle(GUI.skin.label) { fontSize = 26, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleRight };
+        ticketSmall ??= new GUIStyle(GUI.skin.label) { fontSize = 12, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+        ticketBig.normal.textColor = TicketInk;
+        ticketSmall.normal.textColor = TicketInk;
+
+        const float width = 190f;
+        const float height = 104f;
+        const float stub = 40f;
+        Rect area = new Rect(Screen.width - width - 16f, 44f, width, height);
+        Color old = GUI.color;
+        GUI.color = TicketPaper;
+        GUI.DrawTexture(new Rect(area.x + stub, area.y, width - stub, height), Texture2D.whiteTexture);
+        GUI.color = TicketStub;
+        GUI.DrawTexture(new Rect(area.x, area.y, stub, height), Texture2D.whiteTexture);
+        GUI.color = TicketInk;
+        for (float y = area.y + 4f; y < area.yMax - 4f; y += 9f)
+        {
+            GUI.DrawTexture(new Rect(area.x + stub - 1.5f, y, 3f, 4f), Texture2D.whiteTexture);
+        }
+
+        GUI.color = new Color(0.12f, 0.1f, 0.1f);
+        GUI.DrawTexture(new Rect(area.x + stub - 7f, area.y - 7f, 14f, 14f), Texture2D.whiteTexture);
+        GUI.DrawTexture(new Rect(area.x + stub - 7f, area.yMax - 7f, 14f, 14f), Texture2D.whiteTexture);
+        GUI.color = old;
+
+        string vertical = "M\nA\nS\nS";
+        GUI.Label(new Rect(area.x, area.y + 8f, stub, height - 16f), vertical, ticketSmall);
+        int needed = NextTollMass();
+        GUI.Label(new Rect(area.x + stub, area.y + 8f, width - stub - 14f, 40f), Mathf.RoundToInt(stowedMass) + " /", ticketBig);
+        GUI.Label(new Rect(area.x + stub, area.y + 46f, width - stub - 14f, 40f), needed > 0 ? needed.ToString() : "-", ticketBig);
+        int vips = (RunDirector.Instance != null ? RunDirector.Instance.Vips : 0) + CountBits(BoardedMask);
+        if (vips > 0)
+        {
+            ticketSmall.alignment = TextAnchor.MiddleLeft;
+            GUI.Label(new Rect(area.x + stub + 8f, area.yMax - 20f, 80f, 16f), "VIP x" + vips, ticketSmall);
+            ticketSmall.alignment = TextAnchor.MiddleCenter;
+        }
+    }
+}

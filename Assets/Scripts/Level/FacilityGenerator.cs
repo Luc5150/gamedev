@@ -918,11 +918,22 @@ public class FacilityGenerator : MonoBehaviour
 
     private void ReserveTrainCorridor()
     {
-        foreach (CavernTunnel leg in Layout.RailLegs)
+        foreach (List<CavernTunnel> group in new[] { Layout.RailLegs, Layout.CrossLegs })
         {
-            for (float s = 0f; s <= leg.Length; s += 2f)
+            foreach (CavernTunnel leg in group)
             {
-                AddKeepClear(leg.PointAt(s), CavernLayout.RailWidth * 0.5f);
+                for (float s = 0f; s <= leg.Length; s += 2f)
+                {
+                    AddKeepClear(leg.PointAt(s), CavernLayout.RailWidth * 0.5f);
+                }
+            }
+        }
+
+        foreach (List<Vector3> route in new[] { Layout.MainRailPoints, Layout.KnownRailPoints })
+        {
+            for (int i = 0; i < route.Count; i += 3)
+            {
+                AddKeepClear(new Vector2(route[i].x, route[i].z), CavernLayout.RailWidth * 0.5f);
             }
         }
     }
@@ -967,6 +978,14 @@ public class FacilityGenerator : MonoBehaviour
     public bool InTrainCorridor(Vector2 point, float margin)
     {
         foreach (CavernTunnel leg in Layout.RailLegs)
+        {
+            if (leg.DistanceTo(point, out _) < CavernLayout.RailWidth * 0.5f + margin)
+            {
+                return true;
+            }
+        }
+
+        foreach (CavernTunnel leg in Layout.CrossLegs)
         {
             if (leg.DistanceTo(point, out _) < CavernLayout.RailWidth * 0.5f + margin)
             {

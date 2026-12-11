@@ -8,6 +8,7 @@ public class RunDirector : NetworkBehaviour
     private readonly NetworkVariable<int> runLevel = new NetworkVariable<int>(0);
     private readonly NetworkVariable<int> levelsInRun = new NetworkVariable<int>(5);
     private readonly NetworkVariable<int> bankedScore = new NetworkVariable<int>(0);
+    private readonly NetworkVariable<int> vips = new NetworkVariable<int>(0);
     private int appliedSeed;
     private string banner;
     private float bannerTimer;
@@ -21,6 +22,7 @@ public class RunDirector : NetworkBehaviour
     public int Level => runLevel.Value;
     public int LevelsInRun => levelsInRun.Value;
     public int BankedScore => bankedScore.Value;
+    public int Vips => vips.Value;
     public bool MidRun => runLevel.Value > 0;
     public static int LevelFromSeed(int seed) => Mathf.Clamp((seed >> 7) & 15, 1, 15);
 
@@ -70,15 +72,70 @@ public class RunDirector : NetworkBehaviour
         {
             levelsInRun.Value = Mathf.Clamp(DevSettings.LevelsPerRun, 1, 10);
             bankedScore.Value = 0;
+            vips.Value = 0;
             runLevel.Value = 1;
         }
 
         int level = runLevel.Value;
-        int turrets = Mathf.Clamp(DevSettings.Turrets + (DevSettings.Turrets > 0 ? (level - 1) / 2 : 0), 0, 31);
-        int seed = (Random.Range(1, int.MaxValue >> 11) << 11) | (Mathf.Min(level, 15) << 7) | (DevSettings.LowGravityMode << 5) | turrets;
+        int seed = NewSeed(level);
         Debug.Log("Run " + (RunCounter.Completed + 1) + ", level " + level + " of " + levelsInRun.Value + " started with layout seed " + seed + ".");
         activeSeed.Value = seed;
         BannerRpc("LEVEL " + level + " OF " + levelsInRun.Value);
+    }
+
+    private static int NewSeed(int level)
+    {
+        int turrets = Mathf.Clamp(DevSettings.Turrets + (DevSettings.Turrets > 0 ? (level - 1) / 2 : 0), 0, 31);
+        return (Random.Range(1, int.MaxValue >> 11) << 11) | (Mathf.Min(level, 15) << 7) | (DevSettings.LowGravityMode << 5) | turrets;
+    }
+
+    public void ShowBanner(string text)
+    {
+        banner = text;
+        bannerTimer = 7f;
+    }
+
+    public void ServerPlunge(int boardedThisLevel)
+    {
+        if (!IsServer || !RunInProgress)
+        {
+            return;
+        }
+
+        vips.Value += Mathf.Max(0, boardedThisLevel);
+        if (runLevel.Value >= levelsInRun.Value)
+        {
+            EndRun(true);
+            return;
+        }
+
+        HazardNet.CountLevelPlayed();
+        foreach (PlayerMotor motor in PlayerMotor.All)
+        {
+            PlayerCarry carry = motor != null ? motor.GetComponent<PlayerCarry>() : null;
+            if (carry != null && carry.IsTethered)
+            {
+                carry.ServerRelease(Vector3.zero, false);
+            }
+        }
+
+        int levelScore = MissionState.Instance != null ? MissionState.Instance.Score : 0;
+        bankedScore.Value += levelScore;
+        if (MissionState.Instance != null)
+        {
+            MissionState.Instance.ResetForNewRun();
+        }
+
+        foreach (PlayerHealth player in PlayerHealth.All)
+        {
+            player.ReviveFull();
+        }
+
+        runLevel.Value++;
+        int seed = NewSeed(runLevel.Value);
+        Debug.Log("Plunged into level " + runLevel.Value + " of " + levelsInRun.Value + " with layout seed " + seed + ".");
+        activeSeed.Value = seed;
+        BannerRpc("THE PLUNGE!  LEVEL " + runLevel.Value + " OF " + levelsInRun.Value + "   VIPs aboard: " + vips.Value + "   Run score " + bankedScore.Value);
     }
 
     public void EndRun(bool completed)
@@ -111,6 +168,7 @@ public class RunDirector : NetworkBehaviour
         {
             BannerRpc("RUN COMPLETE!  All " + levelsInRun.Value + " levels.  Final score " + finalScore + ".");
             runLevel.Value = 0;
+            vips.Value = 0;
             RunCounter.AddCompletedRun();
             runsCompleted.Value = RunCounter.Completed;
             if (ShopNet.Instance != null)
@@ -129,6 +187,7 @@ public class RunDirector : NetworkBehaviour
             Debug.Log("Everyone is down. Back to the ship.");
             BannerRpc("RUN OVER.  Everyone went down on level " + runLevel.Value + ".  Final score " + finalScore + " (half goes to the shop).");
             runLevel.Value = 0;
+            vips.Value = 0;
         }
 
         if (MissionState.Instance != null)

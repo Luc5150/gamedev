@@ -52,6 +52,14 @@ public static class TrainTrackBuilder
 
     public static void Build(TrainTrack track, CavernLayout layout, Transform parent)
     {
+        Build(track, layout, parent, 0f, track.Length, true, true);
+    }
+
+    public static void Build(TrainTrack track, CavernLayout layout, Transform parent, float fromS, float toS, bool bufferStart, bool bufferEnd)
+    {
+        fromS = Mathf.Clamp(fromS, 0f, track.Length);
+        toS = Mathf.Clamp(toS, fromS, track.Length);
+        float span = toS - fromS;
         Material bedMaterial = ElementalPuzzles.Tinted(new Color(0.3f, 0.28f, 0.27f), "Train_TrackBed");
         Material railMaterial = ElementalPuzzles.Tinted(new Color(0.62f, 0.64f, 0.68f), "Train_Rail");
         Material sleeperMaterial = ElementalPuzzles.Tinted(new Color(0.36f, 0.26f, 0.18f), "Train_Sleeper");
@@ -62,20 +70,20 @@ public static class TrainTrackBuilder
         Buffer[] rails = { new Buffer(), new Buffer() };
         Buffer[] sleepers = { new Buffer(), new Buffer() };
 
-        int stations = Mathf.Max(1, Mathf.CeilToInt(track.Length / StationStep));
+        int stations = Mathf.Max(1, Mathf.CeilToInt(span / StationStep));
         for (int i = 0; i < stations; i++)
         {
-            float s0 = i * StationStep;
-            float s1 = Mathf.Min(track.Length, (i + 1) * StationStep);
+            float s0 = fromS + i * StationStep;
+            float s1 = Mathf.Min(toS, fromS + (i + 1) * StationStep);
             int zone = IsOutdoors(layout, track.PointAt((s0 + s1) * 0.5f)) ? 1 : 0;
-            AddBedSegment(beds[zone], track, s0, s1, i == 0, i == stations - 1);
+            AddBedSegment(beds[zone], track, s0, s1, i == 0 && bufferStart, i == stations - 1 && bufferEnd);
             foreach (float side in new[] { -1f, 1f })
             {
                 AddRailSegment(rails[zone], track, s0, s1, side * RailGauge);
             }
         }
 
-        for (float s = SleeperSpacing * 0.5f; s < track.Length; s += SleeperSpacing)
+        for (float s = fromS + SleeperSpacing * 0.5f; s < toS; s += SleeperSpacing)
         {
             Vector3 point = track.PointAt(s);
             Quaternion facing = Quaternion.LookRotation(track.TangentAt(s), Vector3.up);
@@ -91,7 +99,7 @@ public static class TrainTrackBuilder
             MakeMesh("TrackSleepers", sleepers[zone], sleeperMaterial, parent, layers, false);
         }
 
-        for (float s = 2f; s < track.Length - 1f; s += PillarSpacing)
+        for (float s = fromS + 2f; s < toS - 1f; s += PillarSpacing)
         {
             Vector3 point = track.PointAt(s);
             Vector3 right = track.FlatRightAt(s);
@@ -124,7 +132,12 @@ public static class TrainTrackBuilder
 
         foreach (bool atStart in new[] { true, false })
         {
-            float s = atStart ? 0.3f : track.Length - 0.3f;
+            if ((atStart && !bufferStart) || (!atStart && !bufferEnd))
+            {
+                continue;
+            }
+
+            float s = atStart ? fromS + 0.3f : toS - 0.3f;
             Vector3 point = track.PointAt(s);
             Quaternion facing = Quaternion.LookRotation(track.TangentAt(s), Vector3.up);
             uint layers = IsOutdoors(layout, point) ? FacilityGenerator.OutdoorLightLayers : FacilityGenerator.CaveLightLayer;

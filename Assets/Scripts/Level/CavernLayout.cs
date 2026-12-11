@@ -36,7 +36,9 @@ public enum RoomTemplate
     BoulderField,
     CrystalPocket,
     AbyssRoom,
-    BoulderChase
+    BoulderChase,
+    Junction,
+    CrossTunnel
 }
 
 public class KitRoom

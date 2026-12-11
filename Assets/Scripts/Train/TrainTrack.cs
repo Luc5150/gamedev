@@ -32,6 +32,31 @@ public class TrainTrack
         return track;
     }
 
+    public static TrainTrack FromPoints(List<Vector3> raw)
+    {
+        TrainTrack track = new TrainTrack();
+        track.Resample(raw);
+        return track;
+    }
+
+    public float NearestS(Vector3 position)
+    {
+        DistanceTo(position, out float along);
+        float best = float.MaxValue;
+        float result = along;
+        for (float s = Mathf.Max(0f, along - 2f); s <= Mathf.Min(Length, along + 2f); s += 0.1f)
+        {
+            float distance = (PointAt(s) - position).sqrMagnitude;
+            if (distance < best)
+            {
+                best = distance;
+                result = s;
+            }
+        }
+
+        return result;
+    }
+
     private void Resample(List<Vector3> raw)
     {
         points.Clear();

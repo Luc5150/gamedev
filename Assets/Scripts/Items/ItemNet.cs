@@ -594,9 +594,36 @@ public class ItemNet : NetworkBehaviour
         Quaternion localRotation = Quaternion.Inverse(cargo.rotation) * item.transform.rotation;
         ApplyStow(item, localPosition, localRotation);
         StowRpc(item.Id, localPosition, localRotation);
-        if (MissionState.Instance != null)
+    }
+
+    public void ServerSellCargo()
+    {
+        if (!IsServer || !IsSpawned)
         {
-            MissionState.Instance.AddScore(item.Value);
+            return;
+        }
+
+        List<int> sold = new List<int>();
+        foreach (LootItem item in items.Values)
+        {
+            if (item != null && item.Stowed)
+            {
+                sold.Add(item.Id);
+            }
+        }
+
+        if (sold.Count > 0)
+        {
+            SellRpc(sold.ToArray());
+        }
+    }
+
+    [Rpc(SendTo.Everyone)]
+    private void SellRpc(int[] ids)
+    {
+        foreach (int id in ids)
+        {
+            RemoveLocal(id);
         }
     }
 

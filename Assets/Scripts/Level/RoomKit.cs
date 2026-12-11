@@ -4,7 +4,21 @@ using UnityEngine;
 public partial class CavernLayout
 {
     private const float HalfCell = Cell * 0.5f;
+    public const float PlungeStart = 3.5f;
+    public const float PlungeEnd = 14.5f;
+    public const float PlungeDrop = 24f;
     private KitRoom[,] grid;
+
+    public KitRoom CrossRoom { get; private set; }
+    public readonly List<CavernTunnel> CrossLegs = new List<CavernTunnel>();
+    public readonly List<Vector3> MainRailPoints = new List<Vector3>();
+    public readonly List<Vector3> KnownRailPoints = new List<Vector3>();
+    public Vector3 JunctionPoint { get; private set; }
+    public Vector3 MergePoint { get; private set; }
+    public Vector3 TopEndPoint { get; private set; }
+    public Vector3 StationStopPoint { get; private set; }
+    public Vector3 PlungeBottomPoint { get; private set; }
+    private readonly List<Vector2> mainPath = new List<Vector2>();
 
     public static Vector2 Turn(Vector2 v, int quarterTurns)
     {
@@ -99,8 +113,10 @@ public partial class CavernLayout
         }
 
         BuildRail();
+        BuildCross();
         ConnectDoorways(random);
         SealUnusedDoorways(random);
+        BuildRoutePoints();
     }
 
     private void PlaceRouteRooms(System.Random random)
@@ -131,6 +147,10 @@ public partial class CavernLayout
             if (i == 0 || i == cells.Count - 1)
             {
                 room.Template = RoomTemplate.Station;
+            }
+            else if (i == 1 || i == cells.Count - 2)
+            {
+                room.Template = RoomTemplate.Junction;
             }
             else if (incoming != outgoing)
             {
@@ -189,6 +209,7 @@ public partial class CavernLayout
         switch (template)
         {
             case RoomTemplate.Station: return 15.5f;
+            case RoomTemplate.Junction: return 16.5f;
             case RoomTemplate.Gallery: return 16.5f;
             case RoomTemplate.PillarHall: return 16.5f;
             case RoomTemplate.RiftCrossing: return 16.5f;
@@ -208,10 +229,27 @@ public partial class CavernLayout
     {
         int middle = (GridRows - 1) / 2;
         List<int> columns = new List<int>();
-        for (int column = 1; column < GridColumns - 1; column++)
+        for (int column = 2; column < GridColumns - 1; column++)
         {
             columns.Add(column);
         }
+
+        KitRoom crossSouth = RoomAt(1, middle - 1);
+        KitRoom crossNorth = RoomAt(1, middle + 1);
+        CrossRoom = new KitRoom
+        {
+            Column = 1,
+            Row = middle,
+            Center = CellCenter(1, middle),
+            Floor = Mathf.Round((crossSouth.Floor + crossNorth.Floor) * 0.25f) * 2f,
+            Template = RoomTemplate.CrossTunnel,
+            Forward = 1
+        };
+        CrossRoom.Doors[1] = true;
+        CrossRoom.Doors[3] = true;
+        crossSouth.Doors[1] = true;
+        crossNorth.Doors[3] = true;
+        AddRoom(CrossRoom);
 
         Shuffle(columns, random);
         int count = Mathf.Min(columns.Count, 4 + random.Next(2));
@@ -280,7 +318,7 @@ public partial class CavernLayout
         {
             KitRoom a = RoomAt(column, middle);
             KitRoom b = RoomAt(column + 1, middle);
-            if (a == null || b == null || a.IsRoute || b.IsRoute || a.Template == RoomTemplate.BoulderChase || b.Template == RoomTemplate.BoulderChase || random.Next(2) == 0)
+            if (a == null || b == null || a == CrossRoom || b == CrossRoom || a.IsRoute || b.IsRoute || a.Template == RoomTemplate.BoulderChase || b.Template == RoomTemplate.BoulderChase || random.Next(2) == 0)
             {
                 continue;
             }
@@ -331,8 +369,15 @@ public partial class CavernLayout
                 else
                 {
                     Exit = station;
+                    AddPlungePit(room);
                 }
 
+                break;
+            case RoomTemplate.Junction:
+                AddPart(room, CavernChamberKind.Boulders, CavernShape.Hall, Vector2.zero, 16f, 14.5f, 0f, 8f, Range(random, 13f, 16f), random);
+                break;
+            case RoomTemplate.CrossTunnel:
+                AddPart(room, CavernChamberKind.Columns, CavernShape.Hall, Vector2.zero, 14f, 10.5f, 0f, 8.5f, Range(random, 11f, 13f), random);
                 break;
             case RoomTemplate.Gallery:
                 AddPart(room, CavernChamberKind.Boulders, CavernShape.Hall, Vector2.zero, 16f, 11.5f, 0f, 6f, 6f + Range(random, 4f, 7f), random);
@@ -443,12 +488,13 @@ public partial class CavernLayout
         else
         {
             float from = first ? -12f : -HalfCell;
-            float to = last ? 12f : HalfCell;
+            float to = last ? PlungeStart : HalfCell;
             int steps = Mathf.CeilToInt((to - from) / 1.5f);
             for (int i = 0; i <= steps; i++)
             {
                 float x = Mathf.Lerp(from, to, i / (float)steps);
-                float bow = room.Template == RoomTemplate.Station ? 0f : wiggle * Mathf.Sin(Mathf.PI * (x + HalfCell) / Cell);
+                float wave = Mathf.Sin(Mathf.PI * (x + HalfCell) / Cell);
+                float bow = room.Template == RoomTemplate.Station ? 0f : wiggle * wave * wave;
                 local.Add(new Vector2(x, bow));
             }
 
@@ -471,9 +517,13 @@ public partial class CavernLayout
         float sign = 1f;
         foreach (KitRoom room in Route)
         {
-            float amplitude = room.Template == RoomTemplate.Dome ? 3f : (room.Template == RoomTemplate.RiftCrossing ? 2f : 5f);
+            float amplitude = room.Template == RoomTemplate.Dome ? 3f : (room.Template == RoomTemplate.RiftCrossing ? 2f : (room.Template == RoomTemplate.Junction ? -2.5f : 4f));
             List<Vector2> part = RoomRailPath(room, amplitude * sign);
-            if (room.Template != RoomTemplate.Station && room.Template != RoomTemplate.Bend)
+            if (room.Template == RoomTemplate.Junction)
+            {
+                part = RoomRailPath(room, amplitude);
+            }
+            else if (room.Template != RoomTemplate.Station && room.Template != RoomTemplate.Bend)
             {
                 sign = -sign;
             }
@@ -495,6 +545,8 @@ public partial class CavernLayout
             mids.Add(bestIndex);
         }
 
+        mainPath.Clear();
+        mainPath.AddRange(path);
         for (int k = 0; k < Route.Count - 1; k++)
         {
             KitRoom a = Route[k];
@@ -578,6 +630,11 @@ public partial class CavernLayout
                 }
 
                 if (room.IsRoute && other.IsRoute && Mathf.Abs(room.RouteIndex - other.RouteIndex) == 1)
+                {
+                    continue;
+                }
+
+                if (room == CrossRoom || other == CrossRoom)
                 {
                     continue;
                 }
@@ -672,9 +729,17 @@ public partial class CavernLayout
         }
 
         Vector2 sealPoint = start + outward * (edge + 1.2f);
-        if (DistanceToPolylineList(sealPoint, RailLegs) < RailWidth * 0.5f + 3f)
+        if (DistanceToPolylineList(sealPoint, RailLegs) < RailWidth * 0.5f + 3f || DistanceToPolylineList(sealPoint, CrossLegs) < RailWidth * 0.5f + 3f)
         {
             return;
+        }
+
+        foreach (CavernTunnel tunnel in Tunnels)
+        {
+            if (tunnel.Rift && tunnel.DistanceTo(sealPoint, out _) < tunnel.Width * 0.5f + 2.5f)
+            {
+                return;
+            }
         }
 
         CavernTunnel stub = new CavernTunnel
@@ -697,6 +762,233 @@ public partial class CavernLayout
         stub.RampEnd = stub.Length;
         SealedStubs.Add(stub);
         Seals.Add(new CavernSeal { Position = new Vector3(sealPoint.x, room.Floor, sealPoint.y), Direction = outward });
+    }
+
+    private void AddPlungePit(KitRoom room)
+    {
+        CavernTunnel pit = new CavernTunnel
+        {
+            From = room.Parts[0].Id,
+            To = -1,
+            Rift = true,
+            Width = 8.5f,
+            Headroom = room.Floor - RiftFloor + 6f,
+            FloorFrom = RiftFloor,
+            FloorTo = RiftFloor
+        };
+
+        Vector2 a = room.ToWorld(new Vector2(PlungeStart + 0.6f, 0f));
+        Vector2 b = room.ToWorld(new Vector2(16.5f, 0f));
+        pit.Points.Add(a);
+        pit.Points.Add(b);
+        pit.Distances.Add(0f);
+        pit.Distances.Add((b - a).magnitude);
+        pit.Length = (b - a).magnitude;
+        pit.RampStart = 0f;
+        pit.RampEnd = pit.Length;
+        Tunnels.Add(pit);
+    }
+
+    private void BuildCross()
+    {
+        KitRoom south = RoomAt(1, 0);
+        KitRoom north = RoomAt(1, GridRows - 1);
+        if (CrossRoom == null || south == null || north == null)
+        {
+            return;
+        }
+
+        KitRoom[] chain = { south, CrossRoom, north };
+        for (int k = 0; k < 2; k++)
+        {
+            KitRoom a = chain[k];
+            KitRoom b = chain[k + 1];
+            CavernTunnel leg = new CavernTunnel
+            {
+                From = a.Parts[0].Id,
+                To = b.Parts[0].Id,
+                Rail = true,
+                Width = RailWidth,
+                Headroom = RailHeadroom,
+                FloorFrom = a.Floor,
+                FloorTo = b.Floor
+            };
+
+            const int samples = 26;
+            float total = 0f;
+            for (int i = 0; i <= samples; i++)
+            {
+                Vector2 point = Vector2.Lerp(a.Center, b.Center, i / (float)samples);
+                if (i > 0)
+                {
+                    total += (point - leg.Points[i - 1]).magnitude;
+                }
+
+                leg.Points.Add(point);
+                leg.Distances.Add(total);
+            }
+
+            leg.Length = total;
+            SetRamp(leg, a, b);
+            Tunnels.Add(leg);
+            CrossLegs.Add(leg);
+        }
+    }
+
+    private float RailHeightAt(Vector2 point)
+    {
+        KitRoom room = RoomContaining(point);
+        if (room != null)
+        {
+            return room.Floor;
+        }
+
+        float best = float.MaxValue;
+        float height = 0f;
+        foreach (List<CavernTunnel> group in new[] { RailLegs, CrossLegs })
+        {
+            foreach (CavernTunnel leg in group)
+            {
+                float distance = leg.DistanceTo(point, out float along);
+                if (distance < best)
+                {
+                    best = distance;
+                    height = leg.FloorAt(along);
+                }
+            }
+        }
+
+        return height;
+    }
+
+    private static void AddPoint(List<Vector3> points, Vector3 point)
+    {
+        if (points.Count == 0 || (points[points.Count - 1] - point).sqrMagnitude > 0.0025f)
+        {
+            points.Add(point);
+        }
+    }
+
+    private Vector3 Lift(Vector2 point)
+    {
+        return new Vector3(point.x, RailHeightAt(point), point.y);
+    }
+
+    private List<Vector3> PlungePoints(KitRoom station)
+    {
+        List<Vector3> points = new List<Vector3>();
+        for (float x = PlungeStart; x <= PlungeEnd + 0.01f; x += 0.5f)
+        {
+            float t = (x - PlungeStart) / (PlungeEnd - PlungeStart);
+            Vector2 flat = station.ToWorld(new Vector2(x, 0f));
+            points.Add(new Vector3(flat.x, station.Floor - PlungeDrop * t * t, flat.y));
+        }
+
+        return points;
+    }
+
+    private static List<Vector2> JunctionArc(KitRoom room, bool fromSide)
+    {
+        List<Vector2> points = new List<Vector2>();
+        const int steps = 24;
+        for (int i = 0; i <= steps; i++)
+        {
+            float angle = Mathf.PI * 0.5f * (fromSide ? steps - i : i) / steps;
+            points.Add(room.ToWorld(new Vector2(HalfCell - HalfCell * Mathf.Sin(angle), HalfCell - HalfCell * Mathf.Cos(angle))));
+        }
+
+        return points;
+    }
+
+    private void BuildRoutePoints()
+    {
+        MainRailPoints.Clear();
+        KnownRailPoints.Clear();
+        foreach (CavernTunnel leg in RailLegs)
+        {
+            for (int i = 0; i < leg.Points.Count; i++)
+            {
+                Vector2 point = leg.Points[i];
+                AddPoint(MainRailPoints, new Vector3(point.x, leg.FloorAt(leg.Distances[i]), point.y));
+            }
+        }
+
+        KitRoom station = Route[Route.Count - 1];
+        List<Vector3> plunge = PlungePoints(station);
+        foreach (Vector3 point in plunge)
+        {
+            AddPoint(MainRailPoints, point);
+        }
+
+        StationStopPoint = plunge[0];
+        PlungeBottomPoint = plunge[plunge.Count - 1];
+
+        KitRoom south = RoomAt(1, 0);
+        KitRoom north = RoomAt(1, GridRows - 1);
+        KitRoom top = Route[(Route.Count - 1) / 2];
+        if (CrossRoom == null || south == null || north == null || top == null)
+        {
+            return;
+        }
+
+        Vector2 junction = south.ToWorld(new Vector2(HalfCell, 0f));
+        Vector2 merge = north.ToWorld(new Vector2(HalfCell, 0f));
+        Vector2 topEnd = top.ToWorld(new Vector2(HalfCell, 0f));
+        JunctionPoint = Lift(junction);
+        MergePoint = Lift(merge);
+        TopEndPoint = Lift(topEnd);
+
+        for (int i = plunge.Count - 1; i >= 0; i--)
+        {
+            AddPoint(KnownRailPoints, plunge[i]);
+        }
+
+        for (float x = PlungeStart; x >= -HalfCell; x -= 1.5f)
+        {
+            AddPoint(KnownRailPoints, Lift(station.ToWorld(new Vector2(x, 0f))));
+        }
+
+        AddPoint(KnownRailPoints, Lift(merge));
+        foreach (Vector2 point in JunctionArc(north, false))
+        {
+            AddPoint(KnownRailPoints, Lift(point));
+        }
+
+        Vector2 crossTop = CrossRoom.ToWorld(new Vector2(HalfCell, 0f));
+        Vector2 crossBottom = CrossRoom.ToWorld(new Vector2(-HalfCell, 0f));
+        for (int i = 0; i <= 26; i++)
+        {
+            AddPoint(KnownRailPoints, Lift(Vector2.Lerp(crossTop, crossBottom, i / 26f)));
+        }
+
+        foreach (Vector2 point in JunctionArc(south, true))
+        {
+            AddPoint(KnownRailPoints, Lift(point));
+        }
+
+        int startIndex = NearestIndex(MainRailPoints, junction);
+        int endIndex = NearestIndex(MainRailPoints, topEnd);
+        for (int i = startIndex; i <= endIndex; i++)
+        {
+            AddPoint(KnownRailPoints, MainRailPoints[i]);
+        }
+    }
+
+    private static int NearestIndex(List<Vector3> points, Vector2 target)
+    {
+        int best = 0;
+        float bestDistance = float.MaxValue;
+        for (int i = 0; i < points.Count; i++)
+        {
+            float distance = (new Vector2(points[i].x, points[i].z) - target).sqrMagnitude;
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                best = i;
+            }
+        }
+
+        return best;
     }
 
     private static float DistanceToPolylineList(Vector2 point, List<CavernTunnel> tunnels)
