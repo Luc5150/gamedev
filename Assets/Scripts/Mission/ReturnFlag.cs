@@ -43,22 +43,10 @@ public class ReturnFlag : MonoBehaviour
         Transform existing = transform.Find("ReturnPrompt");
         if (existing != null)
         {
-            prompt = existing.GetComponent<TextMesh>();
-            return;
+            Destroy(existing.gameObject);
         }
 
-        GameObject promptObject = new GameObject("ReturnPrompt");
-        promptObject.transform.SetParent(transform, false);
-        promptObject.transform.localPosition = new Vector3(0f, 3.6f, 0f);
-        Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        prompt = promptObject.AddComponent<TextMesh>();
-        prompt.font = font;
-        prompt.fontSize = 100;
-        prompt.characterSize = 0.02f;
-        prompt.anchor = TextAnchor.MiddleCenter;
-        prompt.alignment = TextAlignment.Center;
-        prompt.color = new Color(1f, 0.9f, 0.3f);
-        promptObject.GetComponent<MeshRenderer>().sharedMaterial = WorldTextMaterial.For(font);
+        prompt = Prims.Label(transform, "ReturnPrompt", new Vector3(0f, 3.4f, 0f), 0.03f, new Color(1f, 0.9f, 0.3f));
     }
 
     private void OnDestroy()
@@ -76,7 +64,7 @@ public class ReturnFlag : MonoBehaviour
         MissionState mission = MissionState.Instance;
         PlayerNetwork local = PlayerNetwork.Local;
         bool inRun = RunDirector.Instance != null && RunDirector.Instance.RunInProgress;
-        bool near = local != null && local.Motor != null && !local.Motor.IsDown && IsAtFlag(local.transform.position);
+        bool near = local != null && local.Motor != null && !local.Motor.IsDown && IsNearFlag(local.transform.position);
         string text = string.Empty;
 
         if (inRun && near && mission != null)
@@ -97,7 +85,7 @@ public class ReturnFlag : MonoBehaviour
         Camera view = Camera.main;
         if (view != null && text.Length > 0)
         {
-            prompt.transform.rotation = Quaternion.LookRotation(prompt.transform.position - view.transform.position);
+            Prims.FaceCamera(prompt.transform);
         }
     }
 
@@ -141,6 +129,14 @@ public class ReturnFlag : MonoBehaviour
         }
 
         return false;
+    }
+
+    private bool IsNearFlag(Vector3 position)
+    {
+        Vector3 offset = position - transform.position;
+        float heightDifference = Mathf.Abs(offset.y);
+        offset.y = 0f;
+        return offset.magnitude <= deliverRadius + 2f && heightDifference <= deliverHeight + 1f;
     }
 
     private bool IsAtFlag(Vector3 position)

@@ -40,7 +40,6 @@ public class TeamTrain : MonoBehaviour
         public bool Door;
         public Transform Mover;
         public Renderer Lamp;
-        public TextMesh Sign;
         public float Open01;
         public string ShownText;
     }
@@ -89,12 +88,10 @@ public class TeamTrain : MonoBehaviour
     private float rampAngle = RampDownAngle;
     private Light headlight;
     private Light taillight;
-    private TextMesh cargoLabel;
     private int stowedOre;
     private int stowedItems;
     private int totalOre;
     private float noiseTimer;
-    private TextMesh midpointSign;
     private Material goLamp;
     private Material stopLamp;
     private AudioSource engineSound;
@@ -113,7 +110,7 @@ public class TeamTrain : MonoBehaviour
     public float Position => position;
     public float Speed => speed;
     public int StowedOre => stowedOre;
-    public int TotalOre { get => totalOre; set { totalOre = value; UpdateCargoLabel(); } }
+    public int TotalOre { get => totalOre; set { totalOre = value; } }
     public Transform CargoCar => cars[CargoIndex];
     public bool PastMidpoint => gates.Count > 1 && position + TrainLength > gates[gates.Count - 1].S + 1f;
     public bool Running => TrainNet.Instance != null && TrainNet.Instance.IsSpawned ? TrainNet.Instance.Running : localRunning;
@@ -186,7 +183,6 @@ public class TeamTrain : MonoBehaviour
         PlaceCars();
         Physics.SyncTransforms();
         BuildGates();
-        UpdateCargoLabel();
     }
 
     private Transform BuildCar(int index)
@@ -267,7 +263,6 @@ public class TeamTrain : MonoBehaviour
 
         AddLever(t, CargoIndex, new Vector3(-1.1f, FloorTop, half - 0.45f), trim);
 
-        cargoLabel = Label(t, "CargoLabel", new Vector3(0f, wallTop + 0.45f, half - 0.1f), Quaternion.LookRotation(Vector3.forward), 0.05f, new Color(1f, 0.8f, 0.35f));
         taillight = AddSpot(t, new Vector3(0f, FloorTop + 0.6f, -half - 0.2f), Quaternion.LookRotation(Vector3.back));
     }
 
@@ -1007,12 +1002,6 @@ public class TeamTrain : MonoBehaviour
             gates.Add(BuildGate(doorS, 4, true));
         }
 
-        Vector3 signBase = track.PointAt(hollowS) + track.FlatRightAt(hollowS) * 3.4f;
-        midpointSign = Label(transform, "MidpointSign", signBase + Vector3.up * 4.2f, Quaternion.identity, 0.06f, new Color(1f, 0.85f, 0.4f));
-        midpointSign.text = "MIDPOINT\nTake the part back to the ship\nor push deeper for more loot";
-        Material post = ElementalPuzzles.Tinted(TrimColor, "Train_Trim");
-        GameObject pole = Part(transform, "MidpointSignPole", signBase + Vector3.up * 1.6f, new Vector3(0.15f, 3.2f, 0.15f), post, true);
-        ApplyLayers(pole.transform, TrainTrackBuilder.IsOutdoors(layout, signBase) ? FacilityGenerator.OutdoorLightLayers : FacilityGenerator.CaveLightLayer);
     }
 
     private Gate BuildGate(float s, int required, bool door)
@@ -1036,7 +1025,6 @@ public class TeamTrain : MonoBehaviour
             gate.Mover = mover.transform;
             gate.Lamp = Part(root.transform, "GateLamp", new Vector3(0f, 4.6f, -0.45f), new Vector3(0.5f, 0.5f, 0.2f), StateMaterial(false), false).GetComponent<Renderer>();
             gate.Lamp.transform.SetParent(mover.transform, true);
-            gate.Sign = Label(mover.transform, "GateSign", new Vector3(0f, 2.5f, -0.4f), Quaternion.identity, 0.05f, Color.white);
         }
         else
         {
@@ -1051,10 +1039,8 @@ public class TeamTrain : MonoBehaviour
             Part(mover.transform, "BarrierArm", new Vector3(2.5f, 0f, 0f), new Vector3(4.8f, 0.22f, 0.22f), stripe, false);
             gate.Mover = mover.transform;
             gate.Lamp = Part(root.transform, "GateLamp", new Vector3(2.6f, 2.05f, 0f), new Vector3(0.3f, 0.3f, 0.3f), StateMaterial(false), false).GetComponent<Renderer>();
-            gate.Sign = Label(root.transform, "GateSign", new Vector3(0f, 3.1f, -0.2f), Quaternion.identity, 0.04f, Color.white);
         }
 
-        gate.Sign.transform.localRotation = Quaternion.LookRotation(Vector3.forward);
         ApplyLayers(root.transform, TrainTrackBuilder.IsOutdoors(layout, point) ? FacilityGenerator.OutdoorLightLayers : FacilityGenerator.CaveLightLayer);
         return gate;
     }
@@ -1088,25 +1074,8 @@ public class TeamTrain : MonoBehaviour
                 gate.Lamp.sharedMaterial = lamp;
             }
 
-            string text = open ? (gate.Door ? "DEEP CAVERN OPEN" : "GATE OPEN") : (gate.Door ? "DEEP CAVERN\nSTOW " + gate.Required + " ORE TO OPEN\n" : "STOW " + gate.Required + " ORE\nTO OPEN\n") + Mathf.Min(stowedOre, gate.Required) + " / " + gate.Required;
-            if (gate.ShownText != text)
-            {
-                gate.ShownText = text;
-                gate.Sign.text = text;
-                gate.Sign.color = open ? GoColor : new Color(1f, 0.85f, 0.4f);
-            }
         }
 
-        Camera view = Camera.main;
-        if (midpointSign != null && view != null)
-        {
-            Vector3 away = midpointSign.transform.position - view.transform.position;
-            away.y = 0f;
-            if (away.sqrMagnitude > 0.01f)
-            {
-                midpointSign.transform.rotation = Quaternion.LookRotation(away);
-            }
-        }
     }
 
     public bool InCargoBay(Vector3 world)
@@ -1140,30 +1109,6 @@ public class TeamTrain : MonoBehaviour
 
         stowedItems++;
         ApplyLayers(item.transform, carOutdoors[CargoIndex] ? FacilityGenerator.OutdoorLightLayers : FacilityGenerator.CaveLightLayer);
-        UpdateCargoLabel();
-    }
-
-    private void UpdateCargoLabel()
-    {
-        if (cargoLabel == null)
-        {
-            return;
-        }
-
-        string ore = totalOre > 0 ? "ORE " + stowedOre + " / " + totalOre : "ORE " + stowedOre;
-        string loot = stowedItems > stowedOre ? "   LOOT " + (stowedItems - stowedOre) : string.Empty;
-        Gate next = null;
-        foreach (Gate gate in gates)
-        {
-            if (stowedOre < gate.Required)
-            {
-                next = gate;
-                break;
-            }
-        }
-
-        string gateLine = next != null ? "\nNEXT GATE NEEDS " + next.Required + " ORE" : (gates.Count > 0 ? "\nALL GATES OPEN" : string.Empty);
-        cargoLabel.text = ore + loot + gateLine;
     }
 
     private void MakeEngineNoise(float deltaTime)

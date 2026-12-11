@@ -33,7 +33,7 @@ public class GuideConsole : MonoBehaviour
         GameObject face = Prims.Box(root.transform, "ConsoleScreen", new Vector3(0f, 1.15f, 0.05f), new Vector3(0.75f, 0.45f, 0.06f), screen);
         face.transform.localRotation = Quaternion.Euler(-20f, 0f, 0f);
         GuideConsole console = root.AddComponent<GuideConsole>();
-        console.sign = Prims.Label(root.transform, "ConsoleSign", new Vector3(0f, 1.7f, 0f), 0.02f, new Color(0.6f, 1f, 0.8f), "GUIDE CONSOLE\nPress E");
+        console.sign = Prims.Label(root.transform, "ConsoleSign", new Vector3(0f, 1.7f, 0f), 0.02f, new Color(0.6f, 1f, 0.8f), "Press E");
         return console;
     }
 
