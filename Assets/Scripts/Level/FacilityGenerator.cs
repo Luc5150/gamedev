@@ -1,8 +1,10 @@
+using System.Collections;
 using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.Rendering;
+using Stopwatch = System.Diagnostics.Stopwatch;
 
 [DefaultExecutionOrder(-100)]
 public class FacilityGenerator : MonoBehaviour
@@ -53,6 +55,8 @@ public class FacilityGenerator : MonoBehaviour
     private readonly List<Turret> turrets = new List<Turret>();
     private readonly List<SideItemPickup> sideItems = new List<SideItemPickup>();
     private NavMeshDataInstance navMeshInstance;
+    private Coroutine bakeRoutine;
+    private int runNumber;
     private System.Random decorRandom;
     private readonly List<Transform> partPoints = new List<Transform>();
     private readonly List<Vector3> sideItemPoints = new List<Vector3>();
@@ -141,9 +145,12 @@ public class FacilityGenerator : MonoBehaviour
             ClearRun();
         }
 
+        Stopwatch timer = Stopwatch.StartNew();
         spawnNetworked = isServer;
         HasGenerated = true;
+        runNumber++;
         Layout = CavernLayout.Generate(layoutSeed);
+        long layoutTime = timer.ElapsedMilliseconds;
         decorRandom = new System.Random(layoutSeed ^ 0x5f3759df);
         partPoints.Clear();
         sideItemPoints.Clear();
@@ -165,6 +172,7 @@ public class FacilityGenerator : MonoBehaviour
 
         PrepareMaterials();
         BuildShell();
+        long shellTime = timer.ElapsedMilliseconds - layoutTime;
         PlaceFlags();
         ReserveTrainCorridor();
         ReserveSpots();
@@ -185,8 +193,7 @@ public class FacilityGenerator : MonoBehaviour
         SpawnTurrets();
         if (spawnNetworked)
         {
-            BakeNavMesh();
-            SpawnEnemies();
+            bakeRoutine = StartCoroutine(BakeNavMeshThenSpawnEnemies(runNumber));
         }
 
         SpawnSideItems();
@@ -195,6 +202,7 @@ public class FacilityGenerator : MonoBehaviour
         ApplyBrightness(DevSettings.CaveBrightness);
 
         Debug.Log("Moon cavern generated with seed " + layoutSeed + ": " + Layout.Chambers.Count + " caves, " + Layout.Tunnels.Count + " tunnels, " + Layout.Bridges.Count + " bridges.");
+        Debug.Log("Loading time: map ready in " + timer.ElapsedMilliseconds + " ms (layout " + layoutTime + " ms, cave walls " + shellTime + " ms, props and spawns " + (timer.ElapsedMilliseconds - layoutTime - shellTime) + " ms).");
     }
 
     public void ClearRun()
@@ -207,6 +215,12 @@ public class FacilityGenerator : MonoBehaviour
             {
                 spawned.Despawn(true);
             }
+        }
+
+        if (bakeRoutine != null)
+        {
+            StopCoroutine(bakeRoutine);
+            bakeRoutine = null;
         }
 
         networkedSpawns.Clear();
@@ -1406,8 +1420,9 @@ public class FacilityGenerator : MonoBehaviour
         }
     }
 
-    private void BakeNavMesh()
+    private IEnumerator BakeNavMeshThenSpawnEnemies(int run)
     {
+        Stopwatch timer = Stopwatch.StartNew();
         List<NavMeshBuildSource> sources = new List<NavMeshBuildSource>();
         NavMeshBuilder.CollectSources(geometryRoot, ~0, NavMeshCollectGeometry.PhysicsColliders, 0, new List<NavMeshBuildMarkup>(), sources);
 
@@ -1417,8 +1432,26 @@ public class FacilityGenerator : MonoBehaviour
         Vector3 middle = new Vector3(CavernLayout.Width * 0.5f, (high + low) * 0.5f, CavernLayout.Depth * 0.5f);
         Bounds bounds = new Bounds(middle, size);
 
-        NavMeshData data = NavMeshBuilder.BuildNavMeshData(NavMesh.GetSettingsByID(0), sources, bounds, Vector3.zero, Quaternion.identity);
+        NavMeshBuildSettings settings = NavMesh.GetSettingsByID(0);
+        settings.overrideVoxelSize = true;
+        settings.voxelSize = Mathf.Max(0.1f, settings.agentRadius * 0.5f);
+
+        NavMeshData data = new NavMeshData(settings.agentTypeID);
         navMeshInstance = NavMesh.AddNavMeshData(data);
+        AsyncOperation bake = NavMeshBuilder.UpdateNavMeshDataAsync(data, settings, sources, bounds);
+        while (!bake.isDone)
+        {
+            yield return null;
+        }
+
+        bakeRoutine = null;
+        if (run != runNumber || !HasGenerated)
+        {
+            yield break;
+        }
+
+        SpawnEnemies();
+        Debug.Log("Loading time: enemy paths built in the background in " + timer.ElapsedMilliseconds + " ms, enemies spawned.");
     }
 
     private static GameObject CreateBlock(string name, Transform parent, Vector3 position, Quaternion rotation, Vector3 scale, Material material, uint lightLayers = 1u)
