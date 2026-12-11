@@ -20,13 +20,13 @@ public class StalkerEnemy : MonoBehaviour, IEnemyGoal
     [SerializeField] private float playerSpeed = 8f;
     [SerializeField] private float shadowSpeedFraction = 0.6f;
     [SerializeField] private float catchUpSpeedFraction = 1.1f;
-    [SerializeField] private float boltSpeedFraction = 2.4f;
+    [SerializeField] private float boltSpeedFraction = 3.4f;
     [SerializeField] private float approachSpeedFraction = 1.5f;
     [SerializeField] private float dragSpeedFraction = 0.85f;
     [SerializeField] private float shadowDistance = 13f;
-    [SerializeField] private float viewDistance = 32f;
+    [SerializeField] private float viewDistance = 70f;
     [SerializeField] private float viewAngle = 38f;
-    [SerializeField] private float spottedToBolt = 0.25f;
+    [SerializeField] private float spottedToBolt = 0.08f;
     [SerializeField] private float windUpTime = 0.7f;
     [SerializeField] private float dragDistance = 28f;
     [SerializeField] private float dragTimeLimit = 14f;
@@ -152,6 +152,14 @@ public class StalkerEnemy : MonoBehaviour, IEnemyGoal
                 timer -= deltaTime;
                 if (timer <= 0f || Flat(transform.position - goalPoint) < 1.5f)
                 {
+                    if (Watcher() != null)
+                    {
+                        StartBolt(Watcher().transform.position);
+                        goal = goalPoint;
+                        speed = playerSpeed * boltSpeedFraction;
+                        return true;
+                    }
+
                     mode = Mode.Rest;
                     timer = Random.Range(3f, 6f);
                 }
@@ -404,19 +412,19 @@ public class StalkerEnemy : MonoBehaviour, IEnemyGoal
         away = away.sqrMagnitude > 0.01f ? away.normalized : -transform.forward;
         Vector3 best = transform.position + away * 10f;
         float bestScore = float.MinValue;
-        for (int i = 0; i < 12; i++)
+        for (int i = 0; i < 24; i++)
         {
-            Vector3 direction = Quaternion.Euler(0f, Random.Range(-110f, 110f), 0f) * away;
-            Vector3 wanted = transform.position + direction * Random.Range(8f, 18f);
+            Vector3 direction = Quaternion.Euler(0f, Random.Range(-160f, 160f), 0f) * away;
+            Vector3 wanted = transform.position + direction * Random.Range(6f, 30f);
             if (!NavMesh.SamplePosition(wanted, out NavMeshHit hit, 5f, NavMesh.AllAreas))
             {
                 continue;
             }
 
-            float score = Vector3.Distance(hit.position, awayFrom);
+            float score = Vector3.Distance(hit.position, awayFrom) - Vector3.Distance(hit.position, transform.position) * 0.5f;
             if (!SeenByAnyone(hit.position + Vector3.up * 1.4f))
             {
-                score += 40f;
+                score += 200f;
             }
 
             if (score > bestScore)

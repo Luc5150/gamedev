@@ -174,6 +174,8 @@ public class CavernLayout
     public const float RiftFloor = -12f;
     public const float RailWidth = 8f;
     public const float RailHeadroom = 7.5f;
+    public const float MouthWidth = 3.6f;
+    public const float MouthDepth = 3.5f;
     public const float RailClearance = 6f;
 
     public readonly int Seed;
@@ -823,13 +825,33 @@ public class CavernLayout
             chamberCeiling = Mathf.Max(chamberCeiling, chamber.CeilingAt(distance, radius, RockTop));
         }
 
+        bool nearMouth = false;
+        if (!inChamber)
+        {
+            foreach (CavernChamber chamber in Chambers)
+            {
+                float gap = (point - chamber.Center).magnitude - chamber.RadiusAt(point);
+                if (gap > 0f && gap < MouthDepth)
+                {
+                    nearMouth = true;
+                    break;
+                }
+            }
+        }
+
         bool inTunnel = false;
         float tunnelFloor = float.MaxValue;
         float tunnelCeiling = float.MinValue;
         foreach (CavernTunnel tunnel in Tunnels)
         {
             float distance = tunnel.DistanceTo(point, out float along);
-            if (distance > tunnel.Width * 0.5f)
+            float half = tunnel.Width * 0.5f;
+            if (nearMouth && !tunnel.Rail && !tunnel.Rift)
+            {
+                half = Mathf.Min(half, MouthWidth * 0.5f);
+            }
+
+            if (distance > half)
             {
                 continue;
             }
