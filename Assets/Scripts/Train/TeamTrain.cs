@@ -41,7 +41,6 @@ public partial class TeamTrain : MonoBehaviour
         public Transform Stand;
         public Transform Handle;
         public Renderer Lamp;
-        public TextMesh Prompt;
         public string ShownText;
     }
 
@@ -351,8 +350,7 @@ public partial class TeamTrain : MonoBehaviour
         pivot.transform.localPosition = basePosition + Vector3.up * 0.95f;
         Part(pivot.transform, "LeverHandle", new Vector3(0f, 0.3f, 0f), new Vector3(0.07f, 0.6f, 0.07f), trim, false);
         Renderer lamp = Part(car, "LeverLamp", basePosition + Vector3.up * 1.0f + Vector3.right * 0.15f, new Vector3(0.1f, 0.14f, 0.14f), StateMaterial(false), false).GetComponent<Renderer>();
-        TextMesh prompt = Label(car, "LeverPrompt", basePosition + Vector3.up * 1.85f, Quaternion.identity, 0.03f, Color.white);
-        Lever lever = new Lever { Car = carIndex, Stand = stand, Handle = pivot.transform, Lamp = lamp, Prompt = prompt };
+        Lever lever = new Lever { Car = carIndex, Stand = stand, Handle = pivot.transform, Lamp = lamp };
         levers.Add(lever);
         return lever;
     }
@@ -810,7 +808,6 @@ public partial class TeamTrain : MonoBehaviour
 
         bool running = Running;
         int direction = Direction;
-        routePrompt = string.Empty;
         foreach (Lever lever in levers)
         {
             string text = string.Empty;
@@ -821,8 +818,8 @@ public partial class TeamTrain : MonoBehaviour
                 {
                     string route = activeRoute == 0 ? "ROUTE: ONWARD (UNKNOWN ARM)" : "ROUTE: BACK THE KNOWN WAY";
                     bool can = CanSwitchRoute();
-                    routePrompt = knownTrack == null ? string.Empty : route + (can ? "   Switch [E]" : "   (stop past the junction to switch)");
-                    text = string.Empty;
+                    text = knownTrack == null ? string.Empty : route + (can ? "   Switch [E]" : "   (stop past the junction to switch)");
+                    color = can ? new Color(1f, 0.8f, 0.35f) : new Color(0.75f, 0.75f, 0.75f);
                 }
                 else if (lever.Direction)
                 {
@@ -859,16 +856,9 @@ public partial class TeamTrain : MonoBehaviour
                 }
             }
 
-            if (lever.ShownText != text)
-            {
-                lever.ShownText = text;
-                lever.Prompt.text = text;
-                lever.Prompt.color = color;
-            }
-
             if (text.Length > 0)
             {
-                lever.Prompt.transform.rotation = Quaternion.LookRotation(lever.Prompt.transform.position - view.position);
+                ScreenPrompt.Show(text.Replace("\n", "   "), color);
             }
         }
 
@@ -912,13 +902,11 @@ public partial class TeamTrain : MonoBehaviour
 
     private void HideLeverPrompts()
     {
-        routePrompt = string.Empty;
         foreach (Lever lever in levers)
         {
             if (!string.IsNullOrEmpty(lever.ShownText))
             {
                 lever.ShownText = string.Empty;
-                lever.Prompt.text = string.Empty;
             }
         }
     }

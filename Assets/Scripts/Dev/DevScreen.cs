@@ -46,6 +46,9 @@ public static class DevScreen
             DevSettings.CaveBrightness = newCave;
         }
 
+        TrainSettings.DrawControls();
+        GUILayout.Space(10f);
+
         PlayerNetwork local = PlayerNetwork.Local;
         PlayerHealth localHealth = local != null ? local.GetComponent<PlayerHealth>() : null;
         if (localHealth != null && GUILayout.Button(localHealth.IsGhost ? "Free cam: ON (click or press N to stop)" : "Free cam: OFF (click or press N to fly)"))
@@ -119,7 +122,6 @@ public static class DevScreen
         {
             ToolSettings.DrawControls();
         }
-        TrainSettings.DrawControls();
 
         GUILayout.Space(10f);
         if (GUILayout.Button("Reset to defaults"))

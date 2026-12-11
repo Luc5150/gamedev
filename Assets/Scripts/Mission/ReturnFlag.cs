@@ -46,7 +46,6 @@ public class ReturnFlag : MonoBehaviour
             Destroy(existing.gameObject);
         }
 
-        prompt = Prims.Label(transform, "ReturnPrompt", new Vector3(0f, 3.4f, 0f), 0.03f, new Color(1f, 0.9f, 0.3f));
     }
 
     private void OnDestroy()
@@ -77,15 +76,9 @@ public class ReturnFlag : MonoBehaviour
             }
         }
 
-        if (prompt.text != text)
+        if (text.Length > 0)
         {
-            prompt.text = text;
-        }
-
-        Camera view = Camera.main;
-        if (view != null && text.Length > 0)
-        {
-            Prims.FaceCamera(prompt.transform);
+            ScreenPrompt.Show(text, new Color(1f, 0.9f, 0.3f));
         }
     }
 

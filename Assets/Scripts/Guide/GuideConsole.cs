@@ -33,7 +33,6 @@ public class GuideConsole : MonoBehaviour
         GameObject face = Prims.Box(root.transform, "ConsoleScreen", new Vector3(0f, 1.15f, 0.05f), new Vector3(0.75f, 0.45f, 0.06f), screen);
         face.transform.localRotation = Quaternion.Euler(-20f, 0f, 0f);
         GuideConsole console = root.AddComponent<GuideConsole>();
-        console.sign = Prims.Label(root.transform, "ConsoleSign", new Vector3(0f, 1.7f, 0f), 0.02f, new Color(0.6f, 1f, 0.8f), "Press E");
         return console;
     }
 
@@ -79,6 +78,11 @@ public class GuideConsole : MonoBehaviour
 
         PlayerInputReader input = local.GetComponent<PlayerInputReader>();
         bool leverCloser = TeamTrain.LeverDistance < consoleDistance;
+        if (!open && !leverCloser)
+        {
+            ScreenPrompt.Show("Guide console  [E]", new Color(0.6f, 1f, 0.8f));
+        }
+
         if (input != null && input.enabled && input.Current.Interact && !consoleHeld && (open || !leverCloser))
         {
             consoleHeld = true;
@@ -190,7 +194,7 @@ public class GuideConsole : MonoBehaviour
         GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), dot);
         GUI.color = Color.white;
         GUI.Label(new Rect(area.x, area.y - 60f, 600f, 30f), "GUIDE CONSOLE  (hold V to talk on the walkie)", title);
-        GUI.Label(new Rect(area.x, area.y - 32f, 900f, 24f), "Green = teammates   Red = something moving (fuzzy)   White = train   Click a door to shut it for 25 s.  E to leave.", small);
+        GUI.Label(new Rect(area.x, area.y - 32f, 900f, 24f), "Green = teammates   Red = something moving (fuzzy)   White = train   " + (GameFeatures.BlastDoors ? "Click a door to shut it for 25 s.  " : "") + "E to leave.", small);
         GUI.DrawTexture(area, mapTexture);
 
         for (int line = 0; line < 6; line++)
@@ -230,7 +234,7 @@ public class GuideConsole : MonoBehaviour
         TrainNet net = TrainNet.Instance;
         foreach (BlastDoor door in BlastDoor.All)
         {
-            if (door == null)
+            if (door == null || !GameFeatures.BlastDoors)
             {
                 continue;
             }

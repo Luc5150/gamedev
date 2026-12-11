@@ -63,8 +63,6 @@ public partial class TeamTrain
     private Lever routeLever;
     private GUIStyle ticketBig;
     private GUIStyle ticketSmall;
-    private GUIStyle promptStyle;
-    private string routePrompt = string.Empty;
 
     public float StowedMass => stowedMass;
     public int Route => activeRoute;
@@ -775,13 +773,6 @@ public partial class TeamTrain
         if (!LocalRunActive() || GuideConsole.IsOpen)
         {
             return;
-        }
-
-        if (!string.IsNullOrEmpty(routePrompt))
-        {
-            promptStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 16, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-            promptStyle.normal.textColor = new Color(1f, 0.85f, 0.4f);
-            GUI.Label(new Rect(0f, Screen.height * 0.62f, Screen.width, 26f), routePrompt, promptStyle);
         }
 
         ticketBig ??= new GUIStyle(GUI.skin.label) { fontSize = 26, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleRight };
