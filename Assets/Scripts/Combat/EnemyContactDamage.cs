@@ -52,6 +52,12 @@ public class EnemyContactDamage : MonoBehaviour
 
             if (player.TakeHit(damage))
             {
+                MechBody mech = player.GetComponent<MechBody>();
+                if (mech != null)
+                {
+                    mech.ServerHitFrom(transform.position, DevSettings.EnemyShove);
+                }
+
                 cooldownTimer = cooldown;
                 return;
             }

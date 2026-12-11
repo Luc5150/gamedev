@@ -8,3 +8,4 @@ No AI-generated assets.
 | Greybox primitives (cubes, capsules, spheres) | Built-in Unity shapes | Unity | Part of Unity | 2026-12-10 |
 | Turret beeps and shot sounds | Generated in code (sine and square tones) | Claude Code, TurretSounds.cs | Project code | 2026-12-10 |
 | Ship screen and prompt text font | Unity built-in font (LegacyRuntime.ttf) | Unity | Part of Unity | 2026-12-10 |
+| Mech body, arms and alien pilot | Greybox Unity primitives built by PlayerSetup.cs | Claude Code | Project code | 2026-12-11 |

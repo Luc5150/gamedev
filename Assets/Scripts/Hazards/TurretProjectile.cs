@@ -70,7 +70,14 @@ public class TurretProjectile : MonoBehaviour
             PlayerHealth player = nearest.Value.collider.GetComponentInParent<PlayerHealth>();
             if (player != null && damage > 0 && Net.IsServer)
             {
-                player.TakeHit(damage);
+                if (player.TakeHit(damage))
+                {
+                    MechBody mech = player.GetComponent<MechBody>();
+                    if (mech != null)
+                    {
+                        mech.ServerHitFrom(transform.position - velocity.normalized * 2f, DevSettings.EnemyShove * 0.6f);
+                    }
+                }
             }
 
             Destroy(gameObject);

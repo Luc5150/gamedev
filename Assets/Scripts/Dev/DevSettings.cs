@@ -10,6 +10,11 @@ public static class DevSettings
     public const int DefaultSlimes = 2;
     public const int DefaultStalkers = 1;
     public const int DefaultTurrets = 5;
+    public const float DefaultEnemyShove = 7f;
+    public const float DefaultKnockdownSeconds = 1.4f;
+    public const float DefaultRamKnockdownSpeed = 9f;
+    public const float DefaultFallKnockdownSpeed = 24f;
+    public const int DefaultArmHitsToBreak = 2;
 
     public static float WalkSpeed
     {
@@ -59,8 +64,43 @@ public static class DevSettings
         set => PlayerPrefs.SetInt("Dev_Turrets", Mathf.Clamp(value, 0, 20));
     }
 
+    public static float EnemyShove
+    {
+        get => PlayerPrefs.GetFloat("Dev_EnemyShove", DefaultEnemyShove);
+        set => PlayerPrefs.SetFloat("Dev_EnemyShove", Mathf.Clamp(value, 0f, 25f));
+    }
+
+    public static float KnockdownSeconds
+    {
+        get => PlayerPrefs.GetFloat("Dev_KnockdownSeconds", DefaultKnockdownSeconds);
+        set => PlayerPrefs.SetFloat("Dev_KnockdownSeconds", Mathf.Clamp(value, 0.4f, 5f));
+    }
+
+    public static float RamKnockdownSpeed
+    {
+        get => PlayerPrefs.GetFloat("Dev_RamKnockdownSpeed", DefaultRamKnockdownSpeed);
+        set => PlayerPrefs.SetFloat("Dev_RamKnockdownSpeed", Mathf.Clamp(value, 0f, 30f));
+    }
+
+    public static float FallKnockdownSpeed
+    {
+        get => PlayerPrefs.GetFloat("Dev_FallKnockdownSpeed", DefaultFallKnockdownSpeed);
+        set => PlayerPrefs.SetFloat("Dev_FallKnockdownSpeed", Mathf.Clamp(value, 0f, 60f));
+    }
+
+    public static int ArmHitsToBreak
+    {
+        get => PlayerPrefs.GetInt("Dev_ArmHitsToBreak", DefaultArmHitsToBreak);
+        set => PlayerPrefs.SetInt("Dev_ArmHitsToBreak", Mathf.Clamp(value, 0, 10));
+    }
+
     public static void ResetToDefaults()
     {
+        EnemyShove = DefaultEnemyShove;
+        KnockdownSeconds = DefaultKnockdownSeconds;
+        RamKnockdownSpeed = DefaultRamKnockdownSpeed;
+        FallKnockdownSpeed = DefaultFallKnockdownSpeed;
+        ArmHitsToBreak = DefaultArmHitsToBreak;
         WalkSpeed = DefaultWalkSpeed;
         SprintMultiplier = DefaultSprintMultiplier;
         GroundAcceleration = DefaultGroundAcceleration;

@@ -46,6 +46,14 @@ public static class DevScreen
         }
 
         GUILayout.Space(10f);
+        GUILayout.Label("MECH PHYSICS");
+        DevSettings.KnockdownSeconds = FloatSlider("Seconds lying down after a knockdown (Space gets up sooner)", DevSettings.KnockdownSeconds, 0.4f, 5f, 0.1f);
+        DevSettings.RamKnockdownSpeed = FloatSlider("Ram speed that tips a teammate over (0 = never)", DevSettings.RamKnockdownSpeed, 0f, 30f, 0.5f);
+        DevSettings.FallKnockdownSpeed = FloatSlider("Landing speed that tips you over, no damage (0 = never)", DevSettings.FallKnockdownSpeed, 0f, 60f, 1f);
+        DevSettings.EnemyShove = FloatSlider("How hard monster hits shove you (host)", DevSettings.EnemyShove, 0f, 25f, 0.5f);
+        DevSettings.ArmHitsToBreak = CountSlider("Hits on one side to knock an arm off (host, 0 = never)", DevSettings.ArmHitsToBreak, 10);
+
+        GUILayout.Space(10f);
         GUILayout.Label("MONSTERS PER RUN (host's values, next run)");
         DevSettings.RedEnemies = CountSlider("Red chasers", DevSettings.RedEnemies, 40);
         DevSettings.Slimes = CountSlider("Slimes", DevSettings.Slimes, 10);
@@ -63,6 +71,13 @@ public static class DevScreen
         GUILayout.Label("Saved on this PC.");
     }
 
+
+    private static float FloatSlider(string label, float value, float min, float max, float step)
+    {
+        GUILayout.Label(label + ": " + value.ToString(step < 1f ? "0.0" : "0"));
+        float result = Mathf.Round(GUILayout.HorizontalSlider(value, min, max) / step) * step;
+        return Mathf.Approximately(result, value) ? value : result;
+    }
 
     private static int CountSlider(string label, int value, int max)
     {
