@@ -127,8 +127,6 @@ public class BlastDoor : MonoBehaviour
         door.openLamp = RuntimeMaterials.Glow(new Color(0.3f, 1f, 0.4f), "BlastDoorOpen", 2f);
         door.closedLamp = RuntimeMaterials.Glow(new Color(1f, 0.2f, 0.1f), "BlastDoorClosed", 2f);
         door.lamp = Prims.Box(root.transform, "DoorLamp", new Vector3(0f, PanelHeight + 0.45f, -0.3f), new Vector3(0.4f, 0.2f, 0.1f), door.openLamp).GetComponent<Renderer>();
-        TextMesh label = Prims.Label(root.transform, "DoorNumber", new Vector3(0f, PanelHeight + 0.85f, -0.3f), 0.05f, new Color(1f, 0.85f, 0.4f), "DOOR " + (door.Index + 1));
-        label.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
         all.Add(door);
     }
 

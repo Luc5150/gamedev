@@ -25,18 +25,14 @@ public class Mine : MonoBehaviour
         mine.Index = index;
         mine.Mystery = mystery;
         Color light = mystery ? new Color(0.75f, 0.35f, 1f) : new Color(1f, 0.15f, 0.1f);
-        Material body = RuntimeMaterials.Lit(mystery ? new Color(0.28f, 0.2f, 0.35f) : new Color(0.2f, 0.21f, 0.2f), mystery ? "Hazard_MysteryMine" : "Hazard_Mine");
+        Material body = RuntimeMaterials.Lit(new Color(0.92f, 0.92f, 0.92f), mystery ? "Hazard_MysteryMine" : "Hazard_Mine");
         Prims.Tube(root.transform, "Plate", new Vector3(0f, 0.06f, 0f), new Vector3(0.9f, 0.06f, 0.9f), body);
-        Prims.Tube(root.transform, "Cap", new Vector3(0f, 0.15f, 0f), new Vector3(0.4f, 0.04f, 0.4f), body);
+        Material accent = RuntimeMaterials.Lit(light, mystery ? "Hazard_MysteryAccent" : "Hazard_MineAccent");
+        Prims.Tube(root.transform, "Cap", new Vector3(0f, 0.15f, 0f), new Vector3(0.4f, 0.04f, 0.4f), accent);
+        Prims.Tube(root.transform, "Rim", new Vector3(0f, 0.11f, 0f), new Vector3(0.7f, 0.03f, 0.7f), accent);
         mine.onMaterial = RuntimeMaterials.Glow(light, mystery ? "Hazard_MysteryOn" : "Hazard_MineOn", 3f);
         mine.offMaterial = RuntimeMaterials.Lit(light * 0.3f, mystery ? "Hazard_MysteryOff" : "Hazard_MineOff");
         mine.blinker = Prims.Ball(root.transform, "Blinker", new Vector3(0f, 0.22f, 0f), Vector3.one * 0.12f, mine.offMaterial).GetComponent<Renderer>();
-        if (mystery)
-        {
-            TextMesh mark = Prims.Label(root.transform, "Mark", new Vector3(0f, 0.6f, 0f), 0.05f, light, "?");
-            mark.gameObject.AddComponent<FaceCameraLabel>();
-        }
-
         mine.glow = Prims.PointLight(root.transform, new Vector3(0f, 0.5f, 0f), light, mystery ? 3.5f : 2.2f, 0.8f);
         all.Add(mine);
         return mine;
