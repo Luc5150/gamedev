@@ -13,12 +13,14 @@ public class GuideConsole : MonoBehaviour
 
     private readonly List<Vector2> enemyBlips = new List<Vector2>();
     private bool open;
+    private bool consoleHeld;
     private float enemyTimer;
     private TextMesh sign;
     private GUIStyle title;
     private GUIStyle small;
 
     public static bool IsOpen { get; private set; }
+    public static float PlayerDistance { get; private set; } = float.MaxValue;
 
     public static GuideConsole Create(Transform car, Vector3 localPosition, Material trim)
     {
@@ -51,7 +53,9 @@ public class GuideConsole : MonoBehaviour
         }
 
         PlayerNetwork local = PlayerNetwork.Local;
-        bool near = local != null && local.Motor != null && !local.Motor.IsDown && Vector3.Distance(local.transform.position, transform.position) <= Reach;
+        float consoleDistance = local != null ? Vector3.Distance(local.transform.position, transform.position) : float.MaxValue;
+        bool near = local != null && local.Motor != null && !local.Motor.IsDown && consoleDistance <= Reach;
+        PlayerDistance = near ? consoleDistance : float.MaxValue;
         if (open && !near)
         {
             SetOpen(false);
@@ -74,9 +78,16 @@ public class GuideConsole : MonoBehaviour
         }
 
         PlayerInputReader input = local.GetComponent<PlayerInputReader>();
-        if (input != null && input.enabled && input.Current.Interact)
+        bool leverCloser = TeamTrain.LeverDistance < consoleDistance;
+        if (input != null && input.enabled && input.Current.Interact && !consoleHeld && (open || !leverCloser))
         {
+            consoleHeld = true;
             SetOpen(!open);
+        }
+
+        if (input == null || !input.Current.Interact)
+        {
+            consoleHeld = false;
         }
     }
 

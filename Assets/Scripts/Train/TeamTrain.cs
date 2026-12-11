@@ -102,6 +102,8 @@ public class TeamTrain : MonoBehaviour
     private bool leverSoundReady;
     private bool leverHeld;
 
+    public static float LeverDistance { get; private set; } = float.MaxValue;
+
     private int ridingCar = -1;
     private Vector3 riderLocal;
     private float riderYaw;
@@ -812,6 +814,13 @@ public class TeamTrain : MonoBehaviour
                 closestDistance = distance;
                 closest = lever;
             }
+        }
+
+        LeverDistance = closest != null ? closestDistance : float.MaxValue;
+        bool consoleCloser = GuideConsole.IsOpen || (closest != null && GuideConsole.PlayerDistance <= closestDistance);
+        if (consoleCloser)
+        {
+            closest = null;
         }
 
         bool running = Running;
