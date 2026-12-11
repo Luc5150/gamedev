@@ -563,7 +563,7 @@ public class PlayerCarry : NetworkBehaviour
         ShipPartPickup part = PartHeldBy(this);
         if (part != null)
         {
-            prompt = "Carrying the SHIP PART   Click to throw   G to drop";
+            prompt = "Carrying the TRAIN PART   Click to throw   G to drop";
             if (attack)
             {
                 PartThrowRpc(view.position + view.forward * 0.8f, view.forward * 11f * (gear != null ? gear.ThrowPower : 1f) + Vector3.up * 3f);
@@ -682,7 +682,7 @@ public class PlayerCarry : NetworkBehaviour
             ShipPartPickup part = hit.collider.GetComponentInParent<ShipPartPickup>();
             if (part != null && !part.IsCarried)
             {
-                prompt = "E: pick up the SHIP PART (monsters will notice)";
+                prompt = "E: pick up the TRAIN PART (monsters will notice)";
                 if (interact)
                 {
                     PartPickupRpc(part.NetworkObjectId);
@@ -732,7 +732,7 @@ public class PlayerCarry : NetworkBehaviour
         ShipPartPickup nearPart = NearestFreePart();
         if (nearPart != null)
         {
-            prompt = "E: pick up the SHIP PART (monsters will notice)";
+            prompt = "E: pick up the TRAIN PART (monsters will notice)";
             if (interact)
             {
                 PartPickupRpc(nearPart.NetworkObjectId);

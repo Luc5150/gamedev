@@ -451,7 +451,7 @@ public class FacilityGenerator : MonoBehaviour
         }
 
         Transform chosen = far[Random.Range(0, far.Count)];
-        Debug.Log("A new ship part appeared in " + chosen.name + ".");
+        Debug.Log("A new train part appeared in " + chosen.name + ".");
         return chosen.position;
     }
 

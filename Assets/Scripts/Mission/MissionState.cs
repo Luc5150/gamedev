@@ -53,7 +53,7 @@ public class MissionState : NetworkBehaviour
                 }
             }
         }
-        Debug.Log("Ship part collected. Enemies are now faster! Bring it back to the flag.");
+        Debug.Log("Train part collected. Enemies are now faster! Bring it back to the flag.");
     }
 
     public void DropPart()
@@ -73,7 +73,7 @@ public class MissionState : NetworkBehaviour
 
         partCollected.Value = false;
         partsDelivered.Value++;
-        Debug.Log("Ship part delivered! Total delivered: " + partsDelivered.Value + ". Enemies are back to normal speed.");
+        Debug.Log("Train part delivered! Total delivered: " + partsDelivered.Value + ". Enemies are back to normal speed.");
         AddScore(pointsPerPart);
         return true;
     }
