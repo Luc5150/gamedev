@@ -23,7 +23,7 @@ public class StalkerEnemy : MonoBehaviour, IEnemyGoal
     [SerializeField] private float boltSpeedFraction = 3.4f;
     [SerializeField] private float approachSpeedFraction = 1.5f;
     [SerializeField] private float dragSpeedFraction = 0.85f;
-    [SerializeField] private float shadowDistance = 13f;
+    [SerializeField] private float shadowDistance = 20f;
     [SerializeField] private float viewDistance = 70f;
     [SerializeField] private float viewAngle = 38f;
     [SerializeField] private float spottedToBolt = 0.08f;
@@ -43,6 +43,9 @@ public class StalkerEnemy : MonoBehaviour, IEnemyGoal
     private PlayerCarry dragged;
     private Vector3 goalPoint;
     private float pickTimer;
+    private float lurkTimer;
+    private Vector3 lurkSpot;
+    private bool hasLurkSpot;
     private AudioSource breath;
 
     public static IReadOnlyList<StalkerEnemy> All => all;
@@ -65,7 +68,7 @@ public class StalkerEnemy : MonoBehaviour, IEnemyGoal
             contact.Suppressed = true;
         }
 
-        strikeAfter = Random.Range(45f, 90f);
+        strikeAfter = Random.Range(150f, 300f);
     }
 
     private void OnEnable()
@@ -265,18 +268,68 @@ public class StalkerEnemy : MonoBehaviour, IEnemyGoal
             return Approach(deltaTime, out goal, out speed);
         }
 
-        Vector3 back = -target.transform.forward;
-        back.y = 0f;
-        Vector3 wanted = target.transform.position + (back.sqrMagnitude > 0.01f ? back.normalized : Vector3.back) * shadowDistance;
-        goal = NavMesh.SamplePosition(wanted, out NavMeshHit hit, 6f, NavMesh.AllAreas) ? hit.position : target.transform.position;
+        lurkTimer -= deltaTime;
         float distance = Flat(transform.position - target.transform.position);
-        if (distance < shadowDistance * 0.6f)
+        bool hiddenHere = !SeenByAnyone(transform.position + Vector3.up * 1.4f);
+        if (hiddenHere && distance > 10f && distance < 32f && (!hasLurkSpot || Flat(transform.position - lurkSpot) < 2f))
         {
             return false;
         }
 
-        speed = playerSpeed * (distance > shadowDistance * 2f ? catchUpSpeedFraction : shadowSpeedFraction);
+        if (!hasLurkSpot || lurkTimer <= 0f || Flat(lurkSpot - target.transform.position) > 34f || SeenByAnyone(lurkSpot + Vector3.up * 1.4f))
+        {
+            lurkTimer = 2f;
+            hasLurkSpot = PickLurkSpot(target, out lurkSpot);
+        }
+
+        if (!hasLurkSpot)
+        {
+            return false;
+        }
+
+        goal = lurkSpot;
+        speed = playerSpeed * (distance > 32f ? catchUpSpeedFraction : shadowSpeedFraction);
         return true;
+    }
+
+    private bool PickLurkSpot(PlayerMotor around, out Vector3 spot)
+    {
+        spot = transform.position;
+        Vector3 back = -around.transform.forward;
+        back.y = 0f;
+        back = back.sqrMagnitude > 0.01f ? back.normalized : Vector3.back;
+        float bestScore = float.MinValue;
+        bool found = false;
+        for (int i = 0; i < 14; i++)
+        {
+            Vector3 direction = Quaternion.Euler(0f, Random.Range(-120f, 120f), 0f) * back;
+            Vector3 wanted = around.transform.position + direction * Random.Range(shadowDistance * 0.7f, shadowDistance * 1.4f);
+            if (!NavMesh.SamplePosition(wanted, out NavMeshHit hit, 5f, NavMesh.AllAreas))
+            {
+                continue;
+            }
+
+            Vector3 head = hit.position + Vector3.up * 1.4f;
+            if (SeenByAnyone(head))
+            {
+                continue;
+            }
+
+            float score = Vector3.Dot((hit.position - around.transform.position).normalized, back) * 5f - Vector3.Distance(hit.position, transform.position) * 0.2f;
+            if (!Sees(around, head, 180f, viewDistance))
+            {
+                score += 10f;
+            }
+
+            if (score > bestScore)
+            {
+                bestScore = score;
+                spot = hit.position;
+                found = true;
+            }
+        }
+
+        return found;
     }
 
     private bool Approach(float deltaTime, out Vector3 goal, out float speed)
@@ -336,7 +389,7 @@ public class StalkerEnemy : MonoBehaviour, IEnemyGoal
         mode = Mode.Drag;
         timer = dragTimeLimit;
         shadowClock = 0f;
-        strikeAfter = Random.Range(60f, 120f);
+        strikeAfter = Random.Range(240f, 420f);
     }
 
     private bool Drag(float deltaTime, out Vector3 goal, out float speed)
