@@ -243,7 +243,7 @@ public partial class CavernLayout
             }
 
             float baseFloor = toSouth && toNorth ? (south.Floor + north.Floor) * 0.5f : (toSouth ? south.Floor : north.Floor);
-            float[] offsets = toSouth && toNorth ? new[] { -4f, 0f, 4f } : new[] { -8f, -4f, 0f, 4f, 8f };
+            float[] offsets = template == RoomTemplate.BoulderChase ? new[] { 2f, 4f } : (toSouth && toNorth ? new[] { -4f, 0f, 4f } : new[] { -8f, -4f, 0f, 4f, 8f });
             float floor = Mathf.Clamp(baseFloor + offsets[random.Next(offsets.Length)] + (template == RoomTemplate.Geode ? -3f : 0f), -8f, 16f);
 
             KitRoom room = new KitRoom

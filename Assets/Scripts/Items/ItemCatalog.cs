@@ -10,7 +10,8 @@ public enum ItemKind : byte
     Flare,
     Decoy,
     Megaphone,
-    LaserPointer
+    LaserPointer,
+    Relic
 }
 
 public struct ItemDef
@@ -41,6 +42,7 @@ public static class ItemCatalog
             case ItemKind.Decoy: return new ItemDef { Name = "Noisy decoy", Value = 0, Weight = 2f, Size = 0.35f, ThrowToUse = true };
             case ItemKind.Megaphone: return new ItemDef { Name = "Megaphone", Value = 0, Weight = 3f, Size = 0.45f, UseInHand = true };
             case ItemKind.LaserPointer: return new ItemDef { Name = "Laser pointer", Value = 0, Weight = 0.5f, Size = 0.25f, UseInHand = true };
+            case ItemKind.Relic: return new ItemDef { Name = "Golden relic", Value = 10, Weight = 14f, Size = 0.5f, Loot = true };
             default: return new ItemDef { Name = "Thing", Value = 0, Weight = 1f, Size = 0.3f };
         }
     }

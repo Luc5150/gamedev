@@ -148,6 +148,42 @@ public class HazardNet : NetworkBehaviour
         UpdateMines();
         UpdateLasers();
         UpdateWebs();
+        UpdateChases();
+    }
+
+    private void UpdateChases()
+    {
+        ItemNet items = ItemNet.Instance;
+        if (items == null)
+        {
+            return;
+        }
+
+        foreach (BoulderChase chase in BoulderChase.All)
+        {
+            if (chase == null || chase.Triggered)
+            {
+                continue;
+            }
+
+            LootItem relic = items.Find(chase.RelicId);
+            if (relic != null && (relic.IsHeld || (relic.transform.position - chase.RelicSpot).sqrMagnitude > 1.2f))
+            {
+                ChaseRpc(chase.Index);
+            }
+        }
+    }
+
+    [Rpc(SendTo.Everyone)]
+    private void ChaseRpc(int index)
+    {
+        foreach (BoulderChase chase in BoulderChase.All)
+        {
+            if (chase != null && chase.Index == index)
+            {
+                chase.Trigger();
+            }
+        }
     }
 
     private void UpdateMines()
@@ -842,6 +878,15 @@ public class HazardNet : NetworkBehaviour
     {
         Transform root = new GameObject("Hazards").transform;
         root.SetParent(parent, false);
+        int chaseIndex = 0;
+        foreach (KitRoom room in layout.Rooms)
+        {
+            if (room.Template == RoomTemplate.BoulderChase)
+            {
+                BoulderChase.Create(chaseIndex++, room, layout, root);
+            }
+        }
+
         int mineIndex = 0;
         foreach (bool deep in new[] { false, true })
         {

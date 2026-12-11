@@ -72,6 +72,11 @@ public static class ItemSpawner
             }
         }
 
+        foreach (BoulderChase chase in BoulderChase.All)
+        {
+            net.SpawnLocal(chase.RelicId, ItemKind.Relic, chase.RelicSpot, Quaternion.identity, parent);
+        }
+
         return ore;
     }
 }

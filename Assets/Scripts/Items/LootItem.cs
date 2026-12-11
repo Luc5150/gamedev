@@ -192,6 +192,19 @@ public class LootItem : MonoBehaviour
                 Prims.Box(visual, "Handle", new Vector3(0f, -0.1f, 0f), new Vector3(0.05f, 0.16f, 0.06f), RuntimeMaterials.Lit(new Color(0.9f, 0.45f, 0.1f), "Item_MegaHandle"));
                 break;
             }
+            case ItemKind.Relic:
+            {
+                Color gold = new Color(1f, 0.78f, 0.25f);
+                Material shine = RuntimeMaterials.Glow(gold, "Item_Relic", 1.2f);
+                Prims.Box(visual, "Base", new Vector3(0f, -0.12f, 0f), new Vector3(0.34f, 0.12f, 0.34f), shine);
+                Prims.Box(visual, "Body", new Vector3(0f, 0.06f, 0f), new Vector3(0.24f, 0.26f, 0.2f), shine);
+                Prims.Ball(visual, "Head", new Vector3(0f, 0.3f, 0f), Vector3.one * 0.22f, shine);
+                Material eye = RuntimeMaterials.Glow(new Color(0.3f, 1f, 0.9f), "Item_RelicEye", 3f);
+                Prims.Ball(visual, "Eye", new Vector3(-0.05f, 0.32f, 0.1f), Vector3.one * 0.05f, eye);
+                Prims.Ball(visual, "Eye", new Vector3(0.05f, 0.32f, 0.1f), Vector3.one * 0.05f, eye);
+                AddGlow(gold, 4f, 1.6f);
+                break;
+            }
             case ItemKind.LaserPointer:
             {
                 GameObject body = Prims.Tube(visual, "Body", Vector3.zero, new Vector3(0.04f, 0.1f, 0.04f), RuntimeMaterials.Lit(new Color(0.12f, 0.12f, 0.14f), "Item_Laser"));
