@@ -99,6 +99,9 @@ public class TeamTrain : MonoBehaviour
     private int stowedCount;
     private Material goLamp;
     private Material stopLamp;
+    private AudioSource engineSound;
+    private bool soundedRunning;
+    private bool leverSoundReady;
 
     private int ridingCar = -1;
     private Vector3 riderLocal;
@@ -197,7 +200,7 @@ public class TeamTrain : MonoBehaviour
         body.interpolation = RigidbodyInterpolation.None;
         carBodies[body] = index;
 
-        Material paint = ElementalPuzzles.Tinted(colors[index], "Train_" + names[index]);
+        Material paint = SurfaceKit.Tinted(SurfaceKit.HullPanel, colors[index], "Train_" + names[index], ElementalPuzzles.Tinted(colors[index], "Train_" + names[index]));
         Material trim = ElementalPuzzles.Tinted(TrimColor, "Train_Trim");
         Transform t = car.transform;
         float half = CarLength * 0.5f;
@@ -314,6 +317,7 @@ public class TeamTrain : MonoBehaviour
         Part(t, "HeadlampFront", new Vector3(0f, 2.3f, hoodFront + 0.03f), new Vector3(0.6f, 0.4f, 0.1f), lamp, false);
 
         AddLever(t, LocoCar, new Vector3(0.6f, FloorTop, 0.05f), trim);
+        engineSound = GameSounds.AddLoop(t.gameObject, GameSounds.TrainEngine);
         headlight = AddSpot(t, new Vector3(0f, 2.3f, hoodFront + 0.3f), Quaternion.LookRotation(new Vector3(0f, -0.12f, 1f)));
 
         GameObject cabLight = new GameObject("CabLight");
@@ -379,6 +383,7 @@ public class TeamTrain : MonoBehaviour
         }
 
         part.GetComponent<Renderer>().sharedMaterial = material;
+        SurfaceKit.FitCube(part);
         return part;
     }
 
@@ -791,6 +796,7 @@ public class TeamTrain : MonoBehaviour
             taillight.enabled = direction < 0;
         }
 
+        UpdateTrainSounds(running);
         goLamp ??= StateMaterial(true);
         stopLamp ??= StateMaterial(false);
         Material lamp = running ? goLamp : stopLamp;
@@ -802,6 +808,31 @@ public class TeamTrain : MonoBehaviour
                 lever.Lamp.sharedMaterial = lamp;
             }
         }
+    }
+
+    private void UpdateTrainSounds(bool running)
+    {
+        if (engineSound != null)
+        {
+            float speed01 = Mathf.Clamp01(Mathf.Abs(speed) / Mathf.Max(0.5f, TopSpeed));
+            float targetVolume = running || speed01 > 0.01f ? 0.25f + 0.45f * speed01 : 0.1f;
+            engineSound.volume = Mathf.MoveTowards(engineSound.volume, targetVolume, Time.deltaTime);
+            engineSound.pitch = 0.7f + 0.45f * speed01;
+        }
+
+        if (leverSoundReady && running != soundedRunning)
+        {
+            foreach (Lever lever in levers)
+            {
+                if (lever.Handle != null)
+                {
+                    GameSounds.PlayAt(GameSounds.TrainLever, lever.Handle.position, 0.6f, running ? 1.1f : 0.85f);
+                }
+            }
+        }
+
+        soundedRunning = running;
+        leverSoundReady = true;
     }
 
     private int CarBelow(PlayerMotor motor, float reach)

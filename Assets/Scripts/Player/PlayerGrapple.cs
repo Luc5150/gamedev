@@ -225,6 +225,12 @@ public class PlayerGrapple : NetworkBehaviour
             CreateRope();
         }
 
+        GameSounds.PlayAt(GameSounds.GrappleFire, transform.position + Vector3.up * 1.5f, 0.6f, 0.9f);
+        if (duration > 0.2f)
+        {
+            GameSounds.PlayAt(GameSounds.GrappleHook, end, 0.8f, 1f);
+        }
+
         ropeEnd = end;
         ropeFollow = follow;
         ropeTimer = duration;

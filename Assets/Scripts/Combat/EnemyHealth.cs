@@ -165,6 +165,7 @@ public class EnemyHealth : NetworkBehaviour
     [Rpc(SendTo.Everyone)]
     private void FlashRpc()
     {
+        GameSounds.PlayRandomAt(GameSounds.EnemyHits, transform.position + Vector3.up, 0.8f, 0.9f, 1.1f);
         if (flashMaterial == null)
         {
             return;
