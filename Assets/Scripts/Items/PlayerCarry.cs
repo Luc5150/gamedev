@@ -669,7 +669,7 @@ public class PlayerCarry : NetworkBehaviour
                     return;
                 }
 
-                string value = item.Value > 0 ? "  (worth " + item.Value + ")" : string.Empty;
+                string value = item.Def.Loot ? "  (" + Mathf.RoundToInt(item.Def.Weight) + " kg of mass)" : string.Empty;
                 prompt = "E: pick up " + ItemCatalog.Describe(item.Kind, item.Id) + value;
                 if (interact && ItemNet.Instance != null)
                 {
