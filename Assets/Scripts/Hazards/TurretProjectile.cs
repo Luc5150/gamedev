@@ -117,13 +117,12 @@ public class TurretProjectile : MonoBehaviour
         }
 
         EnemyHealth enemy = hit.collider.GetComponentInParent<EnemyHealth>();
-        if (enemy != null)
+        if (enemy != null && !enemy.IsDead)
         {
-            enemy.TakeDamage(2);
             EnemyChaser chaser = enemy.GetComponent<EnemyChaser>();
             if (chaser != null)
             {
-                chaser.Knockback(new Vector3(direction.x, 0.3f, direction.z) * 4f);
+                RivetFlight.LaunchEnemy(chaser, direction, owner);
             }
         }
     }

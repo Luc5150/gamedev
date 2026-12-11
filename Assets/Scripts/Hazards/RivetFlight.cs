@@ -26,8 +26,90 @@ public class RivetFlight : MonoBehaviour
         public float TimeLeft;
     }
 
+    private const float EnemyPinSeconds = 10f;
+
+    private class EnemyFlight
+    {
+        public EnemyChaser Chaser;
+        public Vector3 End;
+        public float TravelLeft;
+        public float PinLeft;
+    }
+
     private static RivetFlight instance;
     private readonly List<Flight> flights = new List<Flight>();
+    private readonly List<EnemyFlight> enemyFlights = new List<EnemyFlight>();
+
+    public static bool IsPinned(EnemyChaser chaser)
+    {
+        if (instance == null)
+        {
+            return false;
+        }
+
+        foreach (EnemyFlight flight in instance.enemyFlights)
+        {
+            if (flight.Chaser == chaser)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static void LaunchEnemy(EnemyChaser chaser, Vector3 direction, Transform gun)
+    {
+        if (!Net.IsServer || chaser == null || chaser.Scripted)
+        {
+            return;
+        }
+
+        if (instance == null)
+        {
+            instance = new GameObject("RivetFlights").AddComponent<RivetFlight>();
+        }
+
+        Vector3 flat = new Vector3(direction.x, 0f, direction.z);
+        flat = flat.sqrMagnitude > 0.01f ? flat.normalized : -chaser.transform.forward;
+        Vector3 start = chaser.transform.position;
+        Vector3 middle = start + Vector3.up * 1f;
+        float travel = MaxDistance;
+        foreach (RaycastHit hit in Physics.SphereCastAll(middle, 0.5f, flat, MaxDistance, ~0, QueryTriggerInteraction.Ignore))
+        {
+            Transform hitTransform = hit.collider.transform;
+            if (hitTransform.IsChildOf(chaser.transform) || (gun != null && hitTransform.IsChildOf(gun)) || hit.distance <= 0f)
+            {
+                continue;
+            }
+
+            if (hit.collider.GetComponentInParent<PlayerMotor>() != null || hit.collider.GetComponentInParent<EnemyHealth>() != null || hit.collider.attachedRigidbody != null && !hit.collider.attachedRigidbody.isKinematic)
+            {
+                continue;
+            }
+
+            travel = Mathf.Min(travel, Mathf.Max(0f, hit.distance + 0.5f - 1.1f));
+        }
+
+        if (travel >= MaxDistance)
+        {
+            travel = 12f;
+        }
+
+        chaser.BeginScripted();
+        instance.enemyFlights.Add(new EnemyFlight
+        {
+            Chaser = chaser,
+            End = start + flat * travel,
+            TravelLeft = travel / Speed + 0.5f,
+            PinLeft = EnemyPinSeconds
+        });
+
+        if (HazardNet.Instance != null)
+        {
+            HazardNet.Instance.ServerSound("thud", middle, 0.9f, 0.8f, 30f);
+        }
+    }
 
     public static void Launch(PlayerCarry carry, Vector3 direction, Transform gun)
     {
@@ -96,6 +178,42 @@ public class RivetFlight : MonoBehaviour
 
     private void Update()
     {
+        for (int i = enemyFlights.Count - 1; i >= 0; i--)
+        {
+            EnemyFlight flight = enemyFlights[i];
+            EnemyHealth health = flight.Chaser != null ? flight.Chaser.GetComponent<EnemyHealth>() : null;
+            if (flight.Chaser == null || health == null || health.IsDead)
+            {
+                enemyFlights.RemoveAt(i);
+                continue;
+            }
+
+            Transform enemy = flight.Chaser.transform;
+            if (flight.TravelLeft > 0f && Vector3.Distance(enemy.position, flight.End) > 0.05f)
+            {
+                flight.TravelLeft -= Time.deltaTime;
+                enemy.position = Vector3.MoveTowards(enemy.position, flight.End, Speed * Time.deltaTime);
+                if (flight.TravelLeft <= 0f || Vector3.Distance(enemy.position, flight.End) <= 0.05f)
+                {
+                    flight.TravelLeft = 0f;
+                    if (HazardNet.Instance != null)
+                    {
+                        HazardNet.Instance.ServerSound("thud", enemy.position + Vector3.up, 1f, 0.5f, 30f);
+                    }
+                }
+
+                continue;
+            }
+
+            flight.TravelLeft = 0f;
+            flight.PinLeft -= Time.deltaTime;
+            if (flight.PinLeft <= 0f)
+            {
+                enemyFlights.RemoveAt(i);
+                flight.Chaser.EndScripted();
+            }
+        }
+
         for (int i = flights.Count - 1; i >= 0; i--)
         {
             Flight flight = flights[i];
