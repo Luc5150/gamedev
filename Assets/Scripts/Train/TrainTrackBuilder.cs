@@ -134,7 +134,7 @@ public static class TrainTrackBuilder
 
     public static bool IsOutdoors(CavernLayout layout, Vector3 point)
     {
-        return (new Vector2(point.x, point.z) - layout.Exit.Center).magnitude <= layout.Exit.OuterRadius + 3f;
+        return layout.ExitOutdoors && (new Vector2(point.x, point.z) - layout.Exit.Center).magnitude <= layout.Exit.OuterRadius + 3f;
     }
 
     private static void AddBedSegment(Buffer buffer, TrainTrack track, float s0, float s1, bool capStart, bool capEnd)

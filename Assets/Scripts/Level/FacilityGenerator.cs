@@ -212,9 +212,11 @@ public class FacilityGenerator : MonoBehaviour
         long shellTime = timer.ElapsedMilliseconds - layoutTime;
         PlaceFlags();
         ReserveTrainCorridor();
+        ReserveRifts();
         ReserveSpots();
         BuildBridges();
         BuildLedges();
+        BuildSeals();
 
         foreach (CavernChamber chamber in Layout.Chambers)
         {
@@ -403,7 +405,7 @@ public class FacilityGenerator : MonoBehaviour
             float angle = (float)random.NextDouble() * Mathf.PI * 2f;
             float distance = chamber.InnerRadius * 0.8f * Mathf.Sqrt((float)random.NextDouble());
             Vector2 point = chamber.Center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * distance;
-            if (!Layout.IsOpenAt(point) || DistanceToKeepClear(point) < 1f)
+            if (!Layout.IsOpenAt(point) || DistanceToKeepClear(point) < 1f || Layout.IsAbyss(point))
             {
                 continue;
             }
@@ -614,7 +616,7 @@ public class FacilityGenerator : MonoBehaviour
         MeshBuffer outdoorFloor = new MeshBuffer();
         MeshBuffer ceiling = new MeshBuffer();
         MeshBuffer lid = new MeshBuffer();
-        float outdoorReach = layout.Exit.OuterRadius + 3f;
+        float outdoorReach = layout.ExitOutdoors ? layout.Exit.OuterRadius + 3f : -1f;
         float top = CavernLayout.RockTop;
 
         for (int z = 0; z < layout.Rows - 1; z++)
@@ -804,12 +806,12 @@ public class FacilityGenerator : MonoBehaviour
         }
 
         CavernChamber mouth = Layout.Mouth;
-        Vector3 start = mouth.FloorPoint(mouth.Center + new Vector2(-4f, 5f));
+        Vector3 start = mouth.FloorPoint(mouth.Center + new Vector2(-4f, 6.5f));
         AddKeepClear(new Vector2(mouth.Center.x, mouth.Center.y - 6f), 4.5f);
         AddKeepClear(new Vector2(start.x, start.z), 2.5f);
 
         CavernChamber exit = Layout.Exit;
-        Vector2 exitSpot = exit.Center + new Vector2(-exit.InnerRadius * 0.55f, 0f);
+        Vector2 exitSpot = exit.Center + new Vector2(-4f, 7f);
         Vector3 end = exit.FloorPoint(exitSpot);
         AddKeepClear(exitSpot, 3f);
 
@@ -922,6 +924,43 @@ public class FacilityGenerator : MonoBehaviour
             {
                 AddKeepClear(leg.PointAt(s), CavernLayout.RailWidth * 0.5f);
             }
+        }
+    }
+
+    private void ReserveRifts()
+    {
+        foreach (CavernTunnel tunnel in Layout.Tunnels)
+        {
+            if (!tunnel.Rift)
+            {
+                continue;
+            }
+
+            for (float s = 0f; s <= tunnel.Length; s += 1.5f)
+            {
+                AddKeepClear(tunnel.PointAt(s), tunnel.Width * 0.5f + 1.5f);
+            }
+        }
+    }
+
+    private void BuildSeals()
+    {
+        foreach (CavernSeal seal in Layout.Seals)
+        {
+            Vector2 flat = new Vector2(seal.Position.x, seal.Position.z);
+            Vector2 side = new Vector2(-seal.Direction.y, seal.Direction.x);
+            AddKeepClear(flat, 2.2f);
+            int pieces = 4 + decorRandom.Next(3);
+            for (int i = 0; i < pieces; i++)
+            {
+                float size = RandomRange(1.3f, 2.4f);
+                Vector2 spot = flat + side * RandomRange(-1.3f, 1.3f) + seal.Direction * RandomRange(-0.4f, 0.9f);
+                float lift = i < 3 ? size * 0.25f : RandomRange(1.2f, 2.4f);
+                Quaternion tumble = Quaternion.Euler(RandomRange(-30f, 30f), RandomRange(0f, 360f), RandomRange(-30f, 30f));
+                CreateBlock("SealRubble", geometryRoot, new Vector3(spot.x, seal.Position.y + lift, spot.y), tumble, new Vector3(size, size * RandomRange(0.6f, 0.85f), size), boulderMaterial, CaveLightLayer);
+            }
+
+            CreateBlock("SealPlug", geometryRoot, seal.Position + new Vector3(seal.Direction.x, 0f, seal.Direction.y) * 0.9f + Vector3.up * 2f, Quaternion.LookRotation(new Vector3(seal.Direction.x, 0f, seal.Direction.y)), new Vector3(CavernLayout.MouthWidth + 0.8f, 4.6f, 1.4f), boulderMaterial, CaveLightLayer);
         }
     }
 
@@ -1380,7 +1419,7 @@ public class FacilityGenerator : MonoBehaviour
 
     private void MoveIntoCaveLight()
     {
-        float outdoorReach = Layout.Exit.OuterRadius + 3f;
+        float outdoorReach = Layout.ExitOutdoors ? Layout.Exit.OuterRadius + 3f : -1f;
         foreach (Renderer renderer in geometryRoot.GetComponentsInChildren<Renderer>(true))
         {
             if (renderer.renderingLayerMask != 1u)
