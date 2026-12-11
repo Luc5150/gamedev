@@ -191,6 +191,9 @@ public class CavernLayout
     public readonly List<CavernLedge> Ledges = new List<CavernLedge>();
     public readonly List<CavernTunnel> RailLegs = new List<CavernTunnel>();
     private readonly List<Vector2> railGuide = new List<Vector2>();
+    private readonly float[] railWiggle = { 1f, -1f };
+    private const float RailWiggleAmplitude = 11f;
+    private const float RailWiggleSpacing = 42f;
     private Vector2 railWaypoint;
     private Vector2 railWaypointDirection;
     private Vector2 railEnd;
@@ -436,6 +439,8 @@ public class CavernLayout
         railWaypoint = hollow.Center + side * 11f;
         railWaypointDirection = across;
         railEnd = Exit.Center + new Vector2(3f, random.Next(2) == 0 ? 6f : -6f);
+        railWiggle[0] = random.Next(2) == 0 ? 1f : -1f;
+        railWiggle[1] = random.Next(2) == 0 ? 1f : -1f;
         railGuide.Clear();
         railGuide.AddRange(RailLegPoints(true));
         railGuide.AddRange(RailLegPoints(false));
@@ -459,12 +464,24 @@ public class CavernLayout
             }
         }
 
-        const int samples = 60;
+        const int samples = 120;
+        float waves = Mathf.Max(2f, Mathf.Round((end - start).magnitude / RailWiggleSpacing));
+        float sign = railWiggle[first ? 0 : 1];
         for (int i = 0; i <= samples; i++)
         {
             float t = i / (float)samples;
             float u = 1f - t;
-            points.Add(u * u * u * start + 3f * u * u * t * c1 + 3f * u * t * t * c2 + t * t * t * end);
+            Vector2 point = u * u * u * start + 3f * u * u * t * c1 + 3f * u * t * t * c2 + t * t * t * end;
+            Vector2 tangent = 3f * u * u * (c1 - start) + 6f * u * t * (c2 - c1) + 3f * t * t * (end - c2);
+            if (tangent.sqrMagnitude > 0.0001f)
+            {
+                Vector2 normal = new Vector2(-tangent.y, tangent.x).normalized;
+                float envelope = Mathf.Sin(Mathf.PI * t);
+                point += normal * sign * RailWiggleAmplitude * envelope * Mathf.Sin(Mathf.PI * waves * t);
+            }
+
+            point.y = Mathf.Clamp(point.y, Margin + RailWidth, Depth - Margin - RailWidth);
+            points.Add(point);
         }
 
         return points;
