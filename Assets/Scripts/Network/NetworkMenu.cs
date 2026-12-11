@@ -346,7 +346,7 @@ public class NetworkMenu : MonoBehaviour
             GUI.Label(new Rect(width * 0.5f - 125f, 10f, 250f, 30f), "Join code: " + joinCode);
         }
 
-        if (Cursor.lockState != CursorLockMode.Locked)
+        if (Cursor.lockState != CursorLockMode.Locked && !GuideConsole.IsOpen)
         {
             DrawPauseBox(scale);
         }
