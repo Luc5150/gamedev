@@ -323,11 +323,24 @@ public class PlayerMotor : MonoBehaviour
         float acceleration = airAcceleration;
         if (onGround)
         {
-            bool stoppingOrTurning = targetVelocity.sqrMagnitude < 0.01f || Vector3.Dot(targetVelocity, horizontalVelocity) < 0f;
-            acceleration = stoppingOrTurning ? DevSettings.GroundDeceleration : DevSettings.GroundAcceleration;
+            bool stopping = targetVelocity.sqrMagnitude < 0.01f;
+            bool turning = !stopping && horizontalVelocity.sqrMagnitude > 0.25f && Vector3.Angle(targetVelocity, horizontalVelocity) > 25f;
+            bool slowingDown = !stopping && targetVelocity.magnitude < horizontalVelocity.magnitude - 0.1f;
+            acceleration = stopping || turning || slowingDown ? DevSettings.GroundDeceleration : DevSettings.GroundAcceleration;
+            acceleration *= Mathf.Max(1f, Mathf.Max(targetVelocity.magnitude, horizontalVelocity.magnitude) / Mathf.Max(0.1f, runSpeed));
         }
 
-        horizontalVelocity = Vector3.MoveTowards(horizontalVelocity, targetVelocity, acceleration * deltaTime);
+        if (onGround && targetVelocity.sqrMagnitude >= 0.01f)
+        {
+            Vector3 direction = targetVelocity.normalized;
+            float carried = Mathf.Max(0f, Vector3.Dot(horizontalVelocity, direction));
+            float newSpeed = Mathf.MoveTowards(carried, targetVelocity.magnitude, acceleration * deltaTime);
+            horizontalVelocity = direction * newSpeed;
+        }
+        else
+        {
+            horizontalVelocity = Vector3.MoveTowards(horizontalVelocity, targetVelocity, acceleration * deltaTime);
+        }
 
         if (jumpBufferTimer > 0f && coyoteTimer > 0f)
         {
