@@ -377,10 +377,10 @@ public class FacilityGenerator : MonoBehaviour
     private void PrepareMaterials()
     {
         Material basis = wallMaterial != null ? wallMaterial : floorMaterial;
-        rockFloor = rockMaterial != null ? rockMaterial : RunMaterial(basis, new Color(0.38f, 0.37f, 0.42f));
-        rockCeiling = rockCeilingMaterial != null ? rockCeilingMaterial : RunMaterial(basis, new Color(0.29f, 0.28f, 0.33f));
-        surface = surfaceMaterial != null ? surfaceMaterial : RunMaterial(basis, new Color(0.62f, 0.62f, 0.66f));
-        boulderMaterial = RunMaterial(rockFloor, new Color(0.44f, 0.42f, 0.47f));
+        rockFloor = rockMaterial != null ? rockMaterial : SurfaceMaterial(SurfaceKit.CaveFloor, basis, new Color(0.38f, 0.37f, 0.42f));
+        rockCeiling = rockCeilingMaterial != null ? rockCeilingMaterial : SurfaceMaterial(SurfaceKit.CaveWall, basis, new Color(0.29f, 0.28f, 0.33f));
+        surface = surfaceMaterial != null ? surfaceMaterial : SurfaceMaterial(SurfaceKit.CaveFloor, basis, new Color(0.62f, 0.62f, 0.66f));
+        boulderMaterial = SurfaceMaterial(SurfaceKit.CaveWall, rockFloor, new Color(0.44f, 0.42f, 0.47f));
         crystals = new Material[CrystalColors.Length];
         for (int i = 0; i < CrystalColors.Length; i++)
         {
@@ -391,6 +391,12 @@ public class FacilityGenerator : MonoBehaviour
             crystal.SetColor("_EmissionColor", CrystalColors[i] * 1.6f);
             crystals[i] = crystal;
         }
+    }
+
+    private Material SurfaceMaterial(string surfaceName, Material fallback, Color color)
+    {
+        Material textured = SurfaceKit.Source(surfaceName);
+        return textured != null ? RunMaterial(textured, SurfaceKit.Lift(color)) : RunMaterial(fallback, color);
     }
 
     private Material RunMaterial(Material source, Color color)
@@ -562,6 +568,11 @@ public class FacilityGenerator : MonoBehaviour
         mesh.SetVertices(buffer.Vertices);
         mesh.SetTriangles(buffer.Triangles, 0);
         mesh.RecalculateNormals();
+        if (SurfaceKit.IsTextured(material))
+        {
+            SurfaceKit.AddPlanarUVs(mesh, buffer.Vertices, buffer.Triangles);
+        }
+
         mesh.RecalculateBounds();
 
         GameObject shell = new GameObject(name);
@@ -1435,6 +1446,7 @@ public class FacilityGenerator : MonoBehaviour
         }
 
         renderer.renderingLayerMask = lightLayers;
+        SurfaceKit.FitCube(block);
         return block;
     }
 }

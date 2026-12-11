@@ -105,6 +105,11 @@ public class PlayerMotor : MonoBehaviour
     {
         controller = GetComponent<CharacterController>();
         health = GetComponent<PlayerHealth>();
+        if (GetComponent<MechFootsteps>() == null)
+        {
+            gameObject.AddComponent<MechFootsteps>();
+        }
+
         stamina = maxStamina;
         standHeight = controller.height;
         standCenter = controller.center;

@@ -126,6 +126,7 @@ public class PlayerHealth : NetworkBehaviour
     {
         if (current < previous)
         {
+            GameSounds.PlayRandomAt(GameSounds.PlayerHurts, transform.position + Vector3.up, 0.9f, 0.85f, 1f);
             Damaged?.Invoke();
         }
 
