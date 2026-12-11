@@ -18,6 +18,8 @@ public class GuideConsole : MonoBehaviour
     private GUIStyle title;
     private GUIStyle small;
 
+    public static bool IsOpen { get; private set; }
+
     public static GuideConsole Create(Transform car, Vector3 localPosition, Material trim)
     {
         GameObject root = new GameObject("GuideConsole");
@@ -43,7 +45,7 @@ public class GuideConsole : MonoBehaviour
 
     private void Update()
     {
-        if (sign != null)
+        if (sign != null && sign.gameObject.activeSelf)
         {
             Prims.FaceCamera(sign.transform);
         }
@@ -81,6 +83,12 @@ public class GuideConsole : MonoBehaviour
     private void SetOpen(bool value)
     {
         open = value;
+        IsOpen = value;
+        if (sign != null)
+        {
+            sign.gameObject.SetActive(!value);
+        }
+
         PlayerInputReader.ExtraMenuOpen = value;
         PlayerInputReader.LockCursor(!value);
         PlayerNetwork local = PlayerNetwork.Local;
@@ -144,6 +152,7 @@ public class GuideConsole : MonoBehaviour
 
     private void OnGUI()
     {
+        GUI.depth = -100;
         if (!open)
         {
             return;
@@ -166,8 +175,8 @@ public class GuideConsole : MonoBehaviour
         float scale = mapWidth / CavernLayout.Width;
         float mapHeight = CavernLayout.Depth * scale;
         Rect area = new Rect((Screen.width - mapWidth) * 0.5f, (Screen.height - mapHeight) * 0.5f, mapWidth, mapHeight);
-        GUI.color = new Color(0f, 0f, 0f, 0.85f);
-        GUI.DrawTexture(new Rect(area.x - 20f, area.y - 70f, area.width + 40f, area.height + 140f), dot);
+        GUI.color = new Color(0.01f, 0.03f, 0.02f, 1f);
+        GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), dot);
         GUI.color = Color.white;
         GUI.Label(new Rect(area.x, area.y - 60f, 600f, 30f), "GUIDE CONSOLE  (hold V to talk on the walkie)", title);
         GUI.Label(new Rect(area.x, area.y - 32f, 900f, 24f), "Green = teammates   Red = something moving (fuzzy)   White = train   Click a door to shut it for 25 s.  E to leave.", small);
