@@ -52,7 +52,9 @@ public class Turret : MonoBehaviour
 
     public static Turret Create(Vector3 position, Quaternion facing, Transform parent, Material bodyMaterial, int index)
     {
-        GameObject root = new GameObject("Turret");
+        GameObject root = new GameObject("RivetGun");
+        Material yellow = RuntimeMaterials.Lit(new Color(1f, 0.78f, 0.1f), "RivetGunYellow");
+        Material dark = RuntimeMaterials.Lit(new Color(0.12f, 0.12f, 0.13f), "RivetGunDark");
         root.transform.SetParent(parent, false);
         root.transform.SetPositionAndRotation(position, facing);
 
@@ -70,16 +72,33 @@ public class Turret : MonoBehaviour
         GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cube);
         body.name = "HeadBody";
         body.transform.SetParent(pivot, false);
-        body.transform.localScale = new Vector3(0.9f, 0.55f, 0.9f);
-        Paint(body, bodyMaterial);
+        body.transform.localScale = new Vector3(0.8f, 0.6f, 1.1f);
+        Paint(body, yellow);
 
-        GameObject barrel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        for (int stripe = 0; stripe < 3; stripe++)
+        {
+            GameObject band = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            band.name = "HazardStripe";
+            band.transform.SetParent(pivot, false);
+            band.transform.localPosition = new Vector3(0f, 0f, -0.35f + stripe * 0.35f);
+            band.transform.localScale = new Vector3(0.82f, 0.62f, 0.1f);
+            Object.Destroy(band.GetComponent<Collider>());
+            Paint(band, dark);
+        }
+
+        GameObject drum = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        drum.name = "RivetDrum";
+        drum.transform.SetParent(pivot, false);
+        drum.transform.localPosition = new Vector3(0f, 0.45f, -0.15f);
+        drum.transform.localScale = new Vector3(0.55f, 0.15f, 0.55f);
+        Paint(drum, dark);
+
+        GameObject barrel = GameObject.CreatePrimitive(PrimitiveType.Cube);
         barrel.name = "Barrel";
         barrel.transform.SetParent(pivot, false);
-        barrel.transform.localPosition = new Vector3(0f, 0f, 0.75f);
-        barrel.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-        barrel.transform.localScale = new Vector3(0.2f, 0.35f, 0.2f);
-        Paint(barrel, bodyMaterial);
+        barrel.transform.localPosition = new Vector3(0f, -0.05f, 0.85f);
+        barrel.transform.localScale = new Vector3(0.32f, 0.32f, 0.7f);
+        Paint(barrel, dark);
 
         Transform muzzlePoint = new GameObject("Muzzle").transform;
         muzzlePoint.SetParent(pivot, false);
@@ -88,7 +107,7 @@ public class Turret : MonoBehaviour
         GameObject lamp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
         lamp.name = "WarningLight";
         lamp.transform.SetParent(pivot, false);
-        lamp.transform.localPosition = new Vector3(0f, 0.4f, 0f);
+        lamp.transform.localPosition = new Vector3(0f, 0.62f, -0.15f);
         lamp.transform.localScale = Vector3.one * 0.3f;
         Object.Destroy(lamp.GetComponent<Collider>());
 

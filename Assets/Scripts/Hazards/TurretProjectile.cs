@@ -83,6 +83,22 @@ public class TurretProjectile : MonoBehaviour
                 ServerImpact(nearest.Value);
             }
 
+            Collider struck = nearest.Value.collider;
+            if (struck.GetComponentInParent<PlayerHealth>() == null && struck.GetComponentInParent<EnemyHealth>() == null)
+            {
+                transform.position = nearest.Value.point - step.normalized * 0.12f;
+                Light glow = GetComponent<Light>();
+                if (glow != null)
+                {
+                    glow.intensity = 0.6f;
+                    glow.range = 1.2f;
+                }
+
+                enabled = false;
+                Destroy(gameObject, 15f);
+                return;
+            }
+
             Destroy(gameObject);
             return;
         }

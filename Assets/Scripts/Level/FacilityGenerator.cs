@@ -321,6 +321,24 @@ public class FacilityGenerator : MonoBehaviour
         roofHidden = false;
     }
 
+    public void AddDevTurret(Vector3 position, Quaternion facing)
+    {
+        if (geometryRoot == null)
+        {
+            return;
+        }
+
+        Material bodyMaterial = wallMaterial != null ? RunMaterial(wallMaterial, new Color(0.25f, 0.27f, 0.3f)) : null;
+        Turret turret = Turret.Create(position, facing, geometryRoot, bodyMaterial, turrets.Count);
+        turret.name = "RivetGun_Dev_" + turrets.Count;
+        foreach (Light light in turret.GetComponentsInChildren<Light>(true))
+        {
+            light.renderingLayerMask = -1;
+        }
+
+        turrets.Add(turret);
+    }
+
     public Turret GetTurret(int index)
     {
         return index >= 0 && index < turrets.Count ? turrets[index] : null;

@@ -36,6 +36,11 @@ public class LowGravityZone : MonoBehaviour
     public static void Build(FacilityGenerator generator, CavernLayout layout, System.Random random, Transform parent)
     {
         highSpots.Clear();
+        if (!GameFeatures.GravityFeatures)
+        {
+            return;
+        }
+
         Transform root = new GameObject("GravityFeatures").transform;
         root.SetParent(parent, false);
 

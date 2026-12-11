@@ -63,6 +63,11 @@ public static class DevScreen
             HazardNet.Instance.DevSpiderAttackRpc();
         }
 
+        if (GUILayout.Button("Spawn a rivet gun 9 m in front of me (during a run)") && HazardNet.Instance != null)
+        {
+            HazardNet.Instance.DevRivetGunRpc();
+        }
+
         if (GUILayout.Button("Make the stalker strike me (during a run)") && HazardNet.Instance != null)
         {
             HazardNet.Instance.DevStalkerStrikeRpc();
@@ -74,7 +79,7 @@ public static class DevScreen
         }
 
         string[] lowGravityNames = { "Low-gravity cave: random (1 in 3 levels)", "Low-gravity cave: every level", "Low-gravity cave: never" };
-        if (GUILayout.Button(lowGravityNames[DevSettings.LowGravityMode] + " (host, next level)"))
+        if (GameFeatures.GravityFeatures && GUILayout.Button(lowGravityNames[DevSettings.LowGravityMode] + " (host, next level)"))
         {
             DevSettings.LowGravityMode = (DevSettings.LowGravityMode + 1) % 3;
         }
@@ -92,7 +97,7 @@ public static class DevScreen
         DevSettings.RedEnemies = CountSlider("Red chasers", DevSettings.RedEnemies, 40);
         DevSettings.Slimes = CountSlider("Slimes", DevSettings.Slimes, 10);
         DevSettings.Stalkers = CountSlider("Stalkers", DevSettings.Stalkers, 10);
-        DevSettings.Turrets = CountSlider("Turrets", DevSettings.Turrets, 20);
+        DevSettings.Turrets = CountSlider("Rivet guns", DevSettings.Turrets, 20);
         DevSettings.Brutes = CountSlider("Brutes (big club)", DevSettings.Brutes, 10);
         DevSettings.Spiders = CountSlider("Kidnapper spiders", DevSettings.Spiders, 6);
         DevSettings.Meatballs = CountSlider("Meatballs", DevSettings.Meatballs, 10);

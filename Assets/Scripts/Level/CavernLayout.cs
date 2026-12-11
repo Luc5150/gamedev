@@ -241,6 +241,11 @@ public class CavernLayout
 
     private void PickLowGravity(int seed)
     {
+        if (!GameFeatures.GravityFeatures)
+        {
+            return;
+        }
+
         System.Random random = new System.Random(seed ^ 0x2b3c4d5e);
         int mode = (seed >> 5) & 3;
         bool wanted = mode == 1 || ((mode == 0 || mode == 3) && random.Next(3) == 0);

@@ -738,6 +738,40 @@ public class HazardNet : NetworkBehaviour
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void DevRivetGunRpc(RpcParams rpcParams = default)
+    {
+        PlayerCarry carry = ItemNet.CarryOf(rpcParams.Receive.SenderClientId);
+        if (carry == null)
+        {
+            return;
+        }
+
+        Vector3 forward = carry.transform.forward;
+        forward.y = 0f;
+        forward = forward.sqrMagnitude > 0.01f ? forward.normalized : Vector3.forward;
+        Vector3 spot = carry.transform.position + forward * 9f + Vector3.up * 2f;
+        if (Physics.Raycast(spot, Vector3.down, out RaycastHit hit, 8f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+        {
+            spot = hit.point;
+        }
+        else
+        {
+            spot = carry.transform.position + forward * 9f;
+        }
+
+        SpawnRivetGunRpc(spot, Quaternion.LookRotation(-forward));
+    }
+
+    [Rpc(SendTo.Everyone)]
+    private void SpawnRivetGunRpc(Vector3 at, Quaternion facing)
+    {
+        if (FacilityGenerator.Instance != null)
+        {
+            FacilityGenerator.Instance.AddDevTurret(at, facing);
+        }
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void DevStalkerStrikeRpc(RpcParams rpcParams = default)
     {
         PlayerCarry carry = ItemNet.CarryOf(rpcParams.Receive.SenderClientId);
