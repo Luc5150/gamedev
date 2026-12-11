@@ -15,6 +15,7 @@ public static class DevSettings
     public const float DefaultRamKnockdownSpeed = 9f;
     public const float DefaultFallKnockdownSpeed = 24f;
     public const int DefaultArmHitsToBreak = 2;
+    public const float DefaultCaveBrightness = 1f;
 
     public static float WalkSpeed
     {
@@ -94,6 +95,12 @@ public static class DevSettings
         set => PlayerPrefs.SetInt("Dev_ArmHitsToBreak", Mathf.Clamp(value, 0, 10));
     }
 
+    public static float CaveBrightness
+    {
+        get => PlayerPrefs.GetFloat("Dev_CaveBrightness", DefaultCaveBrightness);
+        set => PlayerPrefs.SetFloat("Dev_CaveBrightness", Mathf.Clamp(value, 0.2f, 3f));
+    }
+
     public static void ResetToDefaults()
     {
         EnemyShove = DefaultEnemyShove;
@@ -109,6 +116,7 @@ public static class DevSettings
         Slimes = DefaultSlimes;
         Stalkers = DefaultStalkers;
         Turrets = DefaultTurrets;
+        CaveBrightness = DefaultCaveBrightness;
         PlayerPrefs.Save();
     }
 
