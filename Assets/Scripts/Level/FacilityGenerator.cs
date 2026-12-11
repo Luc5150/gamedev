@@ -166,6 +166,7 @@ public class FacilityGenerator : MonoBehaviour
         PrepareMaterials();
         BuildShell();
         PlaceFlags();
+        ReserveTrainCorridor();
         ReserveSpots();
         BuildBridges();
         BuildLedges();
@@ -178,6 +179,7 @@ public class FacilityGenerator : MonoBehaviour
         BuildTunnelDecor();
         BuildStalactites();
         ElementalPuzzles.Build(layoutSeed, geometryRoot, elementSpots, wallMaterial);
+        TeamTrain.Build(Layout, transform, geometryRoot, layoutSeed);
         MoveIntoCaveLight();
 
         SpawnTurrets();
@@ -215,6 +217,7 @@ public class FacilityGenerator : MonoBehaviour
         caveLightBase.Clear();
         elementSpots.Clear();
         ElementalPuzzles.Clear();
+        TeamTrain.Clear();
 
         foreach (Transform root in new[] { geometryRoot, surfaceRoot, markersRoot, itemsRoot })
         {
@@ -695,6 +698,30 @@ public class FacilityGenerator : MonoBehaviour
         }
     }
 
+    private void ReserveTrainCorridor()
+    {
+        foreach (CavernTunnel leg in Layout.RailLegs)
+        {
+            for (float s = 0f; s <= leg.Length; s += 2f)
+            {
+                AddKeepClear(leg.PointAt(s), CavernLayout.RailWidth * 0.5f);
+            }
+        }
+    }
+
+    private bool InTrainCorridor(Vector2 point, float margin)
+    {
+        foreach (CavernTunnel leg in Layout.RailLegs)
+        {
+            if (leg.DistanceTo(point, out _) < CavernLayout.RailWidth * 0.5f + margin)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private void TryAddElementSpot(CavernChamber chamber, int index)
     {
         float reach = chamber.InnerRadius - 1f - ElementSpotClearance;
@@ -1121,7 +1148,7 @@ public class FacilityGenerator : MonoBehaviour
                 Vector2 spot = chamber.Center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * distance;
                 float ceiling = Layout.SampleCeiling(spot);
                 float length = RandomRange(1.5f, 3.5f);
-                if (ceiling - length - chamber.Floor < 5f || DistanceToBridges(spot) < 3f)
+                if (ceiling - length - chamber.Floor < 5f || DistanceToBridges(spot) < 3f || InTrainCorridor(spot, 2f))
                 {
                     continue;
                 }

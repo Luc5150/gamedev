@@ -64,6 +64,7 @@ public class CavernTunnel
     public int To;
     public bool Cliff;
     public bool Rift;
+    public bool Rail;
     public float Width;
     public float Headroom;
     public float FloorFrom;
@@ -170,6 +171,9 @@ public class CavernLayout
     public const float BottomLimit = -16f;
     public const float Margin = 6f;
     public const float RiftFloor = -12f;
+    public const float RailWidth = 8f;
+    public const float RailHeadroom = 7.5f;
+    public const float RailClearance = 6f;
 
     public readonly int Seed;
     public readonly int Columns;
@@ -182,6 +186,11 @@ public class CavernLayout
     public readonly List<CavernTunnel> Tunnels = new List<CavernTunnel>();
     public readonly List<CavernBridge> Bridges = new List<CavernBridge>();
     public readonly List<CavernLedge> Ledges = new List<CavernLedge>();
+    public readonly List<CavernTunnel> RailLegs = new List<CavernTunnel>();
+    private readonly List<Vector2> railGuide = new List<Vector2>();
+    private Vector2 railWaypoint;
+    private Vector2 railWaypointDirection;
+    private Vector2 railEnd;
 
     public CavernChamber Mouth { get; private set; }
     public CavernChamber Exit { get; private set; }
@@ -242,7 +251,8 @@ public class CavernLayout
         Mouth = AddChamber(CavernChamberKind.Mouth, new Vector2(17f, Range(random, 35f, Depth - 35f)), 10f, 16f, 6f, 12f, random);
         Exit = AddChamber(CavernChamberKind.Sinkhole, new Vector2(Width - 21f, Range(random, 35f, Depth - 35f)), 13f, 8f, 8f, 8f, random);
         Exit.OpenSky = true;
-        AddChamber(CavernChamberKind.Hollow, new Vector2(Range(random, 92f, 118f), Range(random, 52f, 78f)), 22f, 0f, 8f, 34f, random);
+        CavernChamber hollow = AddChamber(CavernChamberKind.Hollow, new Vector2(Range(random, 92f, 118f), Range(random, 52f, 78f)), 22f, 0f, 8f, 34f, random);
+        PlanRail(hollow, random);
 
         List<CavernChamberKind> kinds = new List<CavernChamberKind> { CavernChamberKind.Grotto, CavernChamberKind.Spires, CavernChamberKind.Boulders, CavernChamberKind.Geode, CavernChamberKind.Columns };
         Shuffle(kinds, random);
@@ -267,7 +277,7 @@ public class CavernLayout
                     }
                 }
 
-                if (!clear)
+                if (!clear || DistanceToPolyline(center, railGuide) < radius * 1.23f + RailWidth * 0.5f + 3f)
                 {
                     continue;
                 }
@@ -336,7 +346,141 @@ public class CavernLayout
             extra++;
         }
 
+        AddRailLegs();
         AddRift(random);
+    }
+
+    private void PlanRail(CavernChamber hollow, System.Random random)
+    {
+        Vector2 across = (Exit.Center - Mouth.Center).normalized;
+        Vector2 side = new Vector2(-across.y, across.x) * (random.Next(2) == 0 ? 1f : -1f);
+        railWaypoint = hollow.Center + side * 11f;
+        railWaypointDirection = across;
+        railEnd = Exit.Center + new Vector2(3f, random.Next(2) == 0 ? 6f : -6f);
+        railGuide.Clear();
+        railGuide.AddRange(RailLegPoints(true));
+        railGuide.AddRange(RailLegPoints(false));
+    }
+
+    private List<Vector2> RailLegPoints(bool first)
+    {
+        List<Vector2> points = new List<Vector2>();
+        Vector2 start = first ? Mouth.Center : railWaypoint;
+        Vector2 end = first ? railWaypoint : railEnd;
+        Vector2 startDirection = first ? Vector2.right : railWaypointDirection;
+        Vector2 endDirection = first ? railWaypointDirection : Vector2.right;
+        float reach = (end - start).magnitude / 3f;
+        Vector2 c1 = start + startDirection * reach;
+        Vector2 c2 = end - endDirection * reach;
+        if (first)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                points.Add(Mouth.Center + new Vector2(-5f + i * 1.25f, 0f));
+            }
+        }
+
+        const int samples = 60;
+        for (int i = 0; i <= samples; i++)
+        {
+            float t = i / (float)samples;
+            float u = 1f - t;
+            points.Add(u * u * u * start + 3f * u * u * t * c1 + 3f * u * t * t * c2 + t * t * t * end);
+        }
+
+        return points;
+    }
+
+    private void AddRailLegs()
+    {
+        CavernChamber hollow = Chambers[2];
+        for (int leg = 0; leg < 2; leg++)
+        {
+            bool first = leg == 0;
+            CavernTunnel tunnel = new CavernTunnel
+            {
+                From = first ? Mouth.Id : hollow.Id,
+                To = first ? hollow.Id : Exit.Id,
+                Rail = true,
+                Width = RailWidth,
+                Headroom = RailHeadroom,
+                FloorFrom = first ? Mouth.Floor : hollow.Floor,
+                FloorTo = first ? hollow.Floor : Exit.Floor
+            };
+
+            float total = 0f;
+            foreach (Vector2 point in RailLegPoints(first))
+            {
+                if (tunnel.Points.Count > 0)
+                {
+                    total += (point - tunnel.Points[tunnel.Points.Count - 1]).magnitude;
+                }
+
+                tunnel.Points.Add(point);
+                tunnel.Distances.Add(total);
+            }
+
+            tunnel.Length = total;
+            tunnel.RampStart = 0f;
+            tunnel.RampEnd = total;
+            if (first)
+            {
+                for (float s = 0f; s <= total; s += 0.5f)
+                {
+                    if ((tunnel.PointAt(s) - Mouth.Center).magnitude >= Mouth.OuterRadius)
+                    {
+                        tunnel.RampStart = s;
+                        break;
+                    }
+                }
+            }
+            else
+            {
+                for (float s = total; s >= 0f; s -= 0.5f)
+                {
+                    if ((tunnel.PointAt(s) - Exit.Center).magnitude >= Exit.OuterRadius)
+                    {
+                        tunnel.RampEnd = s;
+                        break;
+                    }
+                }
+            }
+
+            Tunnels.Add(tunnel);
+            RailLegs.Add(tunnel);
+        }
+    }
+
+    private static float DistanceToPolyline(Vector2 point, List<Vector2> line)
+    {
+        float best = float.MaxValue;
+        for (int i = 1; i < line.Count; i++)
+        {
+            Vector2 a = line[i - 1];
+            Vector2 ab = line[i] - a;
+            float t = ab.sqrMagnitude > 0.0001f ? Mathf.Clamp01(Vector2.Dot(point - a, ab) / ab.sqrMagnitude) : 0f;
+            best = Mathf.Min(best, (point - (a + ab * t)).magnitude);
+        }
+
+        return best;
+    }
+
+    private bool BridgeBlocksRail(Vector3 start, Vector3 end)
+    {
+        float length = Vector3.Distance(start, end);
+        for (float d = 0f; d <= length; d += 0.5f)
+        {
+            Vector3 point = Vector3.Lerp(start, end, length > 0.01f ? d / length : 0f);
+            foreach (CavernTunnel leg in RailLegs)
+            {
+                if (leg.DistanceTo(new Vector2(point.x, point.z), out float along) < RailWidth * 0.5f + 1f && point.y < leg.FloorAt(along) + RailClearance)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private void AddRift(System.Random random)
@@ -684,7 +828,7 @@ public class CavernLayout
     {
         foreach (CavernTunnel tunnel in Tunnels)
         {
-            if (tunnel.Rift)
+            if (tunnel.Rift || tunnel.Rail)
             {
                 continue;
             }
@@ -706,6 +850,12 @@ public class CavernLayout
                         float to = s + 1f;
                         Vector2 a = tunnel.PointAt(from);
                         Vector2 b = tunnel.PointAt(to);
+                        if (BridgeBlocksRail(new Vector3(a.x, tunnel.FloorAt(from), a.y), new Vector3(b.x, tunnel.FloorAt(to), b.y)))
+                        {
+                            gapStart = -1f;
+                            continue;
+                        }
+
                         Bridges.Add(new CavernBridge
                         {
                             Start = new Vector3(a.x, tunnel.FloorAt(from), a.y),

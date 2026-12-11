@@ -60,11 +60,13 @@ public static class DevScreen
         DevSettings.Stalkers = CountSlider("Stalkers", DevSettings.Stalkers, 10);
         DevSettings.Turrets = CountSlider("Turrets", DevSettings.Turrets, 20);
         ToolSettings.DrawControls();
+        TrainSettings.DrawControls();
 
         GUILayout.Space(10f);
         if (GUILayout.Button("Reset to defaults"))
         {
             ToolSettings.ResetToDefaults();
+            TrainSettings.ResetToDefaults();
             DevSettings.ResetToDefaults();
         }
 
