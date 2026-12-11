@@ -51,10 +51,12 @@ public static class DevScreen
         DevSettings.Slimes = CountSlider("Slimes", DevSettings.Slimes, 10);
         DevSettings.Stalkers = CountSlider("Stalkers", DevSettings.Stalkers, 10);
         DevSettings.Turrets = CountSlider("Turrets", DevSettings.Turrets, 20);
+        ToolSettings.DrawControls();
 
         GUILayout.Space(10f);
         if (GUILayout.Button("Reset to defaults"))
         {
+            ToolSettings.ResetToDefaults();
             DevSettings.ResetToDefaults();
         }
 

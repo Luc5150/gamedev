@@ -94,6 +94,12 @@ public static class PlayerSetup
         grappleSerialized.FindProperty("aimOrigin").objectReferenceValue = cameraRoot.transform;
         grappleSerialized.ApplyModifiedPropertiesWithoutUndo();
 
+        PlayerTools tools = player.AddComponent<PlayerTools>();
+        SerializedObject toolsSerialized = new SerializedObject(tools);
+        toolsSerialized.FindProperty("input").objectReferenceValue = input;
+        toolsSerialized.FindProperty("aimOrigin").objectReferenceValue = cameraRoot.transform;
+        toolsSerialized.ApplyModifiedPropertiesWithoutUndo();
+
         PlayerHealth health = player.AddComponent<PlayerHealth>();
         SerializedObject healthSerialized = new SerializedObject(health);
         healthSerialized.FindProperty("bodyVisual").objectReferenceValue = body.transform;

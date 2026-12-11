@@ -75,6 +75,7 @@ public class FacilityGenerator : MonoBehaviour
     private readonly List<Vector3> turretFacingTargets = new List<Vector3>();
     private readonly List<Pose> enemySpots = new List<Pose>();
     private readonly List<string> enemySpotNames = new List<string>();
+    private readonly List<Pose> elementSpots = new List<Pose>();
 
     public static FacilityGenerator Instance { get; private set; }
     public FacilityLayout Layout { get; private set; }
@@ -88,6 +89,7 @@ public class FacilityGenerator : MonoBehaviour
     private void Start()
     {
         ShipHub.Create(shipPosition, floorMaterial, wallMaterial);
+        ToolRack.Create(shipPosition, wallMaterial);
     }
 
     private void OnDestroy()
@@ -133,6 +135,7 @@ public class FacilityGenerator : MonoBehaviour
         turretFacingTargets.Clear();
         enemySpots.Clear();
         enemySpotNames.Clear();
+        elementSpots.Clear();
 
         geometryRoot = new GameObject("Geometry").transform;
         geometryRoot.SetParent(transform, false);
@@ -147,6 +150,8 @@ public class FacilityGenerator : MonoBehaviour
         {
             BuildRoomContents(room);
         }
+
+        ElementalPuzzles.Build(layoutSeed, geometryRoot, elementSpots, wallMaterial);
 
         SpawnTurrets();
         if (spawnNetworked)
@@ -203,6 +208,7 @@ public class FacilityGenerator : MonoBehaviour
         turrets.Clear();
         sideItems.Clear();
         partPoints.Clear();
+        ElementalPuzzles.Clear();
 
         if (geometryRoot != null)
         {
@@ -590,6 +596,11 @@ public class FacilityGenerator : MonoBehaviour
                 sideLocal = new Vector3(0f, room.Height * FloorHeight - 2.5f, 0f);
                 enemyLocal = new Vector3(8f, 0f, -8f);
                 break;
+        }
+
+        if (room.Kind == FacilityRoomKind.Plain || room.Kind == FacilityRoomKind.Ladder || room.Kind == FacilityRoomKind.LadderTop || room.Kind == FacilityRoomKind.DropHole)
+        {
+            elementSpots.Add(new Pose(center + turn * new Vector3(-8f, 0f, -8f), turn));
         }
 
         SpawnEnemy(center + turn * enemyLocal, room);
