@@ -317,6 +317,7 @@ public class TeamTrain : MonoBehaviour
 
         AddLever(t, LocoCar, new Vector3(0.6f, FloorTop, 0.05f), trim);
         AddLever(t, LocoCar, new Vector3(-0.6f, FloorTop, 0.05f), trim).Direction = true;
+        GuideConsole.Create(t, new Vector3(1.05f, FloorTop, -2.2f), trim);
         engineSound = GameSounds.AddLoop(t.gameObject, GameSounds.TrainEngine);
         headlight = AddSpot(t, new Vector3(0f, 2.3f, hoodFront + 0.3f), Quaternion.LookRotation(new Vector3(0f, -0.12f, 1f)));
 

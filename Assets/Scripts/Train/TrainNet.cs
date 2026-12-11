@@ -10,7 +10,12 @@ public class TrainNet : NetworkBehaviour
     private readonly NetworkVariable<float> topSpeed = new NetworkVariable<float>(TrainSettings.DefaultTopSpeed);
     private readonly NetworkVariable<float> acceleration = new NetworkVariable<float>(TrainSettings.DefaultAcceleration);
 
+    private readonly NetworkVariable<int> doorsClosed = new NetworkVariable<int>(0);
+    private readonly float[] doorTimers = new float[BlastDoor.MaxDoors];
+    private const float DoorCloseSeconds = 25f;
     private float snapshotTimer;
+
+    public int DoorsClosed => doorsClosed.Value;
 
     public static TrainNet Instance { get; private set; }
 
@@ -34,9 +39,34 @@ public class TrainNet : NetworkBehaviour
 
     private void Update()
     {
+        if (IsSpawned)
+        {
+            BlastDoor.ApplyMask(doorsClosed.Value);
+        }
+
         if (!IsServer || !IsSpawned)
         {
             return;
+        }
+
+        int mask = doorsClosed.Value;
+        for (int i = 0; i < doorTimers.Length; i++)
+        {
+            if ((mask & (1 << i)) == 0)
+            {
+                continue;
+            }
+
+            doorTimers[i] -= Time.deltaTime;
+            if (doorTimers[i] <= 0f || TeamTrain.Current == null)
+            {
+                mask &= ~(1 << i);
+            }
+        }
+
+        if (mask != doorsClosed.Value)
+        {
+            doorsClosed.Value = mask;
         }
 
         float wantedSpeed = TrainSettings.TopSpeed;
@@ -102,6 +132,28 @@ public class TrainNet : NetworkBehaviour
         }
 
         running.Value = next;
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void ToggleDoorRpc(int index)
+    {
+        if (index < 0 || index >= BlastDoor.MaxDoors || TeamTrain.Current == null)
+        {
+            return;
+        }
+
+        int bit = 1 << index;
+        if ((doorsClosed.Value & bit) == 0)
+        {
+            doorTimers[index] = DoorCloseSeconds;
+        }
+
+        doorsClosed.Value ^= bit;
+    }
+
+    public float DoorTimeLeft(int index)
+    {
+        return index >= 0 && index < doorTimers.Length ? doorTimers[index] : 0f;
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
