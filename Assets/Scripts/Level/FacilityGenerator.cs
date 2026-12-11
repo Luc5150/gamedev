@@ -604,6 +604,9 @@ public class FacilityGenerator : MonoBehaviour
         }
     }
 
+    private const float AbyssKillHeight = -40f;
+    private const float AbyssVoidHeight = -90f;
+
     private void BuildShell()
     {
         CavernLayout layout = Layout;
@@ -667,6 +670,38 @@ public class FacilityGenerator : MonoBehaviour
         CreateBlock("MoonCliff", surfaceRoot, new Vector3(width + 0.6f, middleY, depth * 0.5f), Quaternion.identity, new Vector3(1.2f, height, depth + 2.4f), surface);
         CreateBlock("MoonCliff", surfaceRoot, new Vector3(width * 0.5f, middleY, -0.6f), Quaternion.identity, new Vector3(width, height, 1.2f), surface);
         CreateBlock("MoonCliff", surfaceRoot, new Vector3(width * 0.5f, middleY, depth + 0.6f), Quaternion.identity, new Vector3(width, height, 1.2f), surface);
+        BuildAbyss();
+    }
+
+    private void BuildAbyss()
+    {
+        Material dark = new Material(rockFloor);
+        dark.color = Color.black;
+        dark.mainTexture = null;
+        if (dark.HasProperty("_Smoothness"))
+        {
+            dark.SetFloat("_Smoothness", 0f);
+        }
+
+        if (dark.HasProperty("_Metallic"))
+        {
+            dark.SetFloat("_Metallic", 0f);
+        }
+
+        float width = CavernLayout.Width;
+        float depth = CavernLayout.Depth;
+        GameObject voidBlock = CreateBlock("AbyssVoid", geometryRoot, new Vector3(width * 0.5f, AbyssVoidHeight, depth * 0.5f), Quaternion.identity, new Vector3(width + 40f, 1f, depth + 40f), dark, CaveLightLayer);
+        Collider voidCollider = voidBlock.GetComponent<Collider>();
+        if (voidCollider != null)
+        {
+            Destroy(voidCollider);
+        }
+
+        GameObject zone = new GameObject("AbyssKillZone");
+        zone.transform.SetParent(geometryRoot, false);
+        zone.transform.position = new Vector3(width * 0.5f, 0f, depth * 0.5f);
+        PitKillZone pit = zone.AddComponent<PitKillZone>();
+        pit.Configure(width, AbyssKillHeight);
     }
 
     private void ShellTriangle(Vector2Int a, Vector2Int b, Vector2Int c, MeshBuffer caveFloor, MeshBuffer outdoorFloor, MeshBuffer ceiling, float outdoorReach)
@@ -679,7 +714,12 @@ public class FacilityGenerator : MonoBehaviour
 
         Vector2 centroid = (CavernLayout.VertexPoint(a.x, a.y) + CavernLayout.VertexPoint(b.x, b.y) + CavernLayout.VertexPoint(c.x, c.y)) / 3f;
         MeshBuffer floor = (centroid - layout.Exit.Center).magnitude <= outdoorReach ? outdoorFloor : caveFloor;
-        floor.Add(FloorVertex(a), FloorVertex(b), FloorVertex(c));
+        float abyssLine = CavernLayout.RiftFloor + 0.05f;
+        bool abyss = layout.Floor[a.x, a.y] <= abyssLine && layout.Floor[b.x, b.y] <= abyssLine && layout.Floor[c.x, c.y] <= abyssLine;
+        if (!abyss)
+        {
+            floor.Add(FloorVertex(a), FloorVertex(b), FloorVertex(c));
+        }
 
         float skyLine = CavernLayout.RockTop - 0.01f;
         if (layout.Ceiling[a.x, a.y] >= skyLine && layout.Ceiling[b.x, b.y] >= skyLine && layout.Ceiling[c.x, c.y] >= skyLine)
