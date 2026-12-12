@@ -792,21 +792,41 @@ public class PlayerMotor : MonoBehaviour
         Vector3 velocity = Vector3.Lerp(slideVelocity, slideVelocity.normalized * runSpeed * 0.5f, t) * SlimeGoo.SpeedMultiplierAt(transform.position);
 
         bool grounded = controller.isGrounded;
-        if (grounded && verticalVelocity < 0f)
+        if (grounded)
         {
-            verticalVelocity = -2f;
+            coyoteTimer = coyoteTime;
+            if (verticalVelocity < 0f)
+            {
+                verticalVelocity = -Mathf.Max(2f, velocity.magnitude);
+            }
+        }
+        else
+        {
+            coyoteTimer -= deltaTime;
+        }
+
+        if (state.Jump)
+        {
+            jumpBufferTimer = jumpBufferTime;
+        }
+        else
+        {
+            jumpBufferTimer -= deltaTime;
+        }
+
+        if (jumpBufferTimer > 0f && coyoteTimer > 0f && HasHeadroom() && (mechBody == null || mechBody.CanJump))
+        {
+            EndSlide();
+            verticalVelocity = Mathf.Sqrt(2f * jumpHeight * gravity);
+            jumpBufferTimer = 0f;
+            coyoteTimer = 0f;
+            controller.Move(Vector3.up * verticalVelocity * deltaTime);
+            return;
         }
 
         verticalVelocity -= gravity * deltaTime;
         controller.Move((velocity + Vector3.up * verticalVelocity) * deltaTime);
         horizontalVelocity = velocity;
-
-        if (state.Jump && grounded && HasHeadroom())
-        {
-            EndSlide();
-            verticalVelocity = Mathf.Sqrt(2f * jumpHeight * gravity);
-            return;
-        }
 
         if (slideTimer <= 0f && (state.SlideHeld || !HasHeadroom()))
         {
