@@ -161,6 +161,40 @@ public class PlayerHealth : NetworkBehaviour
         hitsLeft.Value = maxHits;
     }
 
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    public void DevRespawnRpc()
+    {
+        if (!IsDown || IsGhost)
+        {
+            return;
+        }
+
+        PlayerCarry carry = GetComponent<PlayerCarry>();
+        if (carry != null && carry.IsTethered)
+        {
+            carry.ServerRelease(Vector3.zero, false);
+        }
+
+        ReviveFull();
+        MechBody mech = GetComponent<MechBody>();
+        if (mech != null)
+        {
+            mech.ServerRepair();
+        }
+
+        DevRespawnedRpc();
+    }
+
+    [Rpc(SendTo.Owner)]
+    private void DevRespawnedRpc()
+    {
+        PlayerNetwork network = GetComponent<PlayerNetwork>();
+        if (network != null)
+        {
+            network.MoveToSpawn();
+        }
+    }
+
     public void ReviveFromDown()
     {
         if (!IsServer || !IsSpawned || !IsDown)

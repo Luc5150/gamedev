@@ -39,6 +39,9 @@ public class ShipHub : MonoBehaviour
     private Material wallSource;
     private int builtRuns = -1;
     private bool showingLaunched;
+    private Transform resetButton;
+    private TextMesh resetText;
+    private float resetConfirmTimer;
 
     public static ShipHub Instance { get; private set; }
 
@@ -151,6 +154,10 @@ public class ShipHub : MonoBehaviour
         Block("RunScreen", new Vector3(0f, 2.7f, HallHalfLength - 0.05f), new Vector3(5f, 1.8f, 0.1f), Tinted(wallMaterial, ScreenColor, "ShipScreenDark"));
         Label("RunCounterText", new Vector3(0f, 2.7f, HallHalfLength - 0.15f), Quaternion.identity, "RUNS COMPLETED\n" + runs, 0.045f, ScreenTextColor);
         promptText = Label("PromptText", new Vector3(0f, 1.6f, 7f), Quaternion.identity, "Press E to launch", 0.018f, PromptTextColor);
+
+        Block("ResetConsole", new Vector3(5.5f, 0.5f, 7f), new Vector3(1f, 1f, 0.8f), wallMaterial);
+        resetButton = Block("ResetRunButton", new Vector3(5.5f, 1.1f, 7f), new Vector3(0.45f, 0.2f, 0.45f), Tinted(wallMaterial, new Color(0.95f, 0.75f, 0.1f), "ShipButtonYellow")).transform;
+        resetText = Label("ResetRunText", new Vector3(5.5f, 1.6f, 7f), Quaternion.identity, "Reset Run", 0.016f, PromptTextColor);
     }
 
     private void BuildGrappleStand(Vector3 localPosition, Material wallMaterial)
@@ -356,6 +363,7 @@ public class ShipHub : MonoBehaviour
 
         UpdateGrappleStand(PlayerNetwork.Local);
         UpdateArmory(PlayerNetwork.Local);
+        UpdateResetButton(PlayerNetwork.Local);
 
         bool launched = RunDirector.Instance != null && RunDirector.Instance.RunInProgress;
         int nextLevel = RunDirector.Instance != null ? RunDirector.Instance.Level : 0;
@@ -389,6 +397,55 @@ public class ShipHub : MonoBehaviour
         if (input != null && input.enabled && input.Current.Interact)
         {
             RunDirector.Instance.RequestLaunchRpc();
+        }
+    }
+
+    private void UpdateResetButton(PlayerNetwork local)
+    {
+        if (resetButton == null || resetText == null || RunDirector.Instance == null)
+        {
+            return;
+        }
+
+        if (resetConfirmTimer > 0f)
+        {
+            resetConfirmTimer -= Time.deltaTime;
+        }
+
+        bool midRun = RunDirector.Instance.MidRun || RunDirector.Instance.RunInProgress;
+        string label = !midRun ? "Reset Run\n(no run going)" : resetConfirmTimer > 0f ? "Press E again\nto RESET the run" : "Press E to\nReset Run";
+        if (resetText.text != label)
+        {
+            resetText.text = label;
+        }
+
+        if (!midRun || local == null || local.Motor == null || local.Motor.IsDown)
+        {
+            return;
+        }
+
+        Vector3 offset = local.transform.position - resetButton.position;
+        offset.y = 0f;
+        if (offset.magnitude > ButtonReach)
+        {
+            return;
+        }
+
+        PlayerInputReader input = local.GetComponent<PlayerInputReader>();
+        if (input == null || !input.enabled || !input.Current.Interact)
+        {
+            return;
+        }
+
+        if (resetConfirmTimer > 0f)
+        {
+            resetConfirmTimer = 0f;
+            RunDirector.Instance.RequestResetRunRpc();
+            SynthSounds.PlayAt("click", resetButton.position, 0.6f);
+        }
+        else
+        {
+            resetConfirmTimer = 3f;
         }
     }
 

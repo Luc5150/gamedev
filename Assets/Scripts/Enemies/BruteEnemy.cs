@@ -135,7 +135,7 @@ public class BruteEnemy : NetworkBehaviour
     [Rpc(SendTo.Everyone)]
     private void SwingRpc(float seconds)
     {
-        SynthSounds.PlayAt("growl", transform.position + Vector3.up * 2.5f, 1f, 0.5f, 35f);
+        SynthSounds.PlayMonsterAt("growl", transform.position + Vector3.up * 2.5f, 1f, 0.5f, 35f);
         if (clubPivot != null)
         {
             StartCoroutine(AnimateClub(seconds));
@@ -153,7 +153,7 @@ public class BruteEnemy : NetworkBehaviour
             yield return null;
         }
 
-        SynthSounds.PlayAt("whoosh", transform.position + Vector3.up * 2f, 1f, 0.6f, 25f);
+        SynthSounds.PlayMonsterAt("whoosh", transform.position + Vector3.up * 2f, 1f, 0.6f, 25f);
         timer = 0f;
         while (timer < 0.05f)
         {
@@ -162,7 +162,7 @@ public class BruteEnemy : NetworkBehaviour
             yield return null;
         }
 
-        SynthSounds.PlayAt("thud", transform.position + transform.forward * 2.5f, 1f, 0.5f, 40f);
+        SynthSounds.PlayMonsterAt("thud", transform.position + transform.forward * 2.5f, 1f, 0.5f, 40f);
         yield return new WaitForSeconds(0.35f);
         timer = 0f;
         while (timer < 0.3f)

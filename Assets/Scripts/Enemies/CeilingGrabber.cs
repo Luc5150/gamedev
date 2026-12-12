@@ -299,7 +299,7 @@ public class CeilingGrabber : NetworkBehaviour
             dripTimer = Random.Range(1.5f, 3.5f);
             if (distance < 18f && state.Value != Hiding)
             {
-                SynthSounds.PlayAt("drip", transform.position + Vector3.down * 2f, 0.6f, Random.Range(0.8f, 1.2f), 16f);
+                SynthSounds.PlayMonsterAt("drip", transform.position + Vector3.down * 2f, 0.6f, Random.Range(0.8f, 1.2f), 16f);
             }
         }
     }
@@ -307,13 +307,13 @@ public class CeilingGrabber : NetworkBehaviour
     [Rpc(SendTo.Everyone)]
     private void GrabRpc()
     {
-        SynthSounds.PlayAt("whoosh", transform.position + Vector3.down * 2f, 1f, 0.7f, 30f);
-        SynthSounds.PlayAt("growl", transform.position, 0.8f, 1.5f, 30f);
+        SynthSounds.PlayMonsterAt("whoosh", transform.position + Vector3.down * 2f, 1f, 0.7f, 30f);
+        SynthSounds.PlayMonsterAt("growl", transform.position, 0.8f, 1.5f, 30f);
     }
 
     [Rpc(SendTo.Everyone)]
     private void HideRpc()
     {
-        SynthSounds.PlayAt("chitter", transform.position, 0.6f, 0.6f, 20f);
+        SynthSounds.PlayMonsterAt("chitter", transform.position, 0.6f, 0.6f, 20f);
     }
 }

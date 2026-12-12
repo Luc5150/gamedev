@@ -19,7 +19,7 @@ scene objects to look for.
 | `Level/` | Map generation | `FacilityGenerator` (builds the whole level on every peer from a seed: meshes, seals, rubble, group obstacles, enemy spawns, `Blast`), `CavernLayout` (2.5D heightfield cave: chambers, tunnels, rail legs), `RoomKit` (partial of CavernLayout: 8x5 grid of 39 m room cells, lopsided horseshoe route, side rooms, hop distance from the track, route floors dropping 80-100 m), `MiningScaffold` (walkways, ladders), `SurfaceKit` (CC0 textures) |
 | `Train/` | The team train | `TeamTrain` (kinematic cars on a `TrainTrack`, riders, cargo bay), `TeamTrainStops` (toll booths, VIP gates, stations, buffer stop, auto route switch into the chute, respawn pads), `TeamTrainUpgrades` (horn, floodlights, hiding crate, decorations), `TrainNet` (networked train state and RPCs), `TrainTrack`, `TrainTrackBuilder` (rails/bed meshes), `TrainSettings` |
 | `Items/` | Loot and held items | `ItemNet` (server-authoritative item physics, cargo physics in the train, selling, dynamite, knockback gun, lift beam RPCs), `LootItem` (one item's visuals/state), `ItemCatalog` (item kinds, weights, values), `ItemSpawner` (where loot spawns, deep caves only), `PlayerCarry` (pick up/hold/throw items and teammates, tethers, flop/grip/haul), `GravityPearl`, `Dynamite`, `LiftBeam` |
-| `Player/` | The mech | `PlayerMotor` (movement, climbing, knockdowns, flop/grip), `MechBody` (physics body parts, shoves, broken limbs, pancake squash, bridge plank), `PlayerGear` (upgrades, look pitch), `PlayerLook`, `PlayerMelee`, `PlayerGrapple`, `PlayerInputReader`/`PlayerInputState` (keys), `NoClimb` (marks unclimbable surfaces) |
+| `Player/` | The mech | `PlayerMotor` (movement, crouch, slide, climbing, knockdowns, flop/grip), `MechBody` (physics body parts, shoves, broken limbs, pancake squash, bridge plank, whole-body slide/crouch/knock poses), `MechAnimator` (procedural limb animation: walk swing, crouch, slide, climb, jump), `PlayerGear` (upgrades, look pitch, third-person camera), `PlayerLook` (first-person look, face-down knocked view, free orbit third person), `PlayerMelee`, `PlayerGrapple`, `PlayerInputReader`/`PlayerInputState` (keys), `NoClimb` (marks unclimbable surfaces) |
 | `Pilot/` | The eyeball pilot | `EyePilot` (eyeball with arms/legs that looks at points of interest), `PhantomEye` (dead player's ghost eyeball on a teammate's shoulder, spectate camera) |
 | `Combat/` | Health | `PlayerHealth` (hits, down state, spectating, adds pilot/awards components), `PlayerRevive`, `EnemyHealth`, `EnemyContactDamage`, `EnemyRespawner`, `DeathPop` |
 | `Enemies/` | Monsters | `EnemyChaser` (NavMesh base), `StalkerEnemy` (vanishes when unseen), `SlimeEnemy` (pulls in and absorbs), `BruteEnemy` (club, pancakes), `SpiderEnemy` (kidnapper), `MeatballEnemy`, `CeilingGrabber` (also the wall "train snatcher" variant) |
@@ -33,7 +33,7 @@ scene objects to look for.
 | `Voice/` | Proximity voice, whisper, walkie | `PlayerVoice` |
 | `Tools/` | Elemental tools (switched off for now, code kept) | `ElementalPuzzles`, `PlayerTools`, ... |
 | `Gravity/` | Low-gravity zones | `LowGravityZone`, `GravityStone` |
-| `Audio/` | Sounds made from code | `SynthSounds` (all synthesized sound effects by name), `GameSounds`, `AmbientMood`, `MechFootsteps` |
+| `Audio/` | Sounds made from code | `SynthSounds` (all synthesized sound effects by name; `PlayMonsterAt` for monster sounds), `SoundSettings` (master/monster/effects/voice volume sliders in the Esc box), `GameSounds`, `AmbientMood`, `MechFootsteps` |
 | `Core/` | Shared helpers | `Prims` (primitive shapes, labels, lights), `RuntimeMaterials` (lit/glow/ghost materials), `ScreenPrompt` (on-screen interaction line), `GameFeatures` |
 | `UI/` | HUD | `PlayerHud` (health, down message) |
 | `Dev/` | Dev options | `DevSettings`, `DevScreen` (Esc panel sliders) |
@@ -46,6 +46,8 @@ scene objects to look for.
 - **Train:** two tracks (main route and the known-arm chute). The train switches into the chute by itself when reversing past the junction; a buffer stop closes behind it once it leaves Station 1.
 - **Networking:** server-authoritative. NGO 3 RPCs use `[Rpc(SendTo.X)]`. The level is rebuilt locally on every peer from the same seed; items have deterministic ids per peer.
 - **Items:** `ItemNet` owns all item physics on the server and sends poses; items inside the cargo car move with the car and can be bumped out.
+- **Menus:** the Esc box (`NetworkMenu.DrawPauseBox`) has Return To Hub (`RunDirector.RequestReturnToHubRpc`, keeps the run's level), sound sliders and dev settings. The ship hub has a yellow Reset Run button (`ShipHub.UpdateResetButton`, press E twice, `RunDirector.RequestResetRunRpc`). Dev respawn: a downed player presses Space (`PlayerHealth.DevRespawnRpc`, toggle in dev settings).
+- **Hands:** `PlayerCarry` slots 1-4 hold items, pressing the same number again (or scrolling) gives the weapon, `0` or backtick gives empty hands (`PlayerCarry.EmptyHands`, no item and no weapon).
 - **Enemies:** spawned by `FacilityGenerator` as network prefabs (made by `Editor/ProceduralFacilityBuilder`).
 
 ## Unity Tools menu (Editor folder)

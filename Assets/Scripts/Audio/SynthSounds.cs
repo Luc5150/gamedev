@@ -18,7 +18,17 @@ public static class SynthSounds
         return clip;
     }
 
+    public static void PlayMonsterAt(string name, Vector3 position, float volume, float pitch = 1f, float maxDistance = 35f)
+    {
+        Spawn(name, position, volume * SoundSettings.MonsterScale, pitch, maxDistance);
+    }
+
     public static void PlayAt(string name, Vector3 position, float volume, float pitch = 1f, float maxDistance = 35f)
+    {
+        Spawn(name, position, volume * SoundSettings.Effects, pitch, maxDistance);
+    }
+
+    private static void Spawn(string name, Vector3 position, float volume, float pitch, float maxDistance)
     {
         AudioClip clip = Get(name);
         if (clip == null)
@@ -53,7 +63,7 @@ public static class SynthSounds
         AudioSource source = holder.AddComponent<AudioSource>();
         source.clip = clip;
         source.spatialBlend = 0f;
-        source.volume = volume;
+        source.volume = volume * SoundSettings.Effects;
         source.pitch = pitch;
         source.Play();
         Object.Destroy(holder, clip.length / Mathf.Max(0.1f, pitch) + 0.2f);

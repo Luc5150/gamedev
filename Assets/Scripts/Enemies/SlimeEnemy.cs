@@ -299,8 +299,8 @@ public class SlimeEnemy : NetworkBehaviour, IEnemyGoal
     [Rpc(SendTo.Everyone)]
     private void GurgleRpc()
     {
-        SynthSounds.PlayAt("drip", transform.position + Vector3.up, 0.9f, 0.5f, 25f);
-        SynthSounds.PlayAt("growl", transform.position + Vector3.up, 0.4f, 2.2f, 20f);
+        SynthSounds.PlayMonsterAt("drip", transform.position + Vector3.up, 0.9f, 0.5f, 25f);
+        SynthSounds.PlayMonsterAt("growl", transform.position + Vector3.up, 0.4f, 2.2f, 20f);
     }
 
     private void OnDied()

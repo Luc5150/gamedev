@@ -149,7 +149,11 @@ public class PhantomEye : MonoBehaviour
             PlayerInputState state = input.Current;
             yaw += state.Look.x;
             pitch = Mathf.Clamp(pitch - state.Look.y, -30f, 70f);
-            if (state.Attack || state.Jump)
+            if (state.Jump && DevSettings.SpaceRespawn)
+            {
+                health.DevRespawnRpc();
+            }
+            else if (state.Attack || state.Jump)
             {
                 PlayerHealth next = NextLiving(health.SpectateTarget);
                 if (next != null && next != health.SpectateTarget)
@@ -197,7 +201,7 @@ public class PhantomEye : MonoBehaviour
             hiddenEars.enabled = false;
         }
 
-        HazardFx.Popup("You are a PHANTOM EYEBALL. Click to switch who you ride. Get carried onto a toll booth pad to come back.", new Color(0.6f, 0.95f, 1f));
+        HazardFx.Popup("You are a PHANTOM EYEBALL. Click to switch who you ride. Get carried onto a toll booth pad to come back." + (DevSettings.SpaceRespawn ? "  (Dev: press Space to respawn.)" : string.Empty), new Color(0.6f, 0.95f, 1f));
     }
 
     private void Leave()

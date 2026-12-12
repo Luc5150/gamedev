@@ -137,6 +137,12 @@ public static class DevSettings
         set => PlayerPrefs.SetInt("Dev_InfiniteCredits", value ? 1 : 0);
     }
 
+    public static bool SpaceRespawn
+    {
+        get => PlayerPrefs.GetInt("Dev_SpaceRespawn", 1) == 1;
+        set => PlayerPrefs.SetInt("Dev_SpaceRespawn", value ? 1 : 0);
+    }
+
     public static int LevelsPerRun
     {
         get => Mathf.Clamp(PlayerPrefs.GetInt("Dev_LevelsPerRun", 5), 1, 10);

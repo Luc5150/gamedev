@@ -481,7 +481,15 @@ public class NetworkMenu : MonoBehaviour
             Leave();
         }
 
+        RunDirector director = RunDirector.Instance;
+        if (director != null && director.IsSpawned && director.RunInProgress && GUILayout.Button("Return To Hub (everyone goes back to the ship)", GUILayout.Height(30f)))
+        {
+            director.RequestReturnToHubRpc();
+        }
+
         GUILayout.Label("Click the game to keep playing.");
+        GUILayout.Space(12f);
+        SoundSettings.DrawControls();
         GUILayout.Space(12f);
         DevScreen.DrawControls();
         GUILayout.EndScrollView();

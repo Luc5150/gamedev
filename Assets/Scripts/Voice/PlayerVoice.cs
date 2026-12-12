@@ -379,8 +379,8 @@ public class PlayerVoice : NetworkBehaviour
         float range = lastMode == ModeWhisper ? WhisperRange : megaphone ? MegaphoneRange : TalkRange;
         proximity.Source.maxDistance = range;
         proximity.Source.spatialBlend = 1f;
-        proximity.Source.volume = 1f;
-        radio.Source.volume = 1f;
+        proximity.Source.volume = SoundSettings.Voice;
+        radio.Source.volume = SoundSettings.Voice;
     }
 
     private void OnGUI()

@@ -156,11 +156,11 @@ public class EnemyChaser : NetworkBehaviour
 
         if (current == StateNotice)
         {
-            SynthSounds.PlayAt("notice", transform.position + Vector3.up * 1.5f, 0.8f, Random.Range(0.9f, 1.1f) * idlePitch, 30f);
+            SynthSounds.PlayMonsterAt("notice", transform.position + Vector3.up * 1.5f, 0.8f, Random.Range(0.9f, 1.1f) * idlePitch, 30f);
         }
         else if (current == StateChase && previous != StateChase)
         {
-            SynthSounds.PlayAt(idleSound, transform.position + Vector3.up * 1.5f, 0.9f, 1.15f * idlePitch, 35f);
+            SynthSounds.PlayMonsterAt(idleSound, transform.position + Vector3.up * 1.5f, 0.9f, 1.15f * idlePitch, 35f);
         }
     }
 
@@ -175,7 +175,7 @@ public class EnemyChaser : NetworkBehaviour
         idleSoundTimer = Random.Range(5f, 11f);
         if (IsAlive && !string.IsNullOrEmpty(idleSound))
         {
-            SynthSounds.PlayAt(idleSound, transform.position + Vector3.up * 1.4f, aiState.Value == StateChase ? 0.6f : 0.3f, Random.Range(0.85f, 1.1f) * idlePitch, 24f);
+            SynthSounds.PlayMonsterAt(idleSound, transform.position + Vector3.up * 1.4f, aiState.Value == StateChase ? 0.6f : 0.3f, Random.Range(0.85f, 1.1f) * idlePitch, 24f);
         }
     }
 

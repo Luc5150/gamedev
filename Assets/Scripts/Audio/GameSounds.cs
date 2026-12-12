@@ -41,7 +41,7 @@ public static class GameSounds
         holder.transform.position = position;
         AudioSource source = holder.AddComponent<AudioSource>();
         Configure(source, clip);
-        source.volume = volume;
+        source.volume = volume * SoundSettings.Effects;
         source.pitch = pitch;
         source.Play();
         Object.Destroy(holder, clip.length / Mathf.Max(0.1f, pitch) + 0.2f);

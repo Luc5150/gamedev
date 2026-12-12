@@ -82,6 +82,11 @@ public static class DevScreen
             HazardNet.Instance.DevStalkerStrikeRpc();
         }
 
+        if (GUILayout.Button(DevSettings.SpaceRespawn ? "Dev respawn: ON (when down, press Space to respawn)" : "Dev respawn: OFF (click to turn on)"))
+        {
+            DevSettings.SpaceRespawn = !DevSettings.SpaceRespawn;
+        }
+
         if (GUILayout.Button(DevSettings.InfiniteCredits ? "Infinite shop credits: ON (host)" : "Infinite shop credits: OFF (host)"))
         {
             DevSettings.InfiniteCredits = !DevSettings.InfiniteCredits;

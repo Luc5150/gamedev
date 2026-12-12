@@ -78,7 +78,7 @@ public class MeatballEnemy : NetworkBehaviour
         {
             bool alive = health == null || !health.IsDead;
             float wanted = !alive ? 0f : phase.Value == 1 ? 0.8f : phase.Value == 2 ? 0.6f : 0.12f;
-            drone.volume = Mathf.MoveTowards(drone.volume, wanted, Time.deltaTime * 2f);
+            drone.volume = Mathf.MoveTowards(drone.volume, wanted * SoundSettings.MonsterScale, Time.deltaTime * 2f);
             drone.pitch = phase.Value == 1 ? 0.8f + Mathf.Clamp01(1f - timer / windUpTime) * 0.8f : 0.8f;
         }
 
@@ -266,13 +266,13 @@ public class MeatballEnemy : NetworkBehaviour
     [Rpc(SendTo.Everyone)]
     private void NoticeRpc()
     {
-        SynthSounds.PlayAt("notice", transform.position + Vector3.up, 0.9f, 0.7f, 35f);
+        SynthSounds.PlayMonsterAt("notice", transform.position + Vector3.up, 0.9f, 0.7f, 35f);
     }
 
     [Rpc(SendTo.Everyone)]
     private void ImpactRpc(Vector3 at, bool player)
     {
-        SynthSounds.PlayAt(player ? "boom" : "thud", at + Vector3.up, player ? 0.6f : 1f, player ? 1.4f : 0.7f, 40f);
+        SynthSounds.PlayMonsterAt(player ? "boom" : "thud", at + Vector3.up, player ? 0.6f : 1f, player ? 1.4f : 0.7f, 40f);
         if (PlayerNetwork.Local != null && Vector3.Distance(PlayerNetwork.Local.transform.position, at) < 12f)
         {
             HazardFx.Shake(0.7f, 0.25f);

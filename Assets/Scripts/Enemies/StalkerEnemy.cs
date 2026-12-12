@@ -105,7 +105,7 @@ public class StalkerEnemy : MonoBehaviour, IEnemyGoal
         PlayerNetwork local = PlayerNetwork.Local;
         float distance = local != null ? Vector3.Distance(local.transform.position, transform.position) : 99f;
         float wanted = Alive && distance < 9f ? Mathf.Lerp(0.4f, 0.03f, distance / 9f) : 0f;
-        breath.volume = Mathf.MoveTowards(breath.volume, wanted, Time.deltaTime);
+        breath.volume = Mathf.MoveTowards(breath.volume, wanted * SoundSettings.MonsterScale, Time.deltaTime);
     }
 
     private void OnHurt()

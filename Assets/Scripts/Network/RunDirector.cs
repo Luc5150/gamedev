@@ -245,6 +245,65 @@ public class RunDirector : NetworkBehaviour
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void RequestReturnToHubRpc()
+    {
+        ServerReturnToHub(true);
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void RequestResetRunRpc()
+    {
+        if (!IsServer)
+        {
+            return;
+        }
+
+        ServerReturnToHub(false);
+        runLevel.Value = 0;
+        bankedScore.Value = 0;
+        vips.Value = 0;
+        BannerRpc("Run reset. The next launch starts a fresh run at level 1.");
+    }
+
+    private void ServerReturnToHub(bool announce)
+    {
+        if (!IsServer || !RunInProgress)
+        {
+            return;
+        }
+
+        foreach (PlayerMotor motor in PlayerMotor.All)
+        {
+            PlayerCarry carry = motor != null ? motor.GetComponent<PlayerCarry>() : null;
+            if (carry != null && carry.IsTethered)
+            {
+                carry.ServerRelease(Vector3.zero, false);
+            }
+        }
+
+        if (MissionState.Instance != null)
+        {
+            MissionState.Instance.ResetForNewRun();
+        }
+
+        foreach (PlayerHealth player in PlayerHealth.All)
+        {
+            player.ReviveFull();
+            MechBody mech = player.GetComponent<MechBody>();
+            if (mech != null)
+            {
+                mech.ServerRepair();
+            }
+        }
+
+        activeSeed.Value = 0;
+        if (announce)
+        {
+            BannerRpc("Back at the ship. Level " + runLevel.Value + " is still next; launch when ready.");
+        }
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void RequestAbandonRpc()
     {
         AbandonRun();

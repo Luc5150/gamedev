@@ -125,7 +125,7 @@ public class SpiderEnemy : NetworkBehaviour, IEnemyGoal
 
         if (moved.sqrMagnitude > 0.04f && Random.value < 0.08f)
         {
-            SynthSounds.PlayAt("chitter", transform.position, 0.5f, Random.Range(1.3f, 1.8f), 24f);
+            SynthSounds.PlayMonsterAt("chitter", transform.position, 0.5f, Random.Range(1.3f, 1.8f), 24f);
         }
     }
 
@@ -316,7 +316,7 @@ public class SpiderEnemy : NetworkBehaviour, IEnemyGoal
                 {
                     mode = Mode.Rush;
                     timer = 10f;
-                    SynthSounds.PlayAt("chitter", transform.position, 1f, 0.8f, 40f);
+                    SynthSounds.PlayMonsterAt("chitter", transform.position, 1f, 0.8f, 40f);
                     RushRpc();
                 }
 
@@ -474,19 +474,19 @@ public class SpiderEnemy : NetworkBehaviour, IEnemyGoal
     [Rpc(SendTo.Everyone)]
     private void StareRpc()
     {
-        SynthSounds.PlayAt("notice", transform.position + Vector3.up, 0.9f, 1.3f, 35f);
+        SynthSounds.PlayMonsterAt("notice", transform.position + Vector3.up, 0.9f, 1.3f, 35f);
     }
 
     [Rpc(SendTo.Everyone)]
     private void RushRpc()
     {
-        SynthSounds.PlayAt("chitter", transform.position + Vector3.up, 1f, 1.9f, 45f);
+        SynthSounds.PlayMonsterAt("chitter", transform.position + Vector3.up, 1f, 1.9f, 45f);
     }
 
     [Rpc(SendTo.Everyone)]
     private void GrabRpc()
     {
-        SynthSounds.PlayAt("chitter", transform.position + Vector3.up, 1f, 0.7f, 50f);
-        SynthSounds.PlayAt("whoosh", transform.position + Vector3.up, 0.8f, 1.2f, 30f);
+        SynthSounds.PlayMonsterAt("chitter", transform.position + Vector3.up, 1f, 0.7f, 50f);
+        SynthSounds.PlayMonsterAt("whoosh", transform.position + Vector3.up, 0.8f, 1.2f, 30f);
     }
 }
