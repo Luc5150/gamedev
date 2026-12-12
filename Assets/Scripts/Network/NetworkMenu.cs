@@ -30,6 +30,33 @@ public class NetworkMenu : MonoBehaviour
     private bool busy;
     private string joinCode;
     private GUIStyle bigLabel;
+    private MainMenuRoom menuRoom;
+
+    public string Status => status;
+    public bool Busy => busy;
+    public string JoinAddress { get => joinAddress; set => joinAddress = value; }
+
+    public void StartSinglePlayer()
+    {
+        joinCode = null;
+        transport.SetConnectionData("127.0.0.1", port, "127.0.0.1");
+        status = manager.StartHost() ? string.Empty : "Could not start the game. Is another copy already running on this PC?";
+    }
+
+    public void StartHostOnline()
+    {
+        HostOnline();
+    }
+
+    public void StartHostLocal()
+    {
+        HostLocal();
+    }
+
+    public void StartJoin()
+    {
+        Join();
+    }
 
     private void Awake()
     {
@@ -71,12 +98,23 @@ public class NetworkMenu : MonoBehaviour
 
     private void Update()
     {
+        bool wantRoom = manager != null && !manager.IsListening && !manager.ShutdownInProgress;
+        if (wantRoom && menuRoom == null)
+        {
+            menuRoom = MainMenuRoom.Create(this);
+        }
+        else if (!wantRoom && menuRoom != null && manager.IsListening)
+        {
+            Destroy(menuRoom.gameObject);
+            menuRoom = null;
+        }
+
         if (sceneCamera == null)
         {
             return;
         }
 
-        bool showSceneCamera = PlayerNetwork.Local == null;
+        bool showSceneCamera = PlayerNetwork.Local == null && menuRoom == null;
         if (sceneCamera.activeSelf != showSceneCamera)
         {
             sceneCamera.SetActive(showSceneCamera);
@@ -331,7 +369,11 @@ public class NetworkMenu : MonoBehaviour
 
         if (!manager.IsListening)
         {
-            DrawMainMenu(width, height);
+            if (menuRoom == null)
+            {
+                DrawMainMenu(width, height);
+            }
+
             return;
         }
 
