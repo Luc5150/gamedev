@@ -41,29 +41,21 @@ public class PlayerInputReader : MonoBehaviour
         stickLookAction = new InputAction("StickLook", InputActionType.Value, "<Gamepad>/rightStick");
 
         jumpAction = new InputAction("Jump", InputActionType.Button, "<Keyboard>/space");
-        jumpAction.AddBinding("<Gamepad>/buttonSouth");
 
         sprintAction = new InputAction("Sprint", InputActionType.Button, "<Keyboard>/leftShift");
-        sprintAction.AddBinding("<Gamepad>/leftStickPress");
 
         attackAction = new InputAction("Attack", InputActionType.Button, "<Mouse>/leftButton");
-        attackAction.AddBinding("<Gamepad>/rightTrigger");
 
         interactAction = new InputAction("Interact", InputActionType.Button, "<Keyboard>/e");
-        interactAction.AddBinding("<Gamepad>/buttonWest");
 
         climbAction = new InputAction("Climb", InputActionType.Button, "<Mouse>/rightButton");
-        climbAction.AddBinding("<Gamepad>/leftTrigger");
 
         grappleAction = new InputAction("Grapple", InputActionType.Button, "<Keyboard>/q");
-        grappleAction.AddBinding("<Gamepad>/rightShoulder");
 
         slideAction = new InputAction("Slide", InputActionType.Button, "<Keyboard>/leftCtrl");
         slideAction.AddBinding("<Keyboard>/c");
-        slideAction.AddBinding("<Gamepad>/buttonEast");
 
         leaveAction = new InputAction("Leave", InputActionType.Button, "<Keyboard>/f");
-        leaveAction.AddBinding("<Gamepad>/buttonNorth");
 
         unlockCursorAction = new InputAction("UnlockCursor", InputActionType.Button, "<Keyboard>/escape");
         lockCursorAction = new InputAction("LockCursor", InputActionType.Button, "<Mouse>/leftButton");
@@ -105,35 +97,46 @@ public class PlayerInputReader : MonoBehaviour
     private void Update()
     {
         bool wasLocked = Cursor.lockState == CursorLockMode.Locked;
+        bool padMenu = GamepadInput.Menu;
+        bool padBack = GamepadInput.Back && !wasLocked && !ExtraMenuOpen && !MainMenuRoom.AnyPanelOpen;
 
-        if (unlockCursorAction.WasPressedThisFrame())
+        if (unlockCursorAction.WasPressedThisFrame() || (padMenu && wasLocked))
         {
             LockCursor(false);
+        }
+        else if (padMenu && !wasLocked && !ExtraMenuOpen && !MainMenuRoom.AnyPanelOpen)
+        {
+            LockCursor(true);
+        }
+        else if (padBack)
+        {
+            LockCursor(true);
         }
         else if (lockCursorAction.WasPressedThisFrame() && Cursor.lockState != CursorLockMode.Locked && !ExtraMenuOpen && (PointerOverMenu == null || !PointerOverMenu()))
         {
             LockCursor(true);
         }
 
+        bool locked = Cursor.lockState == CursorLockMode.Locked;
         PlayerInputState state = new PlayerInputState();
         state.Move = Vector2.ClampMagnitude(moveAction.ReadValue<Vector2>(), 1f);
-        state.Sprint = sprintAction.IsPressed();
-        state.Jump = jumpAction.WasPressedThisFrame();
-        state.JumpHeld = jumpAction.IsPressed();
-        state.Interact = interactAction.WasPressedThisFrame();
-        state.InteractHeld = interactAction.IsPressed();
-        state.Slide = slideAction.WasPressedThisFrame();
-        state.SlideHeld = slideAction.IsPressed();
-        state.Leave = leaveAction.WasPressedThisFrame();
+        state.Sprint = sprintAction.IsPressed() || (locked && GamepadInput.Sprint);
+        state.Jump = jumpAction.WasPressedThisFrame() || (locked && GamepadInput.Jump);
+        state.JumpHeld = jumpAction.IsPressed() || (locked && GamepadInput.JumpHeld);
+        state.Interact = interactAction.WasPressedThisFrame() || GamepadInput.Interact;
+        state.InteractHeld = interactAction.IsPressed() || GamepadInput.InteractHeld;
+        state.Slide = slideAction.WasPressedThisFrame() || (locked && GamepadInput.Slide);
+        state.SlideHeld = slideAction.IsPressed() || (locked && GamepadInput.SlideHeld);
+        state.Leave = leaveAction.WasPressedThisFrame() || GamepadInput.Leave;
 
-        if (Cursor.lockState == CursorLockMode.Locked)
+        if (locked)
         {
             Vector2 mouse = mouseLookAction.ReadValue<Vector2>() * mouseSensitivity;
-            Vector2 stick = stickLookAction.ReadValue<Vector2>() * stickLookSpeed * Time.deltaTime;
+            Vector2 stick = GamepadInput.ShapeLook(stickLookAction.ReadValue<Vector2>()) * GamepadInput.LookSpeed * Time.deltaTime;
             state.Look = mouse + stick;
-            state.Attack = wasLocked && attackAction.WasPressedThisFrame();
-            state.Climb = climbAction.IsPressed();
-            state.Grapple = wasLocked && grappleAction.WasPressedThisFrame();
+            state.Attack = wasLocked && (attackAction.WasPressedThisFrame() || GamepadInput.Attack);
+            state.Climb = climbAction.IsPressed() || GamepadInput.Climb;
+            state.Grapple = wasLocked && (grappleAction.WasPressedThisFrame() || GamepadInput.Grapple);
         }
 
         Current = state;

@@ -28,6 +28,7 @@ public class LootItem : MonoBehaviour
     public float LastClank { get; set; }
     public float LastThrown { get; set; } = -10f;
     public bool IsHeld => HolderId != NoHolder;
+    public Transform Visual => visual;
 
     private Transform visual;
     private float swingTimer;

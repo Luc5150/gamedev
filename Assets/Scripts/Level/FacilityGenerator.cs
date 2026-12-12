@@ -42,9 +42,8 @@ public class FacilityGenerator : MonoBehaviour
     [SerializeField] private Material crystalMaterial;
 
     private static readonly Vector3 StartSpotCenter = new Vector3(0f, 0.05f, -7f);
-    private static readonly Color CaveAmbient = new Color(0.04f, 0.04f, 0.055f);
-    private static readonly Color CaveFog = new Color(0.01f, 0.01f, 0.015f);
-    private const float CaveFogDensity = 0.03f;
+    private static readonly Color CaveAmbient = new Color(0.02f, 0.02f, 0.028f);
+    private static readonly Color CaveFog = new Color(0.03f, 0.027f, 0.024f);
     private static readonly Color[] CrystalColors =
     {
         new Color(0.3f, 0.95f, 1f),
@@ -91,6 +90,7 @@ public class FacilityGenerator : MonoBehaviour
     public static FacilityGenerator Instance { get; private set; }
     public CavernLayout Layout { get; private set; }
     public bool HasGenerated { get; private set; }
+    public IReadOnlyList<Light> CaveLights => caveLights;
     public IReadOnlyList<Pose> ElementSpots => elementSpots;
 
     private void Awake()
@@ -262,6 +262,7 @@ public class FacilityGenerator : MonoBehaviour
         SpawnPart();
         SaveAmbient();
         ApplyBrightness(DevSettings.CaveBrightness);
+        CaveAtmosphere.Create(geometryRoot, this);
 
         Debug.Log("Moon cavern generated with seed " + layoutSeed + ": " + Layout.Chambers.Count + " caves, " + Layout.Tunnels.Count + " tunnels, " + Layout.Bridges.Count + " bridges.");
         Debug.Log("Loading time: map ready in " + timer.ElapsedMilliseconds + " ms (layout " + layoutTime + " ms, cave walls " + shellTime + " ms, props and spawns " + (timer.ElapsedMilliseconds - layoutTime - shellTime) + " ms).");
@@ -1715,8 +1716,9 @@ public class FacilityGenerator : MonoBehaviour
         Transform lamps = new GameObject("WorkLamps").transform;
         lamps.SetParent(geometryRoot, false);
         Material housing = RuntimeMaterials.Lit(new Color(0.25f, 0.25f, 0.27f), "Lamp_Housing");
-        Material bulb = RuntimeMaterials.Glow(new Color(1f, 0.85f, 0.55f), "Lamp_Bulb", 3f);
-        Color warm = new Color(1f, 0.82f, 0.55f);
+        Material bulb = RuntimeMaterials.Glow(new Color(0.85f, 0.95f, 1f), "Lamp_Tube", 2.2f);
+        Material dead = RuntimeMaterials.Lit(new Color(0.35f, 0.37f, 0.38f), "Lamp_TubeOff");
+        Color warm = new Color(0.82f, 0.93f, 1f);
         foreach (CavernChamber chamber in Layout.Chambers)
         {
             if (chamber.OpenSky || chamber.Kind == CavernChamberKind.Mouth)
@@ -1732,7 +1734,7 @@ public class FacilityGenerator : MonoBehaviour
                 float angle = RandomRange(0f, Mathf.PI * 2f);
                 float distance = chamber.InnerRadius * RandomRange(0.1f, 0.5f);
                 Vector2 spot = chamber.Center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * distance;
-                AddWorkLamp(lamps, spot, housing, bulb, warm, deep);
+                AddWorkLamp(lamps, spot, housing, bulb, dead, warm, deep || decorRandom.Next(3) == 0);
             }
         }
 
@@ -1743,13 +1745,13 @@ public class FacilityGenerator : MonoBehaviour
                 Vector2 spot = leg.PointAt(s);
                 if (!Layout.IsDeep(spot) || decorRandom.Next(2) == 0)
                 {
-                    AddWorkLamp(lamps, spot, housing, bulb, warm, Layout.IsDeep(spot));
+                    AddWorkLamp(lamps, spot, housing, bulb, dead, warm, Layout.IsDeep(spot) || decorRandom.Next(3) == 0);
                 }
             }
         }
     }
 
-    private void AddWorkLamp(Transform parent, Vector2 spot, Material housing, Material bulb, Color color, bool flicker)
+    private void AddWorkLamp(Transform parent, Vector2 spot, Material housing, Material bulb, Material dead, Color color, bool flicker)
     {
         if (!Layout.IsOpenAt(spot))
         {
@@ -1771,13 +1773,15 @@ public class FacilityGenerator : MonoBehaviour
         root.transform.position = lamp;
         float cable = top.y - lamp.y;
         Prims.Box(root.transform, "Cable", new Vector3(0f, cable * 0.5f + 0.15f, 0f), new Vector3(0.05f, cable, 0.05f), housing);
-        Prims.Box(root.transform, "Housing", new Vector3(0f, 0.1f, 0f), new Vector3(0.5f, 0.12f, 0.5f), housing);
-        Prims.Ball(root.transform, "Bulb", new Vector3(0f, -0.05f, 0f), new Vector3(0.26f, 0.2f, 0.26f), bulb);
+        root.transform.rotation = Quaternion.Euler(0f, RandomRange(0f, 180f), 0f);
+        Prims.Box(root.transform, "Housing", new Vector3(0f, 0.1f, 0f), new Vector3(1.5f, 0.1f, 0.28f), housing);
+        GameObject tube = Prims.Box(root.transform, "Tube", new Vector3(0f, 0f, 0f), new Vector3(1.35f, 0.08f, 0.1f), bulb);
         Prims.SetLayers(root.transform, CaveLightLayer);
-        AddLight(lamp + Vector3.down * 0.3f, color, 11f, flicker ? 1f : 1.6f);
+        AddLight(lamp + Vector3.down * 0.3f, color, 10f, flicker ? 0.75f : 1.05f);
         if (flicker)
         {
-            caveLights[caveLights.Count - 1].gameObject.AddComponent<FlickerLight>();
+            FlickerLight flickering = caveLights[caveLights.Count - 1].gameObject.AddComponent<FlickerLight>();
+            flickering.SetTube(tube.GetComponent<Renderer>(), bulb, dead);
         }
 
         Stealth.AddBrightSpot(new Vector3(spot.x, floor, spot.y), 7f);
@@ -1846,7 +1850,7 @@ public class FacilityGenerator : MonoBehaviour
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.Exponential;
         RenderSettings.fogColor = CaveFog * brightness;
-        RenderSettings.fogDensity = CaveFogDensity / Mathf.Max(0.3f, brightness);
+        RenderSettings.fogDensity = CaveAtmosphere.TargetDensity(brightness, false);
         for (int i = 0; i < caveLights.Count; i++)
         {
             if (caveLights[i] != null)

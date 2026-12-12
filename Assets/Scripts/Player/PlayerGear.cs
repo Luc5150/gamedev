@@ -48,10 +48,8 @@ public class PlayerGear : NetworkBehaviour
         mechRoot = transform.Find("Mech");
         firstPersonCamera = cameraRoot != null ? cameraRoot.GetComponent<Camera>() : null;
         lampAction = new InputAction("Lamp", InputActionType.Button, "<Keyboard>/l");
-        lampAction.AddBinding("<Gamepad>/dpad/down");
         viewAction = new InputAction("View", InputActionType.Button, "<Keyboard>/p");
         viewAction.AddBinding("<Keyboard>/f5");
-        viewAction.AddBinding("<Gamepad>/select");
     }
 
     public override void OnNetworkSpawn()
@@ -171,13 +169,13 @@ public class PlayerGear : NetworkBehaviour
     private void OwnerTick()
     {
         bool focused = Cursor.lockState == CursorLockMode.Locked;
-        if (focused && lampAction.WasPressedThisFrame())
+        if (focused && (lampAction.WasPressedThisFrame() || GamepadInput.Lamp))
         {
             lampOn.Value = !lampOn.Value;
             SynthSounds.PlayAt("click", transform.position + Vector3.up * 1.9f, 0.5f);
         }
 
-        if (focused && viewAction.WasPressedThisFrame())
+        if (focused && (viewAction.WasPressedThisFrame() || GamepadInput.ThirdPerson))
         {
             SetThirdPerson(!thirdPerson);
         }
@@ -297,13 +295,14 @@ public class PlayerGear : NetworkBehaviour
         lamp = holder.AddComponent<Light>();
         lamp.type = LightType.Spot;
         lamp.color = LampColor;
-        lamp.range = 30f;
-        lamp.spotAngle = 62f;
-        lamp.innerSpotAngle = 30f;
-        lamp.intensity = 7f;
+        lamp.range = 36f;
+        lamp.spotAngle = 50f;
+        lamp.innerSpotAngle = 36f;
+        lamp.intensity = 10f;
         lamp.shadows = LightShadows.None;
         lamp.renderingLayerMask = -1;
         Stealth.AddMovingLight(holder.transform);
+        LampBeam.Attach(holder, this, lamp, LampColor);
 
         if (mechRoot != null)
         {

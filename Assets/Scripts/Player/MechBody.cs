@@ -298,7 +298,7 @@ public class MechBody : NetworkBehaviour
             ReattachRpc(nearSide);
         }
 
-        if (Keyboard.current != null && Keyboard.current.tKey.wasPressedThisFrame && (health == null || !health.IsDown))
+        if (((Keyboard.current != null && Keyboard.current.tKey.wasPressedThisFrame) || GamepadInput.Scavenge) && (health == null || !health.IsDown))
         {
             MechBody donor = FindDonor(out int donorSide);
             if (donor != null)
