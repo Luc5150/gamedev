@@ -62,6 +62,7 @@ public class FacilityGenerator : MonoBehaviour
     private readonly List<SideItemPickup> sideItems = new List<SideItemPickup>();
     private NavMeshDataInstance navMeshInstance;
     private Coroutine bakeRoutine;
+    private MonsterBudget budget;
     private int runNumber;
     private System.Random decorRandom;
     private readonly List<Transform> partPoints = new List<Transform>();
@@ -282,6 +283,12 @@ public class FacilityGenerator : MonoBehaviour
         {
             StopCoroutine(bakeRoutine);
             bakeRoutine = null;
+        }
+
+        if (budget != null)
+        {
+            Destroy(budget.gameObject);
+            budget = null;
         }
 
         networkedSpawns.Clear();
@@ -567,6 +574,7 @@ public class FacilityGenerator : MonoBehaviour
         if (chaser != null)
         {
             chaser.SetSpeedFractions(0.45f, 0.7f);
+            chaser.SetHuntFraction(0.7f);
         }
 
         SlimeEnemy slimeEnemy = slime.GetComponent<SlimeEnemy>();
@@ -1905,71 +1913,80 @@ public class FacilityGenerator : MonoBehaviour
 
     private void SpawnEnemies()
     {
-        List<int> firstHalf = new List<int>();
-        List<int> deepHalf = new List<int>();
+        if (budget != null)
+        {
+            Destroy(budget.gameObject);
+        }
+
+        budget = MonsterBudget.Begin(this, CurrentLevel);
+        SpawnGrabbers();
+    }
+
+    private GameObject PrefabFor(MonsterKind kind)
+    {
+        switch (kind)
+        {
+            case MonsterKind.Slime: return slimePrefab;
+            case MonsterKind.Meatball: return meatballPrefab;
+            case MonsterKind.Stalker: return stalkerPrefab;
+            case MonsterKind.Spider: return spiderPrefab;
+            case MonsterKind.Brute: return brutePrefab;
+            default: return enemyPrefab;
+        }
+    }
+
+    public bool SpawnBudgetMonster(MonsterKind kind)
+    {
+        GameObject prefab = PrefabFor(kind);
+        if (prefab == null || !spawnNetworked || !HasGenerated)
+        {
+            return false;
+        }
+
+        List<int> far = new List<int>();
+        int farthest = -1;
+        float farthestDistance = -1f;
         for (int i = 0; i < enemySpots.Count; i++)
         {
-            if (NearStart(enemySpots[i].position, 20f))
+            Vector3 spot = enemySpots[i].position;
+            if (NearStart(spot, 20f) || (kind == MonsterKind.Spider && enemySpotNames[i].StartsWith("Tunnel_")))
             {
                 continue;
             }
 
-            (Layout.IsDeep(enemySpots[i].position) ? deepHalf : firstHalf).Add(i);
+            float nearest = float.MaxValue;
+            foreach (PlayerMotor player in PlayerMotor.All)
+            {
+                nearest = Mathf.Min(nearest, Vector3.Distance(player.transform.position, spot));
+            }
+
+            if (nearest >= 45f)
+            {
+                far.Add(i);
+            }
+
+            if (nearest > farthestDistance)
+            {
+                farthestDistance = nearest;
+                farthest = i;
+            }
         }
 
-        Shuffle(firstHalf);
-        Shuffle(deepHalf);
-
-        int made = 0;
-        void Place(GameObject prefab, string kind, int count, bool deepFirst, bool chambersOnly = false)
+        int pick = far.Count > 0 ? far[Random.Range(0, far.Count)] : farthest;
+        if (pick < 0)
         {
-            if (prefab == null)
-            {
-                return;
-            }
-
-            for (int k = 0; k < count; k++)
-            {
-                bool deep = (k % 2 == 0) == deepFirst;
-                List<int> pool = deep ? deepHalf : firstHalf;
-                if (pool.Count == 0)
-                {
-                    pool = deep ? firstHalf : deepHalf;
-                }
-
-                if (pool.Count == 0)
-                {
-                    return;
-                }
-
-                int pick = pool.Count - 1;
-                if (chambersOnly)
-                {
-                    for (int p = pool.Count - 1; p >= 0; p--)
-                    {
-                        if (!enemySpotNames[pool[p]].StartsWith("Tunnel_"))
-                        {
-                            pick = p;
-                            break;
-                        }
-                    }
-                }
-
-                int spot = pool[pick];
-                pool.RemoveAt(pick);
-                SpawnNetworked(prefab, enemySpots[spot].position, enemySpots[spot].rotation, kind + "_" + enemySpotNames[spot]);
-                made++;
-            }
+            return false;
         }
 
-        Place(spiderPrefab, "Spider", DevSettings.Spiders, false, true);
-        Place(brutePrefab, "Brute", DevSettings.Brutes, true);
-        Place(meatballPrefab, "Meatball", DevSettings.Meatballs, false);
-        Place(stalkerPrefab, "Stalker", DevSettings.Stalkers, false);
-        Place(slimePrefab, "Slime", DevSettings.Slimes, false);
-        Place(enemyPrefab, "Enemy", DevSettings.RedEnemies, false);
-        SpawnGrabbers();
-        Debug.Log("Spawned " + made + " monsters on the ground.");
+        GameObject spawned = SpawnNetworked(prefab, enemySpots[pick].position, enemySpots[pick].rotation, kind + "_" + enemySpotNames[pick]);
+        EnemyChaser chaser = spawned != null ? spawned.GetComponent<EnemyChaser>() : null;
+        if (chaser != null)
+        {
+            chaser.CueRpc(EnemyChaser.CueWake);
+        }
+
+        Debug.Log("A " + kind + " woke up at " + enemySpotNames[pick] + ".");
+        return true;
     }
 
     public bool NearStation(Vector2 point, float margin)
@@ -2059,22 +2076,14 @@ public class FacilityGenerator : MonoBehaviour
         }
     }
 
-    private void SpawnNetworked(GameObject prefab, Vector3 position, Quaternion rotation, string objectName)
+    private GameObject SpawnNetworked(GameObject prefab, Vector3 position, Quaternion rotation, string objectName)
     {
         GameObject spawned = Instantiate(prefab, position, rotation);
         spawned.name = objectName;
         NetworkObject networkObject = spawned.GetComponent<NetworkObject>();
         networkObject.Spawn(true);
         networkedSpawns.Add(networkObject);
-    }
-
-    private static void Shuffle(List<int> list)
-    {
-        for (int i = list.Count - 1; i > 0; i--)
-        {
-            int swap = Random.Range(0, i + 1);
-            (list[i], list[swap]) = (list[swap], list[i]);
-        }
+        return spawned;
     }
 
     private void AddPartPoint(Vector3 position, string label)

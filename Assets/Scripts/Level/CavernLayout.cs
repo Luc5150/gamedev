@@ -56,6 +56,8 @@ public class KitRoom
     public Vector2 RailMid;
     public readonly bool[] Doors = new bool[4];
     public readonly List<CavernChamber> Parts = new List<CavernChamber>();
+    public readonly List<KitRoom> Merged = new List<KitRoom>();
+    public readonly List<KitRoom> Wide = new List<KitRoom>();
     public bool IsRoute => RouteIndex >= 0;
 
     public Vector2 ToWorld(Vector2 local)

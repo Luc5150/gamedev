@@ -36,7 +36,7 @@ public class MeatballEnemy : NetworkBehaviour
         chaser = GetComponent<EnemyChaser>();
         health = GetComponent<EnemyHealth>();
         ball = transform.Find("Ball");
-        rollSpeed = Mathf.Max(rollSpeed, 21f);
+        rollSpeed = 16.5f;
         EnemyContactDamage contact = GetComponent<EnemyContactDamage>();
         if (contact != null)
         {
@@ -100,7 +100,7 @@ public class MeatballEnemy : NetworkBehaviour
 
         float deltaTime = Time.deltaTime;
         timer -= deltaTime;
-        chaser.SpeedScale = chaser.Chasing || chaser.State == EnemyChaser.StateSearch ? 1.25f : 0.6f;
+        chaser.SpeedScale = chaser.Chasing || chaser.State == EnemyChaser.StateSearch ? 0.9f : 0.6f;
         switch (mode)
         {
             case Mode.Idle:

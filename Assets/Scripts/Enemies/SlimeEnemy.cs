@@ -35,8 +35,8 @@ public class SlimeEnemy : NetworkBehaviour, IEnemyGoal
     private void Awake()
     {
         health = GetComponent<EnemyHealth>();
-        patrolSpeed = Mathf.Max(patrolSpeed, 4.6f);
-        alertPatrolSpeed = Mathf.Max(alertPatrolSpeed, 6.8f);
+        patrolSpeed = 3.7f;
+        alertPatrolSpeed = 5.4f;
         EnemyChaser chaser = GetComponent<EnemyChaser>();
         if (chaser != null)
         {

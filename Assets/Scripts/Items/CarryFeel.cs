@@ -187,7 +187,7 @@ public class CarryFeel : MonoBehaviour
         }
 
         bobPhase += speed / 1.7f * Mathf.PI * deltaTime;
-        float bobAmount = Mathf.Lerp(0.006f, 0.03f, heft) * Mathf.Clamp01(speed / 6.5f);
+        float bobAmount = Mathf.Lerp(0.006f, 0.03f, heft) * Mathf.Clamp01(speed / 5.2f);
         Vector3 bob = new Vector3(Mathf.Sin(bobPhase) * bobAmount * 0.5f, -Mathf.Abs(Mathf.Sin(bobPhase)) * bobAmount, 0f);
         Vector3 sag = Vector3.down * 0.06f * heft;
         Vector3 offset = local + lag + bob + sag;

@@ -21,8 +21,6 @@ public class SpiderEnemy : NetworkBehaviour, IEnemyGoal
 
     private static readonly List<SpiderEnemy> all = new List<SpiderEnemy>();
 
-    [SerializeField] private float rushFraction = 2.8f;
-    [SerializeField] private float carryFraction = 1.8f;
     [SerializeField] private float outsideSight = 26f;
 
     private EnemyChaser chaser;
@@ -274,8 +272,9 @@ public class SpiderEnemy : NetworkBehaviour, IEnemyGoal
         }
 
         float deltaTime = Time.deltaTime;
-        float runSpeed = victim != null ? victim.RunSpeed : 7f;
-        float baseSpeed = 7f * rushFraction;
+        float runSpeed = victim != null ? victim.RunSpeed : DevSettings.WalkSpeed;
+        float sprint = victim != null ? victim.SprintSpeed : DevSettings.SprintSpeed;
+        float baseSpeed = DevSettings.SprintSpeed * 1.05f;
         timer -= deltaTime;
         kidnapCooldown -= deltaTime;
         senseTimer -= deltaTime;
@@ -422,12 +421,12 @@ public class SpiderEnemy : NetworkBehaviour, IEnemyGoal
                 {
                     Grab();
                     goal = den;
-                    speed = runSpeed * carryFraction;
+                    speed = runSpeed * 1.3f;
                     return true;
                 }
 
                 goal = victim.transform.position;
-                speed = runSpeed * rushFraction;
+                speed = sprint * 1.1f;
                 return true;
             case Mode.Carry:
                 if (victimCarry == null || victimCarry.TetherKind != PlayerCarry.TetherSpider)
@@ -456,7 +455,7 @@ public class SpiderEnemy : NetworkBehaviour, IEnemyGoal
                 }
 
                 goal = den;
-                speed = runSpeed * carryFraction;
+                speed = runSpeed * 1.3f;
                 return true;
         }
 

@@ -123,14 +123,22 @@ public static class DevScreen
         DevSettings.ArmHitsToBreak = CountSlider("Hits on one side to knock an arm off (host, 0 = never)", DevSettings.ArmHitsToBreak, 10);
 
         GUILayout.Space(10f);
-        GUILayout.Label("MONSTERS PER RUN (host's values, next run)");
-        DevSettings.RedEnemies = CountSlider("Red chasers", DevSettings.RedEnemies, 40);
+        GUILayout.Label("MONSTERS (host's values, next level)");
+        GUILayout.Label("Monster budget: " + DevSettings.MonsterBudgetPercent + "%   (level 1 about " + MonsterBudget.CountHint(1) + " monsters, level 5 about " + MonsterBudget.CountHint(5) + ")");
+        DevSettings.MonsterBudgetPercent = Mathf.RoundToInt(GUILayout.HorizontalSlider(DevSettings.MonsterBudgetPercent, 0f, 300f) / 10f) * 10;
+        if (MonsterBudget.Instance != null && MonsterBudget.Instance.Planned > 0)
+        {
+            GUILayout.Label("This level: " + MonsterBudget.Instance.Woken + " of " + MonsterBudget.Instance.Planned + " monsters awake, next in " + Mathf.CeilToInt(MonsterBudget.Instance.NextIn) + " s");
+        }
+
+        GUILayout.Label("Most of each type the budget may pick:");
+        DevSettings.RedEnemies = CountSlider("Red chasers", DevSettings.RedEnemies, 10);
         DevSettings.Slimes = CountSlider("Slimes", DevSettings.Slimes, 10);
         DevSettings.Stalkers = CountSlider("Stalkers", DevSettings.Stalkers, 10);
-        DevSettings.Turrets = CountSlider("Rivet guns", DevSettings.Turrets, 20);
         DevSettings.Brutes = CountSlider("Brutes (big club)", DevSettings.Brutes, 10);
         DevSettings.Spiders = CountSlider("Kidnapper spiders", DevSettings.Spiders, 6);
         DevSettings.Meatballs = CountSlider("Meatballs", DevSettings.Meatballs, 10);
+        DevSettings.Turrets = CountSlider("Rivet guns (not in the budget)", DevSettings.Turrets, 20);
         DevSettings.Grabbers = CountSlider("Ceiling grabbers over the track", DevSettings.Grabbers, 6);
         int mystery = HazardNet.MysteryMode;
         string[] modes = { "Auto (nice for your first 2 levels / 30 min)", "Always nice", "Can explode" };

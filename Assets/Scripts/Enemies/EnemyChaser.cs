@@ -8,7 +8,7 @@ public class EnemyChaser : NetworkBehaviour
 {
     [SerializeField] private float normalSpeedFraction = 0.5f;
     [SerializeField] private float alertSpeedFraction = 1f;
-    [SerializeField] private float fallbackPlayerSpeed = 8f;
+    [SerializeField] private float huntFraction = 0.95f;
     [SerializeField] private float stopDistance = 1f;
     [SerializeField] private float turnSpeed = 720f;
     [SerializeField] private float knockbackStunTime = 0.6f;
@@ -58,6 +58,9 @@ public class EnemyChaser : NetworkBehaviour
     public bool Chasing => aiState.Value == StateChase;
     public bool Paused { get; set; }
     public float SpeedScale { get; set; } = 1f;
+    public float AttackSlow { get; set; } = 1f;
+    public const byte CueWake = 0;
+    public const byte CueWindUp = 1;
     public string IdleSound { get => idleSound; set => idleSound = value; }
     public float IdlePitch { get => idlePitch; set => idlePitch = value; }
 
@@ -109,6 +112,24 @@ public class EnemyChaser : NetworkBehaviour
         }
     }
     public IEnemyGoal GoalOverride { get; set; }
+
+    public void SetHuntFraction(float fraction)
+    {
+        huntFraction = fraction;
+    }
+
+    [Rpc(SendTo.Everyone)]
+    public void CueRpc(byte cue)
+    {
+        if (cue == CueWake)
+        {
+            SynthSounds.PlayMonsterAt("rumble", transform.position, 0.7f, 0.6f, 90f);
+            SynthSounds.PlayMonsterAt(idleSound, transform.position, 0.8f, idlePitch * 0.8f, 70f);
+            return;
+        }
+
+        SynthSounds.PlayMonsterAt(idleSound, transform.position, 1f, idlePitch * 1.35f, 30f);
+    }
 
     public void SetSpeedFractions(float normal, float alert)
     {
@@ -250,7 +271,7 @@ public class EnemyChaser : NetworkBehaviour
             }
 
             agent.isStopped = false;
-            agent.speed = goalSpeed;
+            agent.speed = goalSpeed * AttackSlow;
             repathTimer -= Time.deltaTime;
             if (repathTimer <= 0f)
             {
@@ -278,7 +299,7 @@ public class EnemyChaser : NetworkBehaviour
     {
         agent.updateRotation = true;
         agent.isStopped = false;
-        agent.speed = speed * SpeedScale;
+        agent.speed = speed * SpeedScale * AttackSlow;
         repathTimer -= Time.deltaTime;
         if (repathTimer <= 0f)
         {
@@ -555,7 +576,7 @@ public class EnemyChaser : NetworkBehaviour
         PlayerMotor fallbackTarget = target != null ? target : FindClosestPlayer();
         if (fallbackTarget != null && !Paused && Vector3.Distance(fallbackTarget.transform.position, transform.position) < 20f)
         {
-            MoveTowards(fallbackTarget.transform.position, CurrentSpeed(fallbackTarget), velocity);
+            MoveTowards(fallbackTarget.transform.position, CurrentSpeed(fallbackTarget) * SpeedScale * AttackSlow, velocity);
             return;
         }
 
@@ -641,6 +662,7 @@ public class EnemyChaser : NetworkBehaviour
         target = null;
         scripted = false;
         Paused = false;
+        AttackSlow = 1f;
         if (IsServer)
         {
             aiState.Value = StateWander;
@@ -672,9 +694,13 @@ public class EnemyChaser : NetworkBehaviour
 
     private float CurrentSpeed(PlayerMotor target)
     {
-        float playerSpeed = target != null ? target.RunSpeed : fallbackPlayerSpeed;
+        if (target != null)
+        {
+            return target.SprintSpeed * huntFraction;
+        }
+
         bool alert = MissionState.Instance != null && MissionState.Instance.PartCollected;
-        return playerSpeed * (alert ? alertSpeedFraction : normalSpeedFraction);
+        return DevSettings.WalkSpeed * 1.23f * (alert ? alertSpeedFraction : normalSpeedFraction);
     }
 
     public void ForceRepath()

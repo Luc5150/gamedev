@@ -2,7 +2,8 @@ using UnityEngine;
 
 public static class DevSettings
 {
-    public const float DefaultWalkSpeed = 6.5f;
+    public const float DefaultWalkSpeed = 5.2f;
+    public const int DefaultMonsterBudgetPercent = 100;
     public const float DefaultSprintMultiplier = 1.5f;
     public const float DefaultGroundAcceleration = 90f;
     public const float DefaultGroundDeceleration = 160f;
@@ -23,8 +24,8 @@ public static class DevSettings
 
     public static float WalkSpeed
     {
-        get => PlayerPrefs.GetFloat("Dev_WalkSpeed", DefaultWalkSpeed);
-        set => PlayerPrefs.SetFloat("Dev_WalkSpeed", Mathf.Clamp(value, 2f, 16f));
+        get => PlayerPrefs.GetFloat("Dev_WalkSpeedPace", DefaultWalkSpeed);
+        set => PlayerPrefs.SetFloat("Dev_WalkSpeedPace", Mathf.Clamp(value, 2f, 16f));
     }
 
     public static float SprintMultiplier
@@ -86,6 +87,14 @@ public static class DevSettings
         get => PlayerPrefs.GetInt("Dev_Grabbers", DefaultGrabbers);
         set => PlayerPrefs.SetInt("Dev_Grabbers", Mathf.Clamp(value, 0, 6));
     }
+
+    public static int MonsterBudgetPercent
+    {
+        get => PlayerPrefs.GetInt("Dev_MonsterBudget", DefaultMonsterBudgetPercent);
+        set => PlayerPrefs.SetInt("Dev_MonsterBudget", Mathf.Clamp(value, 0, 300));
+    }
+
+    public static float SprintSpeed => WalkSpeed * SprintMultiplier;
 
     public static int Turrets
     {
@@ -180,6 +189,7 @@ public static class DevSettings
         Spiders = DefaultSpiders;
         Meatballs = DefaultMeatballs;
         Grabbers = DefaultGrabbers;
+        MonsterBudgetPercent = DefaultMonsterBudgetPercent;
         CaveBrightness = DefaultCaveBrightness;
         PlayerPrefs.Save();
     }

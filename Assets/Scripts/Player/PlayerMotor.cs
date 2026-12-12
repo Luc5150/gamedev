@@ -5,8 +5,8 @@ using UnityEngine;
 public class PlayerMotor : MonoBehaviour
 {
     [SerializeField] private PlayerInputReader input;
-    [SerializeField] private float runSpeed = 6.5f;
-    [SerializeField] private float sprintSpeed = 10f;
+    [SerializeField] private float runSpeed = 5.2f;
+    [SerializeField] private float sprintSpeed = 7.8f;
     [SerializeField] private float groundAcceleration = 80f;
     [SerializeField] private float airAcceleration = 30f;
     [SerializeField] private float jumpHeight = 1.5f;
@@ -94,6 +94,7 @@ public class PlayerMotor : MonoBehaviour
     public static readonly List<PlayerMotor> All = new List<PlayerMotor>();
 
     public float RunSpeed => runSpeed;
+    public float SprintSpeed => sprintSpeed > 0.5f ? sprintSpeed : DevSettings.SprintSpeed;
     public bool GravityFlipped => gravityFlipTimer > 0f;
     public float GravityFlipLeft => gravityFlipTimer;
 

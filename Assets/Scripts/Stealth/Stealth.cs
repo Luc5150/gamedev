@@ -87,12 +87,16 @@ public static class Stealth
         return false;
     }
 
+    public static event System.Action<Vector3, float> NoiseMade;
+
     public static void MakeNoise(Vector3 position, float radius)
     {
         if (!Net.IsServer || radius <= 0.1f)
         {
             return;
         }
+
+        NoiseMade?.Invoke(position, radius);
 
         float now = UnityEngine.Time.time;
         for (int i = noises.Count - 1; i >= 0; i--)

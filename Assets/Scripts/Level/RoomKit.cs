@@ -259,6 +259,8 @@ public partial class CavernLayout
             BuildRoomParts(room, random);
         }
 
+        BuildMergeHalls(random);
+
         BuildRail();
         BuildRoutePoints();
         ConnectDoorways(random);
@@ -557,7 +559,136 @@ public partial class CavernLayout
             room.Forward = random.Next(4);
         }
 
+        MergeSideCaves(side, random);
         LinkMaze(side, random);
+    }
+
+    private static bool CanMerge(KitRoom room)
+    {
+        return room != null && !room.IsRoute && room.Template != RoomTemplate.BoulderChase && room.Template != RoomTemplate.AbyssRoom && room.Template != RoomTemplate.Geode && room.Template != RoomTemplate.CrossTunnel;
+    }
+
+    private void MergeSideCaves(List<KitRoom> side, System.Random random)
+    {
+        List<KitRoom> order = new List<KitRoom>(side);
+        Shuffle(order, random);
+        HashSet<KitRoom> used = new HashSet<KitRoom>();
+        int target = Mathf.Max(2, Mathf.RoundToInt(side.Count * 0.6f));
+        int merged = 0;
+        foreach (KitRoom room in order)
+        {
+            if (merged >= target || used.Contains(room) || !CanMerge(room))
+            {
+                continue;
+            }
+
+            List<KitRoom> group = new List<KitRoom> { room };
+            int size = random.Next(100) < 40 ? 3 : 2;
+            while (group.Count < size)
+            {
+                KitRoom grow = group[group.Count - 1];
+                List<int> directions = new List<int> { 0, 1, 2, 3 };
+                Shuffle(directions, random);
+                KitRoom found = null;
+                int foundDirection = -1;
+                foreach (int direction in directions)
+                {
+                    KitRoom other = Neighbour(grow, direction);
+                    if (!CanMerge(other) || used.Contains(other) || group.Contains(other) || Mathf.Abs(other.Floor - room.Floor) > 10f)
+                    {
+                        continue;
+                    }
+
+                    found = other;
+                    foundDirection = direction;
+                    break;
+                }
+
+                if (found == null)
+                {
+                    break;
+                }
+
+                grow.Merged.Add(found);
+                found.Merged.Add(grow);
+                grow.Doors[foundDirection] = true;
+                found.Doors[(foundDirection + 2) % 4] = true;
+                group.Add(found);
+            }
+
+            if (group.Count < 2)
+            {
+                continue;
+            }
+
+            float floor = 0f;
+            foreach (KitRoom member in group)
+            {
+                floor += member.Floor;
+                used.Add(member);
+            }
+
+            floor = Mathf.Round(floor / group.Count);
+            foreach (KitRoom member in group)
+            {
+                member.Floor = floor;
+            }
+
+            merged += group.Count;
+        }
+
+        foreach (KitRoom room in order)
+        {
+            for (int direction = 0; direction < 2; direction++)
+            {
+                KitRoom other = Neighbour(room, direction);
+                if (!CanMerge(room) || !CanMerge(other) || room.Merged.Contains(other) || Mathf.Abs(other.Floor - room.Floor) > MaxLinkRise || random.Next(100) >= 70)
+                {
+                    continue;
+                }
+
+                room.Wide.Add(other);
+                other.Wide.Add(room);
+                room.Doors[direction] = true;
+                other.Doors[direction + 2] = true;
+            }
+        }
+    }
+
+    private void BuildMergeHalls(System.Random random)
+    {
+        foreach (KitRoom room in Rooms)
+        {
+            foreach (KitRoom other in room.Merged)
+            {
+                if (other.Column < room.Column || (other.Column == room.Column && other.Row < room.Row) || room.Parts.Count == 0)
+                {
+                    continue;
+                }
+
+                Vector2 middle = (room.Center + other.Center) * 0.5f;
+                Vector2 axis = other.Center - room.Center;
+                CavernChamber hall = new CavernChamber
+                {
+                    Id = Chambers.Count,
+                    Kind = room.Parts[0].Kind,
+                    Shape = CavernShape.Oval,
+                    Center = middle,
+                    HalfX = Range(random, 16f, 18f),
+                    HalfZ = Range(random, 9.5f, 12f),
+                    Yaw = Mathf.Atan2(axis.y, axis.x),
+                    Floor = room.Floor,
+                    EdgeHeight = 6f,
+                    DomeHeight = Range(random, 11f, 15f),
+                    PhaseA = Range(random, 0f, Mathf.PI * 2f),
+                    PhaseB = Range(random, 0f, Mathf.PI * 2f),
+                    Room = room
+                };
+                hall.Radius = Mathf.Max(hall.HalfX, hall.HalfZ);
+                Chambers.Add(hall);
+                room.Parts.Add(hall);
+            }
+        }
     }
 
     private KitRoom Neighbour(KitRoom room, int direction)
@@ -675,6 +806,27 @@ public partial class CavernLayout
         foreach (KitRoom room in side)
         {
             group[room] = room.Template == RoomTemplate.BoulderChase ? 0 : next++;
+        }
+
+        bool joined = true;
+        while (joined)
+        {
+            joined = false;
+            foreach (KitRoom room in side)
+            {
+                List<KitRoom> open = new List<KitRoom>(room.Merged);
+                open.AddRange(room.Wide);
+                foreach (KitRoom other in open)
+                {
+                    int low = Mathf.Min(group[room], group[other]);
+                    if (group[room] != low || group[other] != low)
+                    {
+                        group[room] = low;
+                        group[other] = low;
+                        joined = true;
+                    }
+                }
+            }
         }
 
         List<MazeLink> links = new List<MazeLink>();
@@ -1144,7 +1296,7 @@ public partial class CavernLayout
                     continue;
                 }
 
-                if (room == CrossRoom || other == CrossRoom)
+                if (room == CrossRoom || other == CrossRoom || room.Merged.Contains(other))
                 {
                     continue;
                 }
@@ -1167,12 +1319,13 @@ public partial class CavernLayout
 
     private void AddDoorway(KitRoom a, KitRoom b, System.Random random)
     {
+        bool wide = a.Wide.Contains(b);
         CavernTunnel tunnel = new CavernTunnel
         {
             From = IsChamberRoom(a) ? a.Parts[0].Id : -1,
             To = IsChamberRoom(b) ? b.Parts[0].Id : -1,
-            Width = Range(random, 4.2f, 5.6f),
-            Headroom = Range(random, 3.8f, 5f),
+            Width = wide ? Range(random, 13f, 17f) : Range(random, 4.2f, 5.6f),
+            Headroom = wide ? Range(random, 7f, 9f) : Range(random, 3.8f, 5f),
             FloorFrom = a.Floor,
             FloorTo = b.Floor
         };
@@ -1180,7 +1333,7 @@ public partial class CavernLayout
         Vector2 start = DoorAnchor(a, b.Center);
         Vector2 end = DoorAnchor(b, a.Center);
         Vector2 across = new Vector2(-(end - start).y, (end - start).x).normalized;
-        float bend = Range(random, -3f, 3f);
+        float bend = wide ? Range(random, -1f, 1f) : Range(random, -3f, 3f);
         const int samples = 16;
         float total = 0f;
         for (int i = 0; i <= samples; i++)

@@ -7,7 +7,7 @@ public class BoulderChase : MonoBehaviour
     private const float Radius = 1.75f;
     private const float DropTime = 0.7f;
     private const float WarnTime = 0.9f;
-    private const float TopSpeed = 8.5f;
+    private const float TopSpeed = 7f;
     private const float Acceleration = 4.5f;
 
     private static readonly List<BoulderChase> all = new List<BoulderChase>();

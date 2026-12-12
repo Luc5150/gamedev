@@ -37,6 +37,7 @@ public class BruteEnemy : NetworkBehaviour
             chaser.IdlePitch = 0.6f;
             chaser.ConfigureSenses(50f, 0.8f, 1.3f);
             chaser.SetSpeedFractions(0.8f, 1.05f);
+            chaser.SetHuntFraction(0.8f);
         }
     }
 

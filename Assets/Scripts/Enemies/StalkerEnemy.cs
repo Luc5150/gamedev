@@ -21,7 +21,6 @@ public class StalkerEnemy : MonoBehaviour, IEnemyGoal
     [SerializeField] private float shadowSpeedFraction = 0.6f;
     [SerializeField] private float catchUpSpeedFraction = 1.1f;
     [SerializeField] private float boltSpeedFraction = 3.4f;
-    [SerializeField] private float approachSpeedFraction = 1.5f;
     [SerializeField] private float dragSpeedFraction = 0.85f;
     [SerializeField] private float shadowDistance = 20f;
     [SerializeField] private float viewDistance = 70f;
@@ -56,6 +55,7 @@ public class StalkerEnemy : MonoBehaviour, IEnemyGoal
         chaser = GetComponent<EnemyChaser>();
         health = GetComponent<EnemyHealth>();
         networkObject = GetComponent<NetworkObject>();
+        playerSpeed = DevSettings.SprintSpeed * 0.82f;
         if (chaser != null)
         {
             chaser.GoalOverride = this;
@@ -404,7 +404,7 @@ public class StalkerEnemy : MonoBehaviour, IEnemyGoal
         }
 
         goal = target.transform.position - target.transform.forward * 1.2f;
-        speed = playerSpeed * approachSpeedFraction;
+        speed = target.SprintSpeed * 0.97f;
         return true;
     }
 

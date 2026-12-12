@@ -3,7 +3,7 @@ using UnityEngine;
 public class MechAnimator : MonoBehaviour
 {
     private const float StrideLength = 1.7f;
-    private const float WalkSpeedForFullSwing = 6.5f;
+    private const float WalkSpeedForFullSwing = 5.2f;
     private const float LegSwing = 32f;
     private const float ArmSwing = 26f;
     private const float PoseBlend = 12f;
