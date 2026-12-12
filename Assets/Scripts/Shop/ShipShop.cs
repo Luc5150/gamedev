@@ -143,7 +143,7 @@ public class ShipShop : MonoBehaviour
         if (gear != null)
         {
             UpgradeRow(net, true, gear.LegsLevel, "Legs: run faster");
-            UpgradeRow(net, false, gear.ArmsLevel, "Arms: carry more and throw harder");
+            UpgradeRow(net, false, gear.ArmsLevel, "Arms: carry more, throw harder, lift heavy loot alone");
         }
 
         GUILayout.Space(8f);

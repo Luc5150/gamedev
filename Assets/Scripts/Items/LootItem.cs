@@ -24,6 +24,7 @@ public class LootItem : MonoBehaviour
     public Vector3 NetPosition { get; set; }
     public Quaternion NetRotation { get; set; }
     public bool WasAwake { get; set; }
+    public float LoneTimer { get; set; }
     public float LastClank { get; set; }
     public float LastThrown { get; set; } = -10f;
     public bool IsHeld => HolderId != NoHolder;
@@ -226,6 +227,64 @@ public class LootItem : MonoBehaviour
                 GameObject vein2 = Prims.Box(visual, "Vein", new Vector3(-0.3f, -0.1f, 0.25f), new Vector3(0.4f, 0.35f, 0.4f), ore);
                 vein2.transform.localRotation = Quaternion.Euler(-10f, 50f, 20f);
                 AddGlow(OreColor, 4.5f, 1.4f);
+                break;
+            }
+            case ItemKind.MoonMushroom:
+            {
+                Color cap = new Color(0.55f, 0.95f, 0.85f);
+                Prims.Tube(visual, "Stem", Vector3.zero, new Vector3(0.1f, 0.12f, 0.1f), RuntimeMaterials.Lit(new Color(0.85f, 0.85f, 0.78f), "Item_MushStem"));
+                Prims.Box(visual, "Cap", new Vector3(0f, 0.14f, 0f), new Vector3(0.32f, 0.1f, 0.32f), RuntimeMaterials.Glow(cap, "Item_MushCap", 1.6f));
+                AddGlow(cap, 2.2f, 0.8f);
+                break;
+            }
+            case ItemKind.MeteorShard:
+            {
+                Material dark = RuntimeMaterials.Lit(new Color(0.2f, 0.18f, 0.2f), "Item_Meteor");
+                Material hot = RuntimeMaterials.Glow(new Color(1f, 0.45f, 0.15f), "Item_MeteorHot", 1.8f);
+                GameObject rock = Prims.Box(visual, "Rock", Vector3.zero, new Vector3(0.5f, 0.38f, 0.42f), dark);
+                rock.transform.localRotation = Quaternion.Euler(12f, 25f, 8f);
+                GameObject crack = Prims.Box(visual, "Crack", new Vector3(0f, 0.05f, 0f), new Vector3(0.52f, 0.06f, 0.2f), hot);
+                crack.transform.localRotation = Quaternion.Euler(12f, 25f, 8f);
+                AddGlow(new Color(1f, 0.45f, 0.15f), 2.5f, 1f);
+                break;
+            }
+            case ItemKind.AlienIdol:
+            {
+                Material jade = RuntimeMaterials.Lit(new Color(0.25f, 0.6f, 0.45f), "Item_Idol");
+                Material glowEye = RuntimeMaterials.Glow(new Color(1f, 0.3f, 0.9f), "Item_IdolEye", 3f);
+                Prims.Box(visual, "Base", new Vector3(0f, -0.2f, 0f), new Vector3(0.4f, 0.12f, 0.4f), jade);
+                Prims.Box(visual, "Body", new Vector3(0f, 0.02f, 0f), new Vector3(0.26f, 0.34f, 0.22f), jade);
+                Prims.Box(visual, "Head", new Vector3(0f, 0.3f, 0f), new Vector3(0.34f, 0.24f, 0.28f), jade);
+                Prims.Box(visual, "Eye", new Vector3(0f, 0.32f, 0.145f), new Vector3(0.12f, 0.08f, 0.02f), glowEye);
+                AddGlow(new Color(1f, 0.3f, 0.9f), 2.5f, 0.9f);
+                break;
+            }
+            case ItemKind.FossilSkull:
+            {
+                Material bone = RuntimeMaterials.Lit(new Color(0.86f, 0.82f, 0.7f), "Item_Bone");
+                Material socket = RuntimeMaterials.Lit(new Color(0.1f, 0.08f, 0.06f), "Item_BoneDark");
+                Prims.Box(visual, "Skull", Vector3.zero, new Vector3(1.1f, 0.75f, 0.9f), bone);
+                Prims.Box(visual, "Snout", new Vector3(0f, -0.12f, 0.6f), new Vector3(0.7f, 0.45f, 0.5f), bone);
+                Prims.Box(visual, "SocketL", new Vector3(-0.28f, 0.1f, 0.46f), new Vector3(0.2f, 0.18f, 0.04f), socket);
+                Prims.Box(visual, "SocketR", new Vector3(0.28f, 0.1f, 0.46f), new Vector3(0.2f, 0.18f, 0.04f), socket);
+                GameObject hornL = Prims.Box(visual, "Horn", new Vector3(-0.45f, 0.45f, 0f), new Vector3(0.14f, 0.45f, 0.14f), bone);
+                hornL.transform.localRotation = Quaternion.Euler(0f, 0f, 25f);
+                GameObject hornR = Prims.Box(visual, "Horn", new Vector3(0.45f, 0.45f, 0f), new Vector3(0.14f, 0.45f, 0.14f), bone);
+                hornR.transform.localRotation = Quaternion.Euler(0f, 0f, -25f);
+                break;
+            }
+            case ItemKind.AncientEngine:
+            {
+                Material metal = RuntimeMaterials.Lit(new Color(0.38f, 0.36f, 0.33f), "Item_EngineMetal");
+                Material rust = RuntimeMaterials.Lit(new Color(0.5f, 0.27f, 0.12f), "Item_EngineRust");
+                Color core = new Color(0.3f, 0.8f, 1f);
+                Prims.Box(visual, "Block", Vector3.zero, new Vector3(1.2f, 0.7f, 0.8f), metal);
+                Prims.Tube(visual, "Cylinder", new Vector3(-0.3f, 0.5f, 0f), new Vector3(0.3f, 0.2f, 0.3f), rust);
+                Prims.Tube(visual, "Cylinder", new Vector3(0.3f, 0.5f, 0f), new Vector3(0.3f, 0.2f, 0.3f), rust);
+                Prims.Box(visual, "Core", new Vector3(0f, 0f, 0.41f), new Vector3(0.4f, 0.3f, 0.04f), RuntimeMaterials.Glow(core, "Item_EngineCore", 2.5f));
+                Prims.Box(visual, "Handle", new Vector3(0.66f, 0.1f, 0f), new Vector3(0.1f, 0.12f, 0.6f), rust);
+                Prims.Box(visual, "Handle", new Vector3(-0.66f, 0.1f, 0f), new Vector3(0.1f, 0.12f, 0.6f), rust);
+                AddGlow(core, 3f, 1.2f);
                 break;
             }
             case ItemKind.GravityPearl:

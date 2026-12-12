@@ -486,7 +486,7 @@ public class PlayerMotor : MonoBehaviour
         }
 
         float lying = gettingUp ? 1f - Mathf.Clamp01(getUpTimer / GetUpTime) : Mathf.Clamp01(knockTimer / 0.25f);
-        KnockLying = knockedDown ? lying : 0f;
+        KnockLying = knockedDown && (mechBody == null || !mechBody.IsPancaked) ? lying : 0f;
         UpdateCamera(deltaTime);
 
         if (grounded && verticalVelocity < 0f)
@@ -851,7 +851,7 @@ public class PlayerMotor : MonoBehaviour
         }
 
         Vector3 local = cameraRoot.localPosition;
-        float wanted = knockedDown && !gettingUp ? KnockedCameraHeight : sliding ? slideCameraHeight : crouching ? crouchCameraHeight : standCameraHeight;
+        float wanted = mechBody != null && mechBody.IsPancaked ? 0.35f : knockedDown && !gettingUp ? KnockedCameraHeight : sliding ? slideCameraHeight : crouching ? crouchCameraHeight : standCameraHeight;
         local.y = Mathf.MoveTowards(local.y, wanted, (knockedDown ? 8f : 6f) * deltaTime);
         cameraRoot.localPosition = local;
     }

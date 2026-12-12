@@ -8,12 +8,17 @@ public class BruteEnemy : NetworkBehaviour
     [SerializeField] private float windUp = 0.8f;
     [SerializeField] private float recover = 0.7f;
     [SerializeField] private float launch = 19f;
+    [SerializeField] private float lungeRange = 10f;
+    [SerializeField] private float lungeStep = 2.4f;
+    [SerializeField] private float lungeStepTime = 0.11f;
+    [SerializeField] private float lungePause = 0.07f;
 
     private EnemyChaser chaser;
     private EnemyHealth health;
     private Transform clubPivot;
     private bool swinging;
     private float cooldown;
+    private float lungeCooldown;
 
     private void Awake()
     {
@@ -31,6 +36,7 @@ public class BruteEnemy : NetworkBehaviour
             chaser.IdleSound = "growl";
             chaser.IdlePitch = 0.6f;
             chaser.ConfigureSenses(50f, 0.8f, 1.3f);
+            chaser.SetSpeedFractions(0.8f, 1.05f);
         }
     }
 
@@ -41,6 +47,7 @@ public class BruteEnemy : NetworkBehaviour
             return;
         }
 
+        lungeCooldown -= Time.deltaTime;
         if (cooldown > 0f)
         {
             cooldown -= Time.deltaTime;
@@ -55,9 +62,89 @@ public class BruteEnemy : NetworkBehaviour
 
         Vector3 offset = target.transform.position - transform.position;
         offset.y = 0f;
-        if (offset.magnitude <= swingRange)
+        float distance = offset.magnitude;
+        if (distance <= swingRange)
         {
             StartCoroutine(Swing(target));
+        }
+        else if (lungeCooldown <= 0f && distance <= lungeRange && Mathf.Abs(target.transform.position.y - transform.position.y) < 2.5f)
+        {
+            StartCoroutine(Lunge(target));
+        }
+    }
+
+    private IEnumerator Lunge(PlayerMotor target)
+    {
+        swinging = true;
+        lungeCooldown = 3.5f;
+        chaser.BeginScripted();
+        for (int step = 0; step < 3; step++)
+        {
+            if (target == null || (health != null && health.IsDead))
+            {
+                break;
+            }
+
+            Vector3 toTarget = target.transform.position - transform.position;
+            toTarget.y = 0f;
+            float remaining = toTarget.magnitude - swingRange * 0.6f;
+            if (remaining <= 0.2f)
+            {
+                break;
+            }
+
+            Vector3 direction = toTarget.normalized;
+            transform.rotation = Quaternion.LookRotation(direction);
+            float stepLength = Mathf.Min(lungeStep, remaining);
+            if (Physics.SphereCast(transform.position + Vector3.up * 1.6f, 0.8f, direction, out RaycastHit wall, stepLength + 0.6f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && wall.collider.GetComponentInParent<PlayerHealth>() == null && !wall.collider.transform.IsChildOf(transform))
+            {
+                stepLength = Mathf.Max(0f, wall.distance - 0.6f);
+            }
+
+            StompRpc(step);
+            Vector3 from = transform.position;
+            Vector3 to = from + direction * stepLength;
+            if (Physics.Raycast(to + Vector3.up * 2f, Vector3.down, out RaycastHit ground, 5f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                to.y = ground.point.y;
+            }
+            else
+            {
+                break;
+            }
+
+            float timer = 0f;
+            while (timer < lungeStepTime)
+            {
+                timer += Time.deltaTime;
+                float t = Mathf.Clamp01(timer / lungeStepTime);
+                transform.position = Vector3.Lerp(from, to, t) + Vector3.up * Mathf.Sin(t * Mathf.PI) * 0.35f;
+                yield return null;
+            }
+
+            transform.position = to;
+            Stealth.MakeNoise(transform.position, 14f);
+            yield return new WaitForSeconds(lungePause);
+        }
+
+        chaser.EndScripted();
+        if (health == null || !health.IsDead)
+        {
+            yield return Swing(target);
+        }
+        else
+        {
+            swinging = false;
+        }
+    }
+
+    [Rpc(SendTo.Everyone)]
+    private void StompRpc(int step)
+    {
+        SynthSounds.PlayMonsterAt("thud", transform.position, 0.9f, 0.55f + step * 0.08f, 35f);
+        if (PlayerNetwork.Local != null && Vector3.Distance(PlayerNetwork.Local.transform.position, transform.position) < 14f)
+        {
+            HazardFx.Shake(0.35f, 0.12f);
         }
     }
 

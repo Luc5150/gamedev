@@ -20,23 +20,31 @@ public class TurretProjectile : MonoBehaviour
 
     public static void Launch(Vector3 position, Vector3 velocity, Transform owner, int damage, Material material, int volleyKey)
     {
-        GameObject shell = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        shell.name = "Rivet";
+        GameObject shell = new GameObject("Rivet");
         shell.transform.position = position;
-        shell.transform.rotation = Quaternion.LookRotation(velocity.sqrMagnitude > 0.01f ? velocity : Vector3.forward) * Quaternion.Euler(90f, 0f, 0f);
-        shell.transform.localScale = new Vector3(0.12f, 0.3f, 0.12f);
-        Destroy(shell.GetComponent<Collider>());
-        if (material != null)
+        shell.transform.rotation = Quaternion.LookRotation(velocity.sqrMagnitude > 0.01f ? velocity : Vector3.forward);
+        Material steel = RuntimeMaterials.Lit(new Color(0.62f, 0.63f, 0.66f), "RivetSteel");
+        Material capMetal = RuntimeMaterials.Lit(new Color(0.42f, 0.43f, 0.46f), "RivetCap");
+        GameObject shaft = Prims.Tube(shell.transform, "Shaft", new Vector3(0f, 0f, 0.05f), new Vector3(0.09f, 0.14f, 0.09f), steel);
+        shaft.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        GameObject cap = Prims.Tube(shell.transform, "Head", new Vector3(0f, 0f, -0.1f), new Vector3(0.22f, 0.035f, 0.22f), capMetal);
+        cap.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        foreach (Collider part in shell.GetComponentsInChildren<Collider>())
         {
-            shell.GetComponent<Renderer>().sharedMaterial = material;
+            Destroy(part);
         }
 
-        Light glow = shell.AddComponent<Light>();
-        glow.type = LightType.Point;
-        glow.color = new Color(1f, 0.25f, 0.15f);
-        glow.range = 3f;
-        glow.intensity = 2f;
-        glow.shadows = LightShadows.None;
+        foreach (Renderer part in shell.GetComponentsInChildren<Renderer>())
+        {
+            part.renderingLayerMask = uint.MaxValue;
+        }
+
+        TrailRenderer trail = shell.AddComponent<TrailRenderer>();
+        trail.time = 0.06f;
+        trail.startWidth = 0.05f;
+        trail.endWidth = 0f;
+        trail.sharedMaterial = steel;
+        trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
         TurretProjectile projectile = shell.AddComponent<TurretProjectile>();
         projectile.velocity = velocity;
@@ -86,13 +94,7 @@ public class TurretProjectile : MonoBehaviour
             Collider struck = nearest.Value.collider;
             if (struck.GetComponentInParent<PlayerHealth>() == null && struck.GetComponentInParent<EnemyHealth>() == null)
             {
-                transform.position = nearest.Value.point - step.normalized * 0.12f;
-                Light glow = GetComponent<Light>();
-                if (glow != null)
-                {
-                    glow.intensity = 0.6f;
-                    glow.range = 1.2f;
-                }
+                transform.position = nearest.Value.point - step.normalized * 0.05f;
 
                 enabled = false;
                 Destroy(gameObject, 15f);
@@ -139,6 +141,11 @@ public class TurretProjectile : MonoBehaviour
             }
 
             player.TakeHit(damage);
+            Turret turret = owner != null ? owner.GetComponent<Turret>() : null;
+            if (turret != null)
+            {
+                turret.IgnorePlayer(player);
+            }
         }
 
         if (player.IsDown || player.IsGhost)

@@ -35,6 +35,8 @@ public class SlimeEnemy : NetworkBehaviour, IEnemyGoal
     private void Awake()
     {
         health = GetComponent<EnemyHealth>();
+        patrolSpeed = Mathf.Max(patrolSpeed, 4.6f);
+        alertPatrolSpeed = Mathf.Max(alertPatrolSpeed, 6.8f);
         EnemyChaser chaser = GetComponent<EnemyChaser>();
         if (chaser != null)
         {
@@ -80,7 +82,12 @@ public class SlimeEnemy : NetworkBehaviour, IEnemyGoal
 
         if (patrol == null || patrol.Count == 0)
         {
-            patrol = FacilityGenerator.Instance != null ? FacilityGenerator.Instance.PatrolLoop(transform.position.y) : null;
+            patrol = EnemyRoam.Tour(transform.position, 6);
+            if (patrol.Count == 0 && FacilityGenerator.Instance != null)
+            {
+                patrol = FacilityGenerator.Instance.PatrolLoop(transform.position.y);
+            }
+
             if (patrol == null || patrol.Count == 0)
             {
                 return false;
@@ -94,7 +101,7 @@ public class SlimeEnemy : NetworkBehaviour, IEnemyGoal
                 }
             }
 
-            patrolIndex = (ClosestPoint() + 1) % patrol.Count;
+            patrolIndex = 0;
             stuckCheckPosition = transform.position;
             stuckTimer = 0f;
         }
@@ -111,11 +118,22 @@ public class SlimeEnemy : NetworkBehaviour, IEnemyGoal
             {
                 patrolIndex = (patrolIndex + 1) % patrol.Count;
             }
+
+            if (barelyMoved && patrolIndex == 0)
+            {
+                patrol = null;
+                return false;
+            }
         }
 
         if (offset.magnitude <= waypointReach)
         {
-            patrolIndex = (patrolIndex + 1) % patrol.Count;
+            patrolIndex++;
+            if (patrolIndex >= patrol.Count)
+            {
+                patrol = null;
+                return false;
+            }
         }
 
         goal = patrol[patrolIndex];

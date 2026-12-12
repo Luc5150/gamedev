@@ -230,6 +230,7 @@ public class ItemNet : NetworkBehaviour
 
         BlowPendingLures();
         ServerBeams();
+        ServerCheckTeamLifts(deltaTime);
         if (litDynamite.Count > 0)
         {
             foreach (LootItem stick in litDynamite)
@@ -399,12 +400,91 @@ public class ItemNet : NetworkBehaviour
 
         if (!carry.CanTake(item.Def.Weight))
         {
-            carry.DenyRpc(1);
-            return;
+            PlayerCarry helper = TeamLifter(carry, item.transform.position, TeamLiftReach);
+            if (helper == null || !carry.CanTakeWithHelp(item.Def.Weight, helper))
+            {
+                carry.DenyRpc(item.Def.Weight > carry.Capacity - carry.HeldWeight() ? (byte)2 : (byte)1);
+                return;
+            }
+
+            helper.DenyRpc(3);
         }
 
+        item.LoneTimer = 0f;
         item.LastHolderId = carry.NetworkObjectId;
         HeldRpc(id, carry.NetworkObjectId);
+    }
+
+    public const float TeamLiftReach = 3.5f;
+    private const float TeamLiftKeep = 4.5f;
+    private const float TeamLiftGrace = 1.5f;
+    private readonly List<LootItem> loneDrops = new List<LootItem>();
+
+    public static PlayerCarry TeamLifter(PlayerCarry holder, Vector3 near, float range)
+    {
+        foreach (PlayerMotor motor in PlayerMotor.All)
+        {
+            if (motor == null || motor.IsGhost)
+            {
+                continue;
+            }
+
+            PlayerCarry other = motor.GetComponent<PlayerCarry>();
+            if (other == null || other == holder || !other.CanAct || other.IsCarryingPlayer || other.OverCapacity)
+            {
+                continue;
+            }
+
+            if (Vector3.Distance(other.transform.position, near) <= range)
+            {
+                return other;
+            }
+        }
+
+        return null;
+    }
+
+    private void ServerCheckTeamLifts(float deltaTime)
+    {
+        loneDrops.Clear();
+        foreach (LootItem item in items.Values)
+        {
+            if (item == null || !item.IsHeld)
+            {
+                continue;
+            }
+
+            PlayerCarry holder = HolderOf(item);
+            if (holder == null || !holder.OverCapacity || item.Def.Weight <= holder.Capacity * 0.5f)
+            {
+                item.LoneTimer = 0f;
+                continue;
+            }
+
+            if (TeamLifter(holder, holder.transform.position, TeamLiftKeep) != null)
+            {
+                item.LoneTimer = 0f;
+                continue;
+            }
+
+            item.LoneTimer += deltaTime;
+            if (item.LoneTimer >= TeamLiftGrace)
+            {
+                loneDrops.Add(item);
+            }
+        }
+
+        foreach (LootItem item in loneDrops)
+        {
+            PlayerCarry holder = HolderOf(item);
+            item.LoneTimer = 0f;
+            if (holder != null)
+            {
+                holder.DenyRpc(4);
+                Vector3 spot = holder.transform.position + holder.transform.forward * 1.1f + Vector3.up * 0.9f;
+                ReleasedRpc(item.Id, spot, item.transform.rotation, Vector3.down, false);
+            }
+        }
     }
 
     [Rpc(SendTo.Everyone)]

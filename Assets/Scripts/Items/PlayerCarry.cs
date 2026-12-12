@@ -194,11 +194,20 @@ public class PlayerCarry : NetworkBehaviour
         return total;
     }
 
+    public float Capacity => gear != null ? gear.CarryCapacity : 40f;
+
     public bool CanTake(float weight)
     {
-        float capacity = gear != null ? gear.CarryCapacity : 40f;
-        return heldIds.Count < ItemCatalog.Slots && HeldWeight() + weight <= capacity + 0.01f && !IsCarryingPlayer;
+        return heldIds.Count < ItemCatalog.Slots && HeldWeight() + weight <= Capacity + 0.01f && !IsCarryingPlayer;
     }
+
+    public bool CanTakeWithHelp(float weight, PlayerCarry helper)
+    {
+        float spare = helper != null ? Mathf.Max(0f, helper.Capacity - helper.HeldWeight()) : 0f;
+        return heldIds.Count < ItemCatalog.Slots && HeldWeight() + weight <= Capacity + spare + 0.01f && !IsCarryingPlayer;
+    }
+
+    public bool OverCapacity => HeldWeight() > Capacity + 0.01f;
 
     public LootItem ActiveItem()
     {
@@ -544,7 +553,11 @@ public class PlayerCarry : NetworkBehaviour
     [Rpc(SendTo.Owner)]
     public void DenyRpc(byte reason)
     {
-        denyText = reason == 1 ? "Too heavy or hands full. Upgrade arms in the ship shop to carry more." : "Can't do that right now.";
+        denyText = reason == 1 ? "Too heavy or hands full. Upgrade arms in the ship shop to carry more."
+            : reason == 2 ? "Too heavy for one mech! Get a teammate right next to you to lift it together, or upgrade arms in the ship shop."
+            : reason == 3 ? "You're helping a teammate lift something heavy. Stay close to them!"
+            : reason == 4 ? "Your helper walked away, so you dropped it."
+            : "Can't do that right now.";
         denyTimer = 2.5f;
     }
 
@@ -773,6 +786,10 @@ public class PlayerCarry : NetworkBehaviour
                 }
 
                 string value = item.Def.Loot ? "  (" + Mathf.RoundToInt(item.Def.Weight) + " kg of mass)" : string.Empty;
+                if (item.Def.Weight > Capacity - HeldWeight() + 0.01f && item.Def.Loot)
+                {
+                    value += "  TWO-MECH LIFT: a teammate must stand next to you";
+                }
                 prompt = "E: pick up " + ItemCatalog.Describe(item.Kind, item.Id) + value;
                 if (interact && ItemNet.Instance != null)
                 {

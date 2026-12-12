@@ -14,7 +14,7 @@ public class MeatballEnemy : NetworkBehaviour
 
     [SerializeField] private float lockRange = 22f;
     [SerializeField] private float windUpTime = 1.3f;
-    [SerializeField] private float rollSpeed = 13f;
+    [SerializeField] private float rollSpeed = 21f;
     [SerializeField] private float rollRadius = 0.85f;
     [SerializeField] private float maxRoll = 45f;
 
@@ -36,6 +36,7 @@ public class MeatballEnemy : NetworkBehaviour
         chaser = GetComponent<EnemyChaser>();
         health = GetComponent<EnemyHealth>();
         ball = transform.Find("Ball");
+        rollSpeed = Mathf.Max(rollSpeed, 21f);
         EnemyContactDamage contact = GetComponent<EnemyContactDamage>();
         if (contact != null)
         {
@@ -99,6 +100,7 @@ public class MeatballEnemy : NetworkBehaviour
 
         float deltaTime = Time.deltaTime;
         timer -= deltaTime;
+        chaser.SpeedScale = chaser.Chasing || chaser.State == EnemyChaser.StateSearch ? 1.25f : 0.6f;
         switch (mode)
         {
             case Mode.Idle:

@@ -257,36 +257,31 @@ public static class ProceduralFacilityBuilder
         Rigidbody body = stalker.AddComponent<Rigidbody>();
         body.mass = 1f;
 
-        GameObject visual = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-        visual.name = "Body";
-        visual.transform.SetParent(stalker.transform, false);
-        visual.transform.localPosition = new Vector3(0f, 1.3f, 0f);
-        visual.transform.localScale = new Vector3(0.6f, 1.3f, 0.6f);
-        Object.DestroyImmediate(visual.GetComponent<Collider>());
-        Renderer bodyRenderer = visual.GetComponent<Renderer>();
-        bodyRenderer.sharedMaterial = GreyboxMaterials.GetOrCreate("StalkerDark", new Color(0.12f, 0.1f, 0.16f), bodyRenderer);
-
-        foreach (float side in new[] { -0.12f, 0.12f })
+        Color dark = new Color(0.12f, 0.1f, 0.16f);
+        Color eyes = new Color(1f, 0.9f, 0.2f);
+        Transform root = stalker.transform;
+        Transform torso = Pivot("Torso", root, new Vector3(0f, 1.5f, 0f));
+        Renderer bodyRenderer = Shape(PrimitiveType.Cube, "Chest", torso, new Vector3(0f, 0.24f, 0f), new Vector3(0.5f, 0.45f, 0.28f), Quaternion.identity, "StalkerDark", dark);
+        Shape(PrimitiveType.Cube, "Neck", torso, new Vector3(0f, 0.53f, 0f), new Vector3(0.09f, 0.14f, 0.09f), Quaternion.identity, "StalkerDark", dark);
+        Shape(PrimitiveType.Cube, "Head", torso, new Vector3(0f, 0.88f, 0.03f), new Vector3(0.26f, 0.58f, 0.3f), Quaternion.Euler(8f, 0f, 0f), "StalkerDark", dark);
+        foreach (float side in new[] { -0.07f, 0.07f })
         {
-            GameObject eye = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            eye.name = "Eye";
-            eye.transform.SetParent(stalker.transform, false);
-            eye.transform.localPosition = new Vector3(side, 2.25f, 0.27f);
-            eye.transform.localScale = new Vector3(0.1f, 0.05f, 0.05f);
-            Object.DestroyImmediate(eye.GetComponent<Collider>());
-            Renderer eyeRenderer = eye.GetComponent<Renderer>();
-            eyeRenderer.sharedMaterial = GreyboxMaterials.GetOrCreate("StalkerEyesYellow", new Color(1f, 0.9f, 0.2f), eyeRenderer);
+            Shape(PrimitiveType.Cube, "Eye", torso, new Vector3(side, 0.98f, 0.2f), new Vector3(0.07f, 0.04f, 0.04f), Quaternion.identity, "StalkerEyesYellow", eyes);
         }
 
-        foreach (float side in new[] { -0.4f, 0.4f })
+        foreach (float side in new[] { -1f, 1f })
         {
-            GameObject arm = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            arm.name = "Arm";
-            arm.transform.SetParent(stalker.transform, false);
-            arm.transform.localPosition = new Vector3(side, 1.3f, 0.1f);
-            arm.transform.localScale = new Vector3(0.12f, 1.4f, 0.12f);
-            Object.DestroyImmediate(arm.GetComponent<Collider>());
-            arm.GetComponent<Renderer>().sharedMaterial = bodyRenderer.sharedMaterial;
+            string tag = side < 0f ? "L" : "R";
+            Transform hip = Pivot("LegPivot" + tag, root, new Vector3(side * 0.14f, 1.5f, 0f));
+            Shape(PrimitiveType.Cube, "Thigh", hip, new Vector3(0f, -0.37f, 0f), new Vector3(0.13f, 0.76f, 0.13f), Quaternion.identity, "StalkerDark", dark);
+            Transform knee = Pivot("KneePivot" + tag, hip, new Vector3(0f, -0.75f, 0f));
+            Shape(PrimitiveType.Cube, "Shin", knee, new Vector3(0f, -0.35f, 0f), new Vector3(0.11f, 0.7f, 0.11f), Quaternion.identity, "StalkerDark", dark);
+            Shape(PrimitiveType.Cube, "Foot", knee, new Vector3(0f, -0.72f, 0.07f), new Vector3(0.14f, 0.06f, 0.3f), Quaternion.identity, "StalkerDark", dark);
+            Transform shoulder = Pivot("ArmPivot" + tag, torso, new Vector3(side * 0.31f, 0.44f, 0f));
+            Shape(PrimitiveType.Cube, "UpperArm", shoulder, new Vector3(0f, -0.3f, 0f), new Vector3(0.09f, 0.62f, 0.09f), Quaternion.identity, "StalkerDark", dark);
+            Transform elbow = Pivot("ElbowPivot" + tag, shoulder, new Vector3(0f, -0.6f, 0f));
+            Shape(PrimitiveType.Cube, "Forearm", elbow, new Vector3(0f, -0.3f, 0f), new Vector3(0.08f, 0.62f, 0.08f), Quaternion.identity, "StalkerDark", dark);
+            Shape(PrimitiveType.Cube, "Hand", elbow, new Vector3(0f, -0.68f, 0.02f), new Vector3(0.1f, 0.2f, 0.06f), Quaternion.identity, "StalkerDark", dark);
         }
 
         stalker.AddComponent<EnemyChaser>();
@@ -324,6 +319,14 @@ public static class ProceduralFacilityBuilder
         return enemy;
     }
 
+    private static Transform Pivot(string name, Transform parent, Vector3 position)
+    {
+        Transform pivot = new GameObject(name).transform;
+        pivot.SetParent(parent, false);
+        pivot.localPosition = position;
+        return pivot;
+    }
+
     private static Renderer Shape(PrimitiveType type, string name, Transform parent, Vector3 position, Vector3 scale, Quaternion rotation, string materialName, Color color)
     {
         GameObject part = GameObject.CreatePrimitive(type);
@@ -359,13 +362,38 @@ public static class ProceduralFacilityBuilder
     {
         GameObject brute = StartEnemy("Brute", 3.2f, 0.9f, 4f);
         Color skin = new Color(0.45f, 0.32f, 0.22f);
-        Renderer body = Shape(PrimitiveType.Capsule, "Body", brute.transform, new Vector3(0f, 1.6f, 0f), new Vector3(1.8f, 1.6f, 1.4f), Quaternion.identity, "BruteSkin", skin);
-        Shape(PrimitiveType.Cube, "Brow", brute.transform, new Vector3(0f, 2.75f, 0.62f), new Vector3(0.9f, 0.18f, 0.2f), Quaternion.identity, "BruteDark", new Color(0.12f, 0.08f, 0.06f));
+        Color hide = new Color(0.3f, 0.22f, 0.15f);
+        Color club = new Color(0.32f, 0.22f, 0.12f);
+        Transform root = brute.transform;
+        Transform torso = Pivot("Torso", root, new Vector3(0f, 1.25f, 0f));
+        torso.localRotation = Quaternion.Euler(14f, 0f, 0f);
+        Renderer body = Shape(PrimitiveType.Cube, "Belly", torso, new Vector3(0f, 0.42f, 0f), new Vector3(1.45f, 0.85f, 1.1f), Quaternion.identity, "BruteSkin", skin);
+        Shape(PrimitiveType.Cube, "Chest", torso, new Vector3(0f, 1.12f, 0.08f), new Vector3(1.85f, 0.8f, 1.2f), Quaternion.identity, "BruteSkin", skin);
+        Shape(PrimitiveType.Cube, "Loincloth", torso, new Vector3(0f, 0.05f, 0.1f), new Vector3(1.5f, 0.35f, 1.15f), Quaternion.identity, "BruteHide", hide);
+        Shape(PrimitiveType.Cube, "Head", torso, new Vector3(0f, 1.68f, 0.5f), new Vector3(0.6f, 0.5f, 0.6f), Quaternion.identity, "BruteSkin", skin);
+        Shape(PrimitiveType.Cube, "Brow", torso, new Vector3(0f, 1.84f, 0.8f), new Vector3(0.66f, 0.13f, 0.14f), Quaternion.identity, "BruteDark", new Color(0.12f, 0.08f, 0.06f));
+        Shape(PrimitiveType.Cube, "Jaw", torso, new Vector3(0f, 1.48f, 0.72f), new Vector3(0.52f, 0.2f, 0.3f), Quaternion.identity, "BruteSkin", skin);
+        foreach (float side in new[] { -1f, 1f })
+        {
+            string tag = side < 0f ? "L" : "R";
+            Transform hip = Pivot("LegPivot" + tag, root, new Vector3(side * 0.45f, 1.25f, 0f));
+            Shape(PrimitiveType.Cube, "Thigh", hip, new Vector3(0f, -0.3f, 0f), new Vector3(0.5f, 0.66f, 0.55f), Quaternion.identity, "BruteSkin", skin);
+            Transform knee = Pivot("KneePivot" + tag, hip, new Vector3(0f, -0.6f, 0.04f));
+            Shape(PrimitiveType.Cube, "Shin", knee, new Vector3(0f, -0.28f, 0f), new Vector3(0.42f, 0.56f, 0.45f), Quaternion.identity, "BruteSkin", skin);
+            Shape(PrimitiveType.Cube, "Foot", knee, new Vector3(0f, -0.57f, 0.12f), new Vector3(0.5f, 0.18f, 0.78f), Quaternion.identity, "BruteHide", hide);
+        }
+
+        Transform leftShoulder = Pivot("ArmPivotL", torso, new Vector3(-1.08f, 1.3f, 0.1f));
+        Shape(PrimitiveType.Cube, "UpperArm", leftShoulder, new Vector3(0f, -0.4f, 0f), new Vector3(0.42f, 0.82f, 0.42f), Quaternion.identity, "BruteSkin", skin);
+        Transform leftElbow = Pivot("ElbowPivotL", leftShoulder, new Vector3(0f, -0.8f, 0f));
+        Shape(PrimitiveType.Cube, "Forearm", leftElbow, new Vector3(0f, -0.4f, 0f), new Vector3(0.46f, 0.8f, 0.46f), Quaternion.identity, "BruteSkin", skin);
+        Shape(PrimitiveType.Cube, "Fist", leftElbow, new Vector3(0f, -0.92f, 0f), new Vector3(0.52f, 0.42f, 0.52f), Quaternion.identity, "BruteSkin", skin);
         GameObject pivot = new GameObject("ClubPivot");
         pivot.transform.SetParent(brute.transform, false);
-        pivot.transform.localPosition = new Vector3(0.95f, 2.1f, 0.2f);
-        Shape(PrimitiveType.Cylinder, "Club", pivot.transform, new Vector3(0f, -0.2f, 1.1f), new Vector3(0.35f, 1.1f, 0.35f), Quaternion.Euler(90f, 0f, 0f), "BruteClub", new Color(0.32f, 0.22f, 0.12f));
-        Shape(PrimitiveType.Sphere, "ClubHead", pivot.transform, new Vector3(0f, -0.2f, 2.1f), new Vector3(0.75f, 0.75f, 0.75f), Quaternion.identity, "BruteClub", new Color(0.32f, 0.22f, 0.12f));
+        pivot.transform.localPosition = new Vector3(1.05f, 2.35f, 0.25f);
+        Shape(PrimitiveType.Cube, "ArmR", pivot.transform, new Vector3(0f, -0.25f, 0.45f), new Vector3(0.45f, 0.45f, 1.0f), Quaternion.identity, "BruteSkin", skin);
+        Shape(PrimitiveType.Cube, "Club", pivot.transform, new Vector3(0f, -0.25f, 1.45f), new Vector3(0.32f, 0.32f, 1.2f), Quaternion.identity, "BruteClub", club);
+        Shape(PrimitiveType.Cube, "ClubHead", pivot.transform, new Vector3(0f, -0.25f, 2.25f), new Vector3(0.7f, 0.7f, 0.7f), Quaternion.Euler(0f, 0f, 45f), "BruteClub", club);
         brute.AddComponent<BruteEnemy>();
         return FinishEnemy(brute, body, 40, 5, 0.55f, 0.8f, "Assets/Prefabs/Brute.prefab");
     }

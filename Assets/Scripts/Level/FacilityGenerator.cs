@@ -42,7 +42,9 @@ public class FacilityGenerator : MonoBehaviour
     [SerializeField] private Material crystalMaterial;
 
     private static readonly Vector3 StartSpotCenter = new Vector3(0f, 0.05f, -7f);
-    private static readonly Color CaveAmbient = new Color(0.2f, 0.2f, 0.26f);
+    private static readonly Color CaveAmbient = new Color(0.04f, 0.04f, 0.055f);
+    private static readonly Color CaveFog = new Color(0.01f, 0.01f, 0.015f);
+    private const float CaveFogDensity = 0.03f;
     private static readonly Color[] CrystalColors =
     {
         new Color(0.3f, 0.95f, 1f),
@@ -214,6 +216,7 @@ public class FacilityGenerator : MonoBehaviour
         ReserveTrainCorridor();
         ReserveRifts();
         ReserveSpots();
+        CollectRoamPoints();
         BuildBridges();
         BuildLedges();
         BuildSeals();
@@ -957,6 +960,35 @@ public class FacilityGenerator : MonoBehaviour
         }
     }
 
+    private void CollectRoamPoints()
+    {
+        EnemyRoam.Clear();
+        foreach (CavernChamber chamber in Layout.Chambers)
+        {
+            if (chamber.Kind == CavernChamberKind.Mouth || chamber.Kind == CavernChamberKind.Sinkhole || NearStation(chamber.Center, 12f))
+            {
+                continue;
+            }
+
+            EnemyRoam.Add(chamber.FloorPoint(chamber.Center));
+        }
+
+        foreach (CavernTunnel tunnel in Layout.Tunnels)
+        {
+            if (tunnel.Cliff || tunnel.Rift || tunnel.Length < 8f)
+            {
+                continue;
+            }
+
+            float middle = tunnel.Length * 0.5f;
+            Vector2 point = tunnel.PointAt(middle);
+            if (!NearStation(point, 25f))
+            {
+                EnemyRoam.Add(new Vector3(point.x, tunnel.FloorAt(middle), point.y));
+            }
+        }
+    }
+
     private void ReserveTrainCorridor()
     {
         foreach (List<CavernTunnel> group in new[] { Layout.RailLegs, Layout.CrossLegs })
@@ -1655,7 +1687,8 @@ public class FacilityGenerator : MonoBehaviour
             }
 
             bool deep = Layout.IsDeep(chamber.Center);
-            int count = deep ? 1 : (chamber.Kind == CavernChamberKind.Hollow ? 3 : 2);
+            bool sideCave = chamber.Room != null && !chamber.Room.IsRoute;
+            int count = chamber.Kind == CavernChamberKind.Hollow ? 2 : (deep || (sideCave && decorRandom.Next(3) == 0) ? 0 : 1);
             for (int i = 0; i < count; i++)
             {
                 float angle = RandomRange(0f, Mathf.PI * 2f);
@@ -1667,7 +1700,7 @@ public class FacilityGenerator : MonoBehaviour
 
         foreach (CavernTunnel leg in Layout.RailLegs)
         {
-            for (float s = 15f; s < leg.Length - 10f; s += 32f)
+            for (float s = 15f; s < leg.Length - 10f; s += 48f)
             {
                 Vector2 spot = leg.PointAt(s);
                 if (!Layout.IsDeep(spot) || decorRandom.Next(2) == 0)
@@ -1703,7 +1736,7 @@ public class FacilityGenerator : MonoBehaviour
         Prims.Box(root.transform, "Housing", new Vector3(0f, 0.1f, 0f), new Vector3(0.5f, 0.12f, 0.5f), housing);
         Prims.Ball(root.transform, "Bulb", new Vector3(0f, -0.05f, 0f), new Vector3(0.26f, 0.2f, 0.26f), bulb);
         Prims.SetLayers(root.transform, CaveLightLayer);
-        AddLight(lamp + Vector3.down * 0.3f, color, 15f, flicker ? 1.6f : 2.4f);
+        AddLight(lamp + Vector3.down * 0.3f, color, 11f, flicker ? 1f : 1.6f);
         if (flicker)
         {
             caveLights[caveLights.Count - 1].gameObject.AddComponent<FlickerLight>();
@@ -1728,6 +1761,11 @@ public class FacilityGenerator : MonoBehaviour
         caveLightBase.Add(intensity);
     }
 
+    private bool savedFog;
+    private Color savedFogColor;
+    private FogMode savedFogMode;
+    private float savedFogDensity;
+
     private void SaveAmbient()
     {
         if (ambientSaved)
@@ -1738,6 +1776,10 @@ public class FacilityGenerator : MonoBehaviour
         savedAmbientMode = RenderSettings.ambientMode;
         savedAmbientLight = RenderSettings.ambientLight;
         savedAmbientIntensity = RenderSettings.ambientIntensity;
+        savedFog = RenderSettings.fog;
+        savedFogColor = RenderSettings.fogColor;
+        savedFogMode = RenderSettings.fogMode;
+        savedFogDensity = RenderSettings.fogDensity;
         ambientSaved = true;
     }
 
@@ -1751,6 +1793,10 @@ public class FacilityGenerator : MonoBehaviour
         RenderSettings.ambientMode = savedAmbientMode;
         RenderSettings.ambientLight = savedAmbientLight;
         RenderSettings.ambientIntensity = savedAmbientIntensity;
+        RenderSettings.fog = savedFog;
+        RenderSettings.fogColor = savedFogColor;
+        RenderSettings.fogMode = savedFogMode;
+        RenderSettings.fogDensity = savedFogDensity;
         ambientSaved = false;
     }
 
@@ -1759,6 +1805,10 @@ public class FacilityGenerator : MonoBehaviour
         appliedBrightness = brightness;
         RenderSettings.ambientMode = AmbientMode.Flat;
         RenderSettings.ambientLight = CaveAmbient * brightness;
+        RenderSettings.fog = true;
+        RenderSettings.fogMode = FogMode.Exponential;
+        RenderSettings.fogColor = CaveFog * brightness;
+        RenderSettings.fogDensity = CaveFogDensity / Mathf.Max(0.3f, brightness);
         for (int i = 0; i < caveLights.Count; i++)
         {
             if (caveLights[i] != null)

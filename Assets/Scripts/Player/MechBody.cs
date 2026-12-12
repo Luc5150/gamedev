@@ -173,7 +173,11 @@ public class MechBody : NetworkBehaviour
         Quaternion localRotation = Quaternion.identity;
         bool down = health != null && health.IsDown;
         Vector3 knock = knockDirection.Value;
-        if (down)
+        if (pancakeTimer > 0f && !down)
+        {
+            localPosition = Vector3.zero;
+        }
+        else if (down)
         {
             localRotation = Quaternion.Euler(90f, 0f, 0f);
             localPosition = new Vector3(0f, 0.45f, -1f);
@@ -205,11 +209,11 @@ public class MechBody : NetworkBehaviour
         {
             pancakeTimer -= Time.deltaTime;
             float flat = Mathf.Clamp01(pancakeTimer / 0.6f);
-            squash = Vector3.Lerp(Vector3.one, new Vector3(1.45f, 0.16f, 1.45f), flat);
+            squash = Vector3.Lerp(Vector3.one, new Vector3(1.6f, 0.12f, 1.6f), flat);
         }
 
         mechRoot.localScale = Vector3.Lerp(mechRoot.localScale, squash, pancakeTimer > 0f ? 0.6f : blend);
-        UpdatePlank(down ? Vector3.zero : knock);
+        UpdatePlank(down || pancakeTimer > 0f ? Vector3.zero : knock);
     }
 
     private float pancakeTimer;

@@ -440,6 +440,21 @@ public partial class CavernLayout
         return RoomTemplate.BoulderField;
     }
 
+    private const float MaxLinkRise = 12f;
+
+    private struct MazeLink
+    {
+        public KitRoom A;
+        public KitRoom B;
+        public int Direction;
+        public float Weight;
+    }
+
+    private static bool CanLinkRoute(KitRoom room)
+    {
+        return room != null && room.IsRoute && room.Template != RoomTemplate.Station && room.Template != RoomTemplate.Dome && room.Template != RoomTemplate.RiftCrossing;
+    }
+
     private void PlaceSideRooms(System.Random random)
     {
         KitRoom crossSouth = RoomAt(1, RowA);
@@ -464,233 +479,279 @@ public partial class CavernLayout
             RoomTemplate.Gallery, RoomTemplate.SpireCave
         };
 
-        List<int> columns = new List<int>();
-        for (int column = 2; column < GridColumns - 1; column++)
+        List<Vector2Int> cells = new List<Vector2Int>();
+        for (int row = 0; row < GridRows; row++)
         {
-            columns.Add(column);
+            for (int column = 0; column < GridColumns; column++)
+            {
+                if (!Free(column, row) || (row == MiddleRow && column == 0))
+                {
+                    continue;
+                }
+
+                cells.Add(new Vector2Int(column, row));
+            }
         }
 
-        Shuffle(columns, random);
-        int count = Mathf.Min(columns.Count, 3 + random.Next(2));
-        for (int i = 0; i < count; i++)
+        Shuffle(cells, random);
+        List<KitRoom> side = new List<KitRoom>();
+        for (int i = 0; i < cells.Count; i++)
         {
-            int column = columns[i];
-            KitRoom south = RoomAt(column, RowA);
-            KitRoom north = RoomAt(column, RowB);
-            bool canSouth = south != null && south.Template != RoomTemplate.RiftCrossing;
-            bool canNorth = north != null && north.Template != RoomTemplate.RiftCrossing;
-            int roll = random.Next(100);
-            bool toSouth = canSouth && (roll < 40 || roll >= 70 || !canNorth);
-            bool toNorth = canNorth && (roll >= 40 || !canSouth);
-            RoomTemplate template = TakeTemplate(pool, random, true);
-            if (toSouth && toNorth && (template == RoomTemplate.BoulderChase || Mathf.Abs(south.Floor - north.Floor) > 7f))
-            {
-                if (random.Next(2) == 0)
-                {
-                    toNorth = false;
-                }
-                else
-                {
-                    toSouth = false;
-                }
-            }
-
-            if (!toSouth && !toNorth)
-            {
-                continue;
-            }
-
-            float baseFloor = toSouth && toNorth ? (south.Floor + north.Floor) * 0.5f : (toSouth ? south.Floor : north.Floor);
-            float[] offsets = template == RoomTemplate.BoulderChase ? new[] { 2f, 4f } : (toSouth && toNorth ? new[] { -2f, 0f, 2f } : new[] { -6f, -3f, 0f, 3f, 6f });
-            float floor = baseFloor + offsets[random.Next(offsets.Length)] + (template == RoomTemplate.Geode ? -3f : 0f);
-
+            Vector2Int cell = cells[i];
             KitRoom room = new KitRoom
             {
-                Column = column,
-                Row = MiddleRow,
-                Center = CellCenter(column, MiddleRow),
-                Floor = floor,
-                Template = template
+                Column = cell.x,
+                Row = cell.y,
+                Center = CellCenter(cell.x, cell.y),
+                Floor = float.NaN,
+                Template = RoomTemplate.BoulderField
             };
-
-            room.Doors[3] = toSouth;
-            room.Doors[1] = toNorth;
-            if (toSouth)
-            {
-                south.Doors[1] = true;
-            }
-
-            if (toNorth)
-            {
-                north.Doors[3] = true;
-            }
-
-            room.Forward = toSouth ? 1 : 3;
-            if (template != RoomTemplate.AbyssRoom && template != RoomTemplate.BoulderChase && random.Next(2) == 0)
-            {
-                room.Forward = random.Next(4);
-            }
-
             AddRoom(room);
+            side.Add(room);
         }
 
-        for (int column = 0; column < GridColumns - 1; column++)
+        AssignSideFloors(side, random);
+        foreach (KitRoom room in side)
         {
-            KitRoom a = RoomAt(column, MiddleRow);
-            KitRoom b = RoomAt(column + 1, MiddleRow);
-            if (a == null || b == null || a == CrossRoom || b == CrossRoom || a.IsRoute || b.IsRoute || a.Template == RoomTemplate.BoulderChase || b.Template == RoomTemplate.BoulderChase || random.Next(2) == 0)
+            int chaseDoor = ChaseDoor(room);
+            bool allowChase = chaseDoor >= 0 && room.Floor >= NeighbourFloor(room, chaseDoor) - 1f;
+            room.Template = TakeTemplate(pool, random, allowChase);
+            if (room.Template == RoomTemplate.BoulderChase)
             {
+                KitRoom arm = Neighbour(room, chaseDoor);
+                room.Floor = arm.Floor + (random.Next(2) == 0 ? 2f : 4f);
+                room.Forward = (chaseDoor + 2) % 4;
+                room.Doors[chaseDoor] = true;
+                arm.Doors[(chaseDoor + 2) % 4] = true;
                 continue;
             }
 
-            a.Doors[0] = true;
-            b.Doors[2] = true;
-            bool aLinked = a.Doors[1] || a.Doors[3];
-            if (aLinked && random.Next(100) < 65)
+            if (room.Template == RoomTemplate.Geode)
             {
-                UnlinkArms(b);
+                room.Floor -= 3f;
             }
+
+            room.Forward = random.Next(4);
         }
 
-        PlaceOuterRow(0, RowA, 1, pool, random);
-        PlaceOuterRow(GridRows - 1, RowB, 3, pool, random);
+        LinkMaze(side, random);
     }
 
-    private void UnlinkArms(KitRoom room)
+    private KitRoom Neighbour(KitRoom room, int direction)
     {
-        foreach (int direction in new[] { 1, 3 })
+        Vector2Int step = Vector2Int.RoundToInt(DirectionVector(direction));
+        return RoomAt(room.Column + step.x, room.Row + step.y);
+    }
+
+    private float NeighbourFloor(KitRoom room, int direction)
+    {
+        KitRoom other = Neighbour(room, direction);
+        return other != null ? other.Floor : room.Floor;
+    }
+
+    private int ChaseDoor(KitRoom room)
+    {
+        int found = -1;
+        for (int direction = 0; direction < 4; direction++)
         {
-            if (!room.Doors[direction])
+            KitRoom other = Neighbour(room, direction);
+            if (other == null)
             {
                 continue;
             }
 
-            Vector2Int step = Vector2Int.RoundToInt(DirectionVector(direction));
-            KitRoom arm = RoomAt(room.Column + step.x, room.Row + step.y);
-            room.Doors[direction] = false;
-            if (arm != null)
+            if (!CanLinkRoute(other) || Mathf.Abs(other.Floor - room.Floor) > 4f)
             {
-                arm.Doors[(direction + 2) % 4] = false;
+                return -1;
+            }
+
+            if (found >= 0)
+            {
+                return -1;
+            }
+
+            found = direction;
+        }
+
+        return found;
+    }
+
+    private void AssignSideFloors(List<KitRoom> side, System.Random random)
+    {
+        float[] offsets = { -6f, -3f, 0f, 3f, 6f };
+        List<float> routeFloors = new List<float>();
+        for (int pass = 0; pass < 8; pass++)
+        {
+            bool changed = false;
+            foreach (KitRoom room in side)
+            {
+                if (!float.IsNaN(room.Floor))
+                {
+                    continue;
+                }
+
+                float sum = 0f;
+                int count = 0;
+                routeFloors.Clear();
+                int routeCount = 0;
+                for (int direction = 0; direction < 4; direction++)
+                {
+                    KitRoom other = Neighbour(room, direction);
+                    if (other == null || other == CrossRoom || float.IsNaN(other.Floor))
+                    {
+                        continue;
+                    }
+
+                    if (other.IsRoute)
+                    {
+                        routeFloors.Add(other.Floor);
+                        routeCount++;
+                    }
+
+                    sum += other.Floor;
+                    count++;
+                }
+
+                if (count == 0)
+                {
+                    continue;
+                }
+
+                float baseFloor = routeCount > 0 ? routeFloors[random.Next(routeCount)] : sum / count;
+                room.Floor = baseFloor + offsets[random.Next(offsets.Length)];
+                changed = true;
+            }
+
+            if (!changed)
+            {
+                break;
+            }
+        }
+
+        foreach (KitRoom room in side)
+        {
+            if (float.IsNaN(room.Floor))
+            {
+                room.Floor = Route.Count > 0 ? Route[Route.Count / 2].Floor : 0f;
             }
         }
     }
 
-    private void PlaceOuterRow(int row, int armRow, int doorToArm, List<RoomTemplate> pool, System.Random random)
+    private void LinkMaze(List<KitRoom> side, System.Random random)
     {
-        List<int> columns = new List<int>();
-        for (int column = 0; column < GridColumns; column++)
+        Dictionary<KitRoom, int> group = new Dictionary<KitRoom, int>();
+        int next = 1;
+        foreach (KitRoom room in Rooms)
         {
-            columns.Add(column);
-        }
-
-        bool[] chosen = new bool[GridColumns];
-        int runs = 1 + random.Next(2);
-        for (int r = 0; r < runs; r++)
-        {
-            int length = 2 + random.Next(3);
-            int first = random.Next(GridColumns - length + 1);
-            for (int c = first; c < first + length; c++)
+            if (room.IsRoute || room == CrossRoom)
             {
-                chosen[c] = true;
+                group[room] = 0;
             }
         }
 
-        for (int c = 0; c < GridColumns; c++)
+        foreach (KitRoom room in side)
         {
-            if (chosen[c] && !Free(c, row))
-            {
-                chosen[c] = false;
-            }
+            group[room] = room.Template == RoomTemplate.BoulderChase ? 0 : next++;
         }
 
-        int[] armPick = new int[GridColumns];
-        for (int c = 0; c < GridColumns; c++)
+        List<MazeLink> links = new List<MazeLink>();
+        foreach (KitRoom room in side)
         {
-            armPick[c] = -1;
-        }
-
-        for (int c = 0; c < GridColumns; c++)
-        {
-            if (!chosen[c] || (c > 0 && chosen[c - 1]))
+            if (room.Template == RoomTemplate.BoulderChase)
             {
                 continue;
             }
 
-            int end = c;
-            while (end + 1 < GridColumns && chosen[end + 1])
+            for (int direction = 0; direction < 4; direction++)
             {
-                end++;
-            }
+                KitRoom other = Neighbour(room, direction);
+                if (other == null || other == CrossRoom || other.Template == RoomTemplate.BoulderChase)
+                {
+                    continue;
+                }
 
-            int pick = random.Next(2) == 0 ? c : end;
-            for (int k = c; k <= end; k++)
-            {
-                armPick[k] = pick;
+                bool otherSide = !other.IsRoute;
+                if (otherSide && direction >= 2)
+                {
+                    continue;
+                }
+
+                if (!otherSide && !CanLinkRoute(other))
+                {
+                    continue;
+                }
+
+                float rise = Mathf.Abs(room.Floor - other.Floor);
+                links.Add(new MazeLink
+                {
+                    A = room,
+                    B = other,
+                    Direction = direction,
+                    Weight = (float)random.NextDouble() + rise * 0.06f + (otherSide ? 0f : 0.35f) + (rise > MaxLinkRise ? 100f : 0f)
+                });
             }
         }
 
-        KitRoom previous = null;
-        for (int column = 0; column < GridColumns; column++)
+        links.Sort((x, y) => x.Weight.CompareTo(y.Weight));
+        List<MazeLink> spare = new List<MazeLink>();
+        foreach (MazeLink link in links)
         {
-            if (!chosen[column])
+            int ga = group[link.A];
+            int gb = group[link.B];
+            if (ga == gb)
             {
-                previous = null;
+                if (link.Weight < 100f)
+                {
+                    spare.Add(link);
+                }
+
                 continue;
             }
 
-            KitRoom arm = RoomAt(column, armRow);
-            if (arm == null || !Free(column, row))
+            OpenLink(link);
+            int from = Mathf.Max(ga, gb);
+            int to = Mathf.Min(ga, gb);
+            List<KitRoom> keys = new List<KitRoom>(group.Keys);
+            foreach (KitRoom key in keys)
             {
-                previous = null;
-                continue;
+                if (group[key] == from)
+                {
+                    group[key] = to;
+                }
             }
-
-            bool chaseAllowed = previous == null && (column == GridColumns - 1 || !chosen[column + 1]);
-            RoomTemplate template = TakeTemplate(pool, random, chaseAllowed);
-            float[] offsets = template == RoomTemplate.BoulderChase ? new[] { 2f, 4f } : new[] { -6f, -3f, 0f, 3f, 6f };
-            KitRoom room = new KitRoom
-            {
-                Column = column,
-                Row = row,
-                Center = CellCenter(column, row),
-                Floor = arm.Floor + offsets[random.Next(offsets.Length)] + (template == RoomTemplate.Geode ? -3f : 0f),
-                Template = template,
-                Forward = (doorToArm + 2) % 4
-            };
-
-            if (template != RoomTemplate.AbyssRoom && template != RoomTemplate.BoulderChase && random.Next(2) == 0)
-            {
-                room.Forward = random.Next(4);
-            }
-
-            bool lastInRun = column == GridColumns - 1 || !chosen[column + 1];
-            bool linkArm = armPick[column] == column;
-            if (arm.Template == RoomTemplate.RiftCrossing && previous != null)
-            {
-                linkArm = false;
-            }
-
-            if (linkArm)
-            {
-                room.Doors[doorToArm] = true;
-                arm.Doors[(doorToArm + 2) % 4] = true;
-            }
-
-            if (previous != null && template != RoomTemplate.BoulderChase && previous.Template != RoomTemplate.BoulderChase)
-            {
-                previous.Doors[0] = true;
-                room.Doors[2] = true;
-            }
-
-            if (!room.Doors[doorToArm] && !room.Doors[2] && lastInRun)
-            {
-                room.Doors[doorToArm] = true;
-                arm.Doors[(doorToArm + 2) % 4] = true;
-            }
-
-            AddRoom(room);
-            previous = template == RoomTemplate.BoulderChase ? null : room;
         }
+
+        Shuffle(spare, random);
+        Dictionary<KitRoom, int> routeLinks = new Dictionary<KitRoom, int>();
+        foreach (MazeLink link in spare)
+        {
+            bool toRoute = link.B.IsRoute;
+            int chance = toRoute ? 45 : 75;
+            if (toRoute)
+            {
+                routeLinks.TryGetValue(link.B, out int used);
+                if (used >= 2)
+                {
+                    chance = 10;
+                }
+            }
+
+            if (random.Next(100) < chance)
+            {
+                OpenLink(link);
+                if (toRoute)
+                {
+                    routeLinks.TryGetValue(link.B, out int used);
+                    routeLinks[link.B] = used + 1;
+                }
+            }
+        }
+    }
+
+    private static void OpenLink(MazeLink link)
+    {
+        link.A.Doors[link.Direction] = true;
+        link.B.Doors[(link.Direction + 2) % 4] = true;
     }
 
     private CavernChamber AddPart(KitRoom room, CavernChamberKind kind, CavernShape shape, Vector2 local, float halfX, float halfZ, float floorOffset, float edge, float dome, System.Random random)

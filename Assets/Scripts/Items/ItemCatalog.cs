@@ -16,7 +16,12 @@ public enum ItemKind : byte
     Boulder,
     GravityPearl,
     Dynamite,
-    KnockbackGun
+    KnockbackGun,
+    MoonMushroom,
+    MeteorShard,
+    AlienIdol,
+    FossilSkull,
+    AncientEngine
 }
 
 public struct ItemDef
@@ -53,6 +58,11 @@ public static class ItemCatalog
             case ItemKind.GravityPearl: return new ItemDef { Name = "Gravity pearl", Value = 2, Weight = 2f, Size = 0.3f, Loot = true };
             case ItemKind.Dynamite: return new ItemDef { Name = "Dynamite", Value = 0, Weight = 1f, Size = 0.3f, ThrowToUse = true };
             case ItemKind.KnockbackGun: return new ItemDef { Name = "Knockback gun", Value = 0, Weight = 2f, Size = 0.4f, UseInHand = true };
+            case ItemKind.MoonMushroom: return new ItemDef { Name = "Moon mushroom", Value = 4, Weight = 4f, Size = 0.35f, Loot = true };
+            case ItemKind.MeteorShard: return new ItemDef { Name = "Meteor shard", Value = 14, Weight = 14f, Size = 0.55f, Loot = true };
+            case ItemKind.AlienIdol: return new ItemDef { Name = "Alien idol", Value = 25, Weight = 25f, Size = 0.6f, Loot = true };
+            case ItemKind.FossilSkull: return new ItemDef { Name = "Giant fossil skull", Value = 70, Weight = 70f, Size = 1.3f, Loot = true };
+            case ItemKind.AncientEngine: return new ItemDef { Name = "Ancient engine", Value = 95, Weight = 95f, Size = 1.4f, Loot = true };
             default: return new ItemDef { Name = "Thing", Value = 0, Weight = 1f, Size = 0.3f };
         }
     }

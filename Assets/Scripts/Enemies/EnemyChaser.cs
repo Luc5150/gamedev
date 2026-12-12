@@ -48,6 +48,10 @@ public class EnemyChaser : NetworkBehaviour
     private float lastHeardCheck;
     private float idleSoundTimer;
     private bool homeSet;
+    private int localHops;
+    private bool roamingLeg;
+
+    public bool Roams { get; set; } = true;
 
     public byte State => aiState.Value;
     public PlayerMotor Target => target;
@@ -116,6 +120,11 @@ public class EnemyChaser : NetworkBehaviour
     {
         body = GetComponent<Rigidbody>();
         health = GetComponent<EnemyHealth>();
+        if (GetComponent<EnemyWalkAnim>() == null)
+        {
+            gameObject.AddComponent<EnemyWalkAnim>();
+        }
+
         networkTransform = GetComponent<NetworkTransform>();
         body.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
         body.interpolation = RigidbodyInterpolation.Interpolate;
@@ -475,14 +484,28 @@ public class EnemyChaser : NetworkBehaviour
 
                 break;
             default:
-                if (stateTimer <= 0f || (agent.hasPath && agent.remainingDistance < 1.2f))
+                if (stateTimer <= 0f || (agent.hasPath && !agent.pathPending && agent.remainingDistance < 1.6f))
                 {
-                    stateTimer = Random.Range(4f, 9f);
-                    Vector2 offset = Random.insideUnitCircle * wanderRadius;
-                    if (NavMesh.SamplePosition(home + new Vector3(offset.x, 0f, offset.y), out NavMeshHit spot, 4f, NavMesh.AllAreas))
+                    localHops--;
+                    if (Roams && localHops <= 0 && EnemyRoam.TryPick(transform.position, 30f, out Vector3 far))
                     {
-                        interestPoint = spot.position;
+                        interestPoint = far;
+                        home = far;
+                        localHops = Random.Range(1, 3);
+                        stateTimer = 45f;
+                        roamingLeg = true;
                         repathTimer = 0f;
+                    }
+                    else
+                    {
+                        roamingLeg = false;
+                        stateTimer = Random.Range(4f, 9f);
+                        Vector2 offset = Random.insideUnitCircle * wanderRadius;
+                        if (NavMesh.SamplePosition(home + new Vector3(offset.x, 0f, offset.y), out NavMeshHit spot, 4f, NavMesh.AllAreas))
+                        {
+                            interestPoint = spot.position;
+                            repathTimer = 0f;
+                        }
                     }
                 }
 
@@ -491,7 +514,7 @@ public class EnemyChaser : NetworkBehaviour
                     interestPoint = home;
                 }
 
-                GoTo(interestPoint, CurrentSpeed(null) * 0.4f);
+                GoTo(interestPoint, CurrentSpeed(null) * (roamingLeg ? 0.55f : 0.4f));
                 break;
         }
     }
