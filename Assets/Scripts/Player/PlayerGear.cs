@@ -48,10 +48,8 @@ public class PlayerGear : NetworkBehaviour
         mechRoot = transform.Find("Mech");
         firstPersonCamera = cameraRoot != null ? cameraRoot.GetComponent<Camera>() : null;
         lampAction = new InputAction("Lamp", InputActionType.Button, "<Keyboard>/l");
-        lampAction.AddBinding("<Gamepad>/dpad/down");
         viewAction = new InputAction("View", InputActionType.Button, "<Keyboard>/p");
         viewAction.AddBinding("<Keyboard>/f5");
-        viewAction.AddBinding("<Gamepad>/select");
     }
 
     public override void OnNetworkSpawn()
@@ -171,13 +169,13 @@ public class PlayerGear : NetworkBehaviour
     private void OwnerTick()
     {
         bool focused = Cursor.lockState == CursorLockMode.Locked;
-        if (focused && lampAction.WasPressedThisFrame())
+        if (focused && (lampAction.WasPressedThisFrame() || GamepadInput.Lamp))
         {
             lampOn.Value = !lampOn.Value;
             SynthSounds.PlayAt("click", transform.position + Vector3.up * 1.9f, 0.5f);
         }
 
-        if (focused && viewAction.WasPressedThisFrame())
+        if (focused && (viewAction.WasPressedThisFrame() || GamepadInput.ThirdPerson))
         {
             SetThirdPerson(!thirdPerson);
         }

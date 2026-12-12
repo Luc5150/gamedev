@@ -23,7 +23,6 @@ public class LiftBeam : MonoBehaviour
         carry = GetComponent<PlayerCarry>();
         health = GetComponent<PlayerHealth>();
         beamAction = new InputAction("LiftBeam", InputActionType.Button, "<Keyboard>/b");
-        beamAction.AddBinding("<Gamepad>/leftShoulder");
     }
 
     private void OnEnable()
@@ -68,7 +67,7 @@ public class LiftBeam : MonoBehaviour
         }
 
         bool focused = Cursor.lockState == CursorLockMode.Locked;
-        bool holding = focused && beamAction.IsPressed() && !health.IsDown && (carry == null || carry.CanAct);
+        bool holding = focused && (beamAction.IsPressed() || GamepadInput.LiftBeamHeld) && !health.IsDown && (carry == null || carry.CanAct);
         Transform view = View;
         if (!holding)
         {

@@ -487,9 +487,10 @@ public class NetworkMenu : MonoBehaviour
             director.RequestReturnToHubRpc();
         }
 
-        GUILayout.Label("Click the game to keep playing.");
+        GUILayout.Label("Click the game (or press Start or B on a controller) to keep playing.");
         GUILayout.Space(12f);
         SoundSettings.DrawControls();
+        GamepadInput.DrawControls();
         GUILayout.Space(12f);
         DevScreen.DrawControls();
         GUILayout.EndScrollView();

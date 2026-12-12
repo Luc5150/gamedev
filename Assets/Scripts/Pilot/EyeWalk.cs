@@ -88,7 +88,7 @@ public class EyeWalk : MonoBehaviour
             return;
         }
 
-        bool pressed = Keyboard.current != null && Keyboard.current.oKey.wasPressedThisFrame && !PlayerInputReader.ExtraMenuOpen;
+        bool pressed = ((Keyboard.current != null && Keyboard.current.oKey.wasPressedThisFrame) || GamepadInput.EyeWalk) && !PlayerInputReader.ExtraMenuOpen;
         if (!onFoot)
         {
             if (allowed && pressed)

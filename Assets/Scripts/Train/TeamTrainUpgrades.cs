@@ -40,7 +40,7 @@ public partial class TeamTrain
         }
 
         hornCooldown -= deltaTime;
-        if ((builtUpgrades & UpgradeHorn) == 0 || Keyboard.current == null || !Keyboard.current.jKey.wasPressedThisFrame || PlayerInputReader.ExtraMenuOpen)
+        if ((builtUpgrades & UpgradeHorn) == 0 || !((Keyboard.current != null && Keyboard.current.jKey.wasPressedThisFrame) || GamepadInput.Horn) || PlayerInputReader.ExtraMenuOpen)
         {
             return;
         }
