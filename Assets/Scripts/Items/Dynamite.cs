@@ -13,12 +13,6 @@ public static class Dynamite
         }
 
         Vector3 at = item.transform.position;
-        PlayerStats stats = PlayerStats.For(item.LastHolderId);
-        if (stats != null)
-        {
-            stats.Blasts++;
-        }
-
         net.RemoveRpc(item.Id);
         if (HazardNet.Instance != null)
         {
