@@ -115,7 +115,23 @@ public static class MiningScaffold
         }
 
         Vector3 toCenter = new Vector3(chamber.Center.x - firstPoint.x, 0f, chamber.Center.y - firstPoint.z).normalized;
-        Ramp(holder, firstPoint, (toCenter - firstTangent * 0.6f).normalized, height);
+        Vector3 rampOut = (toCenter - firstTangent * 0.6f).normalized;
+        if (!RampHitsTrack(generator, firstPoint, rampOut, height))
+        {
+            Ramp(holder, firstPoint, rampOut, height);
+        }
+        else if (!RampHitsTrack(generator, firstPoint, -firstTangent, height))
+        {
+            Ramp(holder, firstPoint, -firstTangent, height);
+        }
+        else
+        {
+            Vector3 ladderTop = firstPoint + toCenter * (WalkWidth * 0.5f + 0.15f);
+            if (!generator.InTrainCorridor(new Vector2(ladderTop.x, ladderTop.z), 1.5f))
+            {
+                Ladder(holder, ladderTop, -toCenter, height, chamber.Floor);
+            }
+        }
         Vector3 spot = previous + Vector3.up * 0.4f;
         highSpots.Add(spot);
         return height;
@@ -129,10 +145,15 @@ public static class MiningScaffold
         float middleCeiling = Ceiling(chamber, chamber.Center);
         float bridgeHeight = Mathf.Min(height + 1.5f, middleCeiling - chamber.Floor - 3f);
         bridgeHeight = Mathf.Max(bridgeHeight, height);
-        for (int i = 0; i <= 8; i++)
+        if (generator.InTrainCorridor(a, 2f) || generator.InTrainCorridor(b, 2f))
         {
-            Vector2 point = Vector2.Lerp(a, b, i / 8f);
-            if (generator.InTrainCorridor(point, 1.5f) && bridgeHeight < CavernLayout.RailHeadroom + 1f)
+            return;
+        }
+
+        for (int i = 0; i <= 16; i++)
+        {
+            Vector2 point = Vector2.Lerp(a, b, i / 16f);
+            if (generator.TrainFloorNear(point, 1.5f, out float trackFloor) && chamber.Floor + bridgeHeight < trackFloor + 5.2f)
             {
                 return;
             }
@@ -241,6 +262,28 @@ public static class MiningScaffold
     {
         GameObject post = Prims.Box(holder, "ScaffoldPost", Vector3.zero, new Vector3(0.14f, height, 0.14f), frame, true);
         post.transform.position = bottom + Vector3.up * (height * 0.5f - PlankThickness);
+    }
+
+    private static bool RampHitsTrack(FacilityGenerator generator, Vector3 top, Vector3 outward, float height)
+    {
+        outward.y = 0f;
+        if (outward.sqrMagnitude < 0.01f)
+        {
+            return true;
+        }
+
+        outward.Normalize();
+        float run = height / Mathf.Tan(RampAngle * Mathf.Deg2Rad);
+        for (int i = 0; i <= 8; i++)
+        {
+            Vector3 p = top + outward * (run * i / 8f);
+            if (generator.InTrainCorridor(new Vector2(p.x, p.z), 1.5f))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void Ramp(Transform holder, Vector3 top, Vector3 outward, float height)

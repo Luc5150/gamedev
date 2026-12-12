@@ -402,16 +402,22 @@ public partial class CavernLayout
         if (TrainEvents.FromSeed(Seed) == TrainEventKind.Ravine && !riftUsed[0] && !riftUsed[1])
         {
             int offset = Route.Count - cells.Count;
-            for (int i = 2; i < cells.Count - 2; i++)
+            bool forced = false;
+            for (int pass = 0; pass < 2 && !forced; pass++)
             {
-                KitRoom room = Route[offset + i];
-                int fromEnd = Mathf.Min(i, last - i);
-                bool stopCell = Mathf.Abs(i - stopA) <= 1 || Mathf.Abs(i - stopB) <= 1 || Mathf.Abs(i - DomeIndex) <= 1;
-                bool steep = Mathf.Abs(floors[i - 1] - floors[i]) > 4f || Mathf.Abs(floors[i] - floors[i + 1]) > 4f;
-                if (room.Template == RoomTemplate.Passage && fromEnd >= 3 && !stopCell && !steep)
+                for (int i = 2; i < cells.Count - 2; i++)
                 {
-                    room.Template = RoomTemplate.RiftCrossing;
-                    break;
+                    KitRoom room = Route[offset + i];
+                    int fromEnd = Mathf.Min(i, last - i);
+                    bool stopCell = pass == 0 ? (Mathf.Abs(i - stopA) <= 1 || Mathf.Abs(i - stopB) <= 1 || Mathf.Abs(i - DomeIndex) <= 1) : (i == stopA || i == stopB || Mathf.Abs(i - DomeIndex) <= 1);
+                    float steepLimit = pass == 0 ? 4f : 7f;
+                    bool steep = Mathf.Abs(floors[i - 1] - floors[i]) > steepLimit || Mathf.Abs(floors[i] - floors[i + 1]) > steepLimit;
+                    if (room.Template == RoomTemplate.Passage && fromEnd >= (pass == 0 ? 3 : 2) && !stopCell && !steep)
+                    {
+                        room.Template = RoomTemplate.RiftCrossing;
+                        forced = true;
+                        break;
+                    }
                 }
             }
         }

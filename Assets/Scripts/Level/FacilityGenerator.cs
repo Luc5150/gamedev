@@ -1200,6 +1200,31 @@ public class FacilityGenerator : MonoBehaviour
         SynthSounds.PlayAt("rumble", root.position + Vector3.up * 2f, 1f, 0.9f, 60f);
     }
 
+    public bool TrainFloorNear(Vector2 point, float margin, out float floor)
+    {
+        floor = float.MinValue;
+        bool found = false;
+        foreach (CavernTunnel leg in Layout.RailLegs)
+        {
+            if (leg.DistanceTo(point, out float along) < CavernLayout.RailWidth * 0.5f + margin)
+            {
+                floor = Mathf.Max(floor, leg.FloorAt(along));
+                found = true;
+            }
+        }
+
+        foreach (CavernTunnel leg in Layout.CrossLegs)
+        {
+            if (leg.DistanceTo(point, out float along) < CavernLayout.RailWidth * 0.5f + margin)
+            {
+                floor = Mathf.Max(floor, leg.FloorAt(along));
+                found = true;
+            }
+        }
+
+        return found;
+    }
+
     public bool InTrainCorridor(Vector2 point, float margin)
     {
         foreach (CavernTunnel leg in Layout.RailLegs)

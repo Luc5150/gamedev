@@ -43,6 +43,8 @@ public partial class TeamTrain
 
     private TrainTrack mainTrack;
     private TrainTrack knownTrack;
+    public TrainTrack MainTrack => mainTrack;
+    public TrainTrack KnownTrack => knownTrack;
     private int activeRoute;
     private int localRoute;
     private float junctionMain;
@@ -419,7 +421,10 @@ public partial class TeamTrain
             Vector3 right = mainTrack.FlatRightAt(s);
             Vector3 spot = point + right * 3.4f;
             Quaternion facing = Quaternion.LookRotation(mainTrack.TangentAt(s));
-            GameObject deck = Part(transform, "PassengerPlatform", spot + Vector3.up * 0.3f, new Vector3(2.2f, 0.6f, 7f), platform, true);
+            float deckTop = PlatformTop(mainTrack, s, 3.4f, 1.1f, 3.5f, point.y + 0.6f);
+            spot.y = deckTop - 0.6f;
+            float deckBottom = point.y - 0.4f;
+            GameObject deck = Part(transform, "PassengerPlatform", new Vector3(spot.x, (deckTop + deckBottom) * 0.5f, spot.z), new Vector3(2.2f, deckTop - deckBottom, 7f), platform, true);
             deck.transform.rotation = Quaternion.LookRotation(new Vector3(mainTrack.TangentAt(s).x, 0f, mainTrack.TangentAt(s).z));
             ApplyLayers(deck.transform, FacilityGenerator.CaveLightLayer);
             Passenger passenger = new Passenger { Spot = spot + Vector3.up * 0.6f };
@@ -540,6 +545,30 @@ public partial class TeamTrain
         barrier.Lamp = Part(root.transform, "GateLamp", new Vector3(0f, 4.4f, -0.4f), new Vector3(0.5f, 0.5f, 0.2f), StateMaterial(false), false).GetComponent<Renderer>();
         ApplyLayers(root.transform, FacilityGenerator.CaveLightLayer);
         return barrier;
+    }
+
+    private float PlatformTop(TrainTrack rail, float s, float lateral, float halfLateral, float halfAlong, float wanted)
+    {
+        float top = wanted;
+        if (layout == null)
+        {
+            return top;
+        }
+        for (float a = -halfAlong; a <= halfAlong + 0.01f; a += halfAlong * 0.5f)
+        {
+            Vector3 p = rail.PointAt(Mathf.Clamp(s + a, 0f, rail.Length));
+            Vector3 r = rail.FlatRightAt(Mathf.Clamp(s + a, 0f, rail.Length));
+            foreach (float l in new[] { lateral - halfLateral, lateral, lateral + halfLateral })
+            {
+                Vector3 q = p + r * l;
+                Vector2 flat = new Vector2(q.x, q.z);
+                if (layout.IsOpenAt(flat))
+                {
+                    top = Mathf.Max(top, layout.SampleFloor(flat) + 0.08f);
+                }
+            }
+        }
+        return Mathf.Min(top, wanted + 1.6f);
     }
 
     private void BuildStationPlatform(TrainTrack rail, float centerS, Material platform, Color lampColor)

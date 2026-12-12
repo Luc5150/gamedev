@@ -98,6 +98,16 @@ public static class DevScreen
             DevSettings.TrainEventMode = (DevSettings.TrainEventMode + 1) % eventNames.Length;
         }
 
+        if (GUILayout.Button("Run collision audit (train path + stuck loot, this level)"))
+        {
+            CollisionAudit.Run();
+        }
+
+        if (CollisionAudit.LastSummary.Length > 0)
+        {
+            GUILayout.Label(CollisionAudit.LastSummary);
+        }
+
         string[] lowGravityNames = { "Low-gravity cave: random (1 in 3 levels)", "Low-gravity cave: every level", "Low-gravity cave: never" };
         if (GameFeatures.GravityFeatures && GUILayout.Button(lowGravityNames[DevSettings.LowGravityMode] + " (host, next level)"))
         {
