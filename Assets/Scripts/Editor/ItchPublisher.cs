@@ -25,7 +25,7 @@ public class ItchPublisher : EditorWindow
 
     private void OnEnable()
     {
-        pageUrl = EditorPrefs.GetString(PageKey, "https://squiimbus.itch.io/spacegame");
+        pageUrl = EditorPrefs.GetString(PageKey, string.Empty);
     }
 
     private void OnGUI()
@@ -52,7 +52,7 @@ public class ItchPublisher : EditorWindow
     [MenuItem("Tools/Publish To Itch (Background)")]
     public static void PublishInBackground()
     {
-        string url = EditorPrefs.GetString(PageKey, "https://squiimbus.itch.io/spacegame");
+        string url = EditorPrefs.GetString(PageKey, string.Empty);
         if (!TryParsePage(url, out string target))
         {
             Open();
@@ -156,7 +156,7 @@ public class ItchPublisher : EditorWindow
 
     public static void PublishSaved()
     {
-        Publish(EditorPrefs.GetString(PageKey, "https://squiimbus.itch.io/spacegame"));
+        Publish(EditorPrefs.GetString(PageKey, string.Empty));
     }
 
     private static void Publish(string url)

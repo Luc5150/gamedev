@@ -42,7 +42,7 @@ public class FacilityGenerator : MonoBehaviour
     [SerializeField] private Material crystalMaterial;
 
     private static readonly Vector3 StartSpotCenter = new Vector3(0f, 0.05f, -7f);
-    private static readonly Color CaveAmbient = new Color(0.02f, 0.02f, 0.028f);
+    private static readonly Color CaveAmbient = new Color(0.1f, 0.1f, 0.12f);
     private static readonly Color CaveFog = new Color(0.022f, 0.02f, 0.018f);
     private const float CrystalGlow = 0.3f;
     private static readonly Color[] CrystalColors =
@@ -85,6 +85,7 @@ public class FacilityGenerator : MonoBehaviour
     private AmbientMode savedAmbientMode;
     private Color savedAmbientLight;
     private float savedAmbientIntensity;
+    private float savedReflectionIntensity;
     private float appliedBrightness = -1f;
     private uint decorLayers = CaveLightLayer;
 
@@ -1824,6 +1825,7 @@ public class FacilityGenerator : MonoBehaviour
         savedAmbientMode = RenderSettings.ambientMode;
         savedAmbientLight = RenderSettings.ambientLight;
         savedAmbientIntensity = RenderSettings.ambientIntensity;
+        savedReflectionIntensity = RenderSettings.reflectionIntensity;
         savedFog = RenderSettings.fog;
         savedFogColor = RenderSettings.fogColor;
         savedFogMode = RenderSettings.fogMode;
@@ -1841,6 +1843,7 @@ public class FacilityGenerator : MonoBehaviour
         RenderSettings.ambientMode = savedAmbientMode;
         RenderSettings.ambientLight = savedAmbientLight;
         RenderSettings.ambientIntensity = savedAmbientIntensity;
+        RenderSettings.reflectionIntensity = savedReflectionIntensity;
         RenderSettings.fog = savedFog;
         RenderSettings.fogColor = savedFogColor;
         RenderSettings.fogMode = savedFogMode;
@@ -1853,6 +1856,7 @@ public class FacilityGenerator : MonoBehaviour
         appliedBrightness = brightness;
         RenderSettings.ambientMode = AmbientMode.Flat;
         RenderSettings.ambientLight = CaveAmbient * brightness;
+        RenderSettings.reflectionIntensity = 0f;
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.ExponentialSquared;
         RenderSettings.fogColor = CaveAtmosphere.FogColor(CaveFog, brightness);
