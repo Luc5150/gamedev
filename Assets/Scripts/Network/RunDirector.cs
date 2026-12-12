@@ -10,6 +10,8 @@ public class RunDirector : NetworkBehaviour
     private readonly NetworkVariable<int> bankedScore = new NetworkVariable<int>(0);
     private readonly NetworkVariable<int> vips = new NetworkVariable<int>(0);
     private int appliedSeed;
+    private int eventLevel;
+    private int eventKind;
     private string banner;
     private float bannerTimer;
     private GUIStyle hudStyle;
@@ -74,19 +76,42 @@ public class RunDirector : NetworkBehaviour
             bankedScore.Value = 0;
             vips.Value = 0;
             runLevel.Value = 1;
+            PickRunEvent();
         }
 
         int level = runLevel.Value;
-        int seed = NewSeed(level);
+        int seed = NewSeed(level, EventFor(level));
         Debug.Log("Run " + (RunCounter.Completed + 1) + ", level " + level + " of " + levelsInRun.Value + " started with layout seed " + seed + ".");
         activeSeed.Value = seed;
         BannerRpc("LEVEL " + level + " OF " + levelsInRun.Value);
     }
 
-    private static int NewSeed(int level)
+    private static int NewSeed(int level, int trainEvent)
     {
         int turrets = Mathf.Clamp(DevSettings.Turrets + (DevSettings.Turrets > 0 ? (level - 1) / 2 : 0), 0, 31);
-        return (Random.Range(1, int.MaxValue >> 11) << 11) | (Mathf.Min(level, 15) << 7) | (DevSettings.LowGravityMode << 5) | turrets;
+        return (Random.Range(1, int.MaxValue >> 13) << 13) | ((trainEvent & 3) << 11) | (Mathf.Min(level, 15) << 7) | (DevSettings.LowGravityMode << 5) | turrets;
+    }
+
+    private void PickRunEvent()
+    {
+        eventLevel = Random.value < 0.8f ? Random.Range(1, levelsInRun.Value + 1) : 0;
+        eventKind = Random.Range(1, 4);
+    }
+
+    private int EventFor(int level)
+    {
+        int mode = DevSettings.TrainEventMode;
+        if (mode >= 1 && mode <= 3)
+        {
+            return mode;
+        }
+
+        if (mode == 4)
+        {
+            return 0;
+        }
+
+        return level == eventLevel ? eventKind : 0;
     }
 
     private void SendAwards()
@@ -150,7 +175,7 @@ public class RunDirector : NetworkBehaviour
         }
 
         runLevel.Value++;
-        int seed = NewSeed(runLevel.Value);
+        int seed = NewSeed(runLevel.Value, EventFor(runLevel.Value));
         Debug.Log("Moved on to level " + runLevel.Value + " of " + levelsInRun.Value + " with layout seed " + seed + ".");
         activeSeed.Value = seed;
         BannerRpc("NEXT STATION!  LEVEL " + runLevel.Value + " OF " + levelsInRun.Value + "   VIPs aboard: " + vips.Value + "   Run score " + bankedScore.Value);

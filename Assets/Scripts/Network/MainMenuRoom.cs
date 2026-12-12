@@ -23,6 +23,11 @@ public class MainMenuRoom : MonoBehaviour
     private float pitch;
     private float fallSpeed;
     private int panel = -1;
+    private const float EyeCameraHeight = 0.42f;
+    private Transform eyeBody;
+    private Transform eyeGaze;
+    private bool selfView;
+    private float stride;
     private GUIStyle title;
     private GUIStyle body;
 
@@ -80,18 +85,28 @@ public class MainMenuRoom : MonoBehaviour
 
         Prims.Box(t, "DividerEnd", new Vector3(DoorX[0] - 2.5f, WallHeight * 0.5f, DoorZ + 2.1f), new Vector3(0.3f, WallHeight, 4f), wall, true);
         Prims.PointLight(t, new Vector3(0f, 3.8f, 0f), new Color(1f, 0.95f, 0.9f), 18f, 1.6f);
-        TextMesh hint = Prims.Label(t, "Hint", new Vector3(0f, 2.4f, -RoomHalf + 0.3f), 0.02f, new Color(0.8f, 0.8f, 0.85f), "WASD to walk, mouse to look.\nWalk through a door to pick.");
+        TextMesh hint = Prims.Label(t, "Hint", new Vector3(0f, 2.4f, -RoomHalf + 0.3f), 0.02f, new Color(0.8f, 0.8f, 0.85f), "You are a tiny eyeball. WASD to walk, mouse to look,\nP to see yourself. Walk through a door to pick.");
         hint.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
 
         GameObject body = new GameObject("MenuWalker");
         body.transform.SetParent(t, false);
         walker = body.AddComponent<CharacterController>();
-        walker.height = 1.8f;
-        walker.radius = 0.35f;
-        walker.center = new Vector3(0f, 0.9f, 0f);
+        walker.height = PlayerMotor.EyeHeight;
+        walker.radius = 0.3f;
+        walker.center = new Vector3(0f, PlayerMotor.EyeHeight * 0.5f, 0f);
+        walker.stepOffset = 0.25f;
+        Material white = RuntimeMaterials.Lit(new Color(0.96f, 0.95f, 0.92f), "Pilot_EyeWhite");
+        Material iris = RuntimeMaterials.Glow(new Color(0.35f, 0.85f, 0.45f), "Pilot_EyeIris", 0.4f);
+        Material pupil = RuntimeMaterials.Lit(new Color(0.03f, 0.03f, 0.04f), "Pilot_EyePupil");
+        Material limb = RuntimeMaterials.Lit(new Color(0.45f, 0.9f, 0.35f), "AlienGreenLimb");
+        GameObject eyeHolder = new GameObject("MenuEyeball");
+        eyeHolder.transform.SetParent(body.transform, false);
+        eyeHolder.transform.localPosition = new Vector3(0f, EyePilot.EyeSize * 0.9f, 0f);
+        EyePilot.BuildEyeball(eyeHolder.transform, "Eyeball", white, iris, pupil, true, limb, out eyeGaze, out _);
+        eyeBody = eyeHolder.transform;
         GameObject cameraObject = new GameObject("MenuCamera");
         cameraObject.transform.SetParent(body.transform, false);
-        cameraObject.transform.localPosition = new Vector3(0f, 1.6f, 0f);
+        cameraObject.transform.localPosition = new Vector3(0f, EyeCameraHeight, 0f);
         Camera camera = cameraObject.AddComponent<Camera>();
         camera.nearClipPlane = 0.05f;
         camera.backgroundColor = Color.black;
@@ -149,8 +164,27 @@ public class MainMenuRoom : MonoBehaviour
             pitch = Mathf.Clamp(pitch - delta.y, -80f, 80f);
         }
 
+        if (keys != null && keys.pKey.wasPressedThisFrame)
+        {
+            selfView = !selfView;
+        }
+
         walker.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
-        view.localRotation = Quaternion.Euler(pitch, 0f, 0f);
+        Quaternion lookPitch = Quaternion.Euler(pitch, 0f, 0f);
+        view.localRotation = selfView ? Quaternion.Euler(Mathf.Clamp(pitch + 15f, -30f, 70f), 0f, 0f) : lookPitch;
+        view.localPosition = selfView ? view.localRotation * new Vector3(0f, 0f, -2.4f) + Vector3.up * 0.8f : new Vector3(0f, EyeCameraHeight + Mathf.Abs(Mathf.Cos(stride)) * 0.04f, 0f);
+        if (eyeGaze != null)
+        {
+            eyeGaze.localRotation = lookPitch;
+        }
+
+        if (eyeBody != null)
+        {
+            foreach (Renderer part in eyeBody.GetComponentsInChildren<Renderer>())
+            {
+                part.shadowCastingMode = selfView ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+            }
+        }
         Vector3 move = Vector3.zero;
         if (keys != null)
         {
@@ -163,6 +197,13 @@ public class MainMenuRoom : MonoBehaviour
         move = walker.transform.TransformDirection(Vector3.ClampMagnitude(move, 1f)) * (keys != null && keys.leftShiftKey.isPressed ? 7f : 4.5f);
         fallSpeed = walker.isGrounded ? -1f : fallSpeed - 20f * Time.deltaTime;
         walker.Move((move + Vector3.up * fallSpeed) * Time.deltaTime);
+        float flat = new Vector2(move.x, move.z).magnitude;
+        stride += Time.deltaTime * flat * 2.2f;
+        if (eyeBody != null)
+        {
+            eyeBody.localPosition = new Vector3(0f, EyePilot.EyeSize * 0.9f + (flat > 0.1f ? Mathf.Abs(Mathf.Cos(stride)) * 0.06f : 0f), 0f);
+            eyeBody.localRotation = Quaternion.Euler(flat > 0.1f ? 6f : 0f, 0f, flat > 0.1f ? Mathf.Sin(stride) * 5f : 0f);
+        }
 
         Vector3 local = walker.transform.position - Origin;
         if (local.z < DoorZ + 1f)

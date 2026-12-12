@@ -1,7 +1,7 @@
 using Unity.Netcode;
 using UnityEngine;
 
-public class ShopNet : NetworkBehaviour
+public partial class ShopNet : NetworkBehaviour
 {
     public const string CreditsKey = "Shop_Credits";
     public const string TokensKey = "Shop_FreeUpgrades";
@@ -22,7 +22,8 @@ public class ShopNet : NetworkBehaviour
         new Offer { Name = "Laser pointer", Blurb = "Click to toggle: point at stuff, monsters look at the dot", Kind = ItemKind.LaserPointer, Price = 3 },
         new Offer { Name = "Megaphone", Blurb = "Click to HONK. Your voice is louder while you hold it", Kind = ItemKind.Megaphone, Price = 4 },
         new Offer { Name = "Dynamite", Blurb = "Throw it: 4 s fuse. Blasts rubble open, or caves a tunnel shut", Kind = ItemKind.Dynamite, Price = 3 },
-        new Offer { Name = "Knockback gun", Blurb = "Click: shoves whatever you aim at. Totally reliable. Probably", Kind = ItemKind.KnockbackGun, Price = 4 }
+        new Offer { Name = "Knockback gun", Blurb = "Click: shoves whatever you aim at. Totally reliable. Probably", Kind = ItemKind.KnockbackGun, Price = 4 },
+        new Offer { Name = "BIG HAMMER", Blurb = "Click: BONK. Pancakes teammates with a mighty clang. On monsters it does... nothing, and shatters", Kind = ItemKind.BigHammer, Price = 15 }
     };
 
     public static readonly int[] UpgradePrices = { 5, 8, 12 };

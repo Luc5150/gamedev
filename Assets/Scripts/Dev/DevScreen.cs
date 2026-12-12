@@ -92,6 +92,12 @@ public static class DevScreen
             DevSettings.InfiniteCredits = !DevSettings.InfiniteCredits;
         }
 
+        string[] eventNames = { "Train event: random (at most one per run)", "Train event: boulder every level", "Train event: lost part every level", "Train event: ravine bridge every level", "Train event: never" };
+        if (GUILayout.Button(eventNames[DevSettings.TrainEventMode] + " (host, next level)"))
+        {
+            DevSettings.TrainEventMode = (DevSettings.TrainEventMode + 1) % eventNames.Length;
+        }
+
         string[] lowGravityNames = { "Low-gravity cave: random (1 in 3 levels)", "Low-gravity cave: every level", "Low-gravity cave: never" };
         if (GameFeatures.GravityFeatures && GUILayout.Button(lowGravityNames[DevSettings.LowGravityMode] + " (host, next level)"))
         {

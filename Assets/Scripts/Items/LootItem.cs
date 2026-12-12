@@ -30,6 +30,7 @@ public class LootItem : MonoBehaviour
     public bool IsHeld => HolderId != NoHolder;
 
     private Transform visual;
+    private float swingTimer;
     private Light glow;
     private float glowBase;
     private Renderer blinker;
@@ -324,6 +325,45 @@ public class LootItem : MonoBehaviour
 
                 break;
             }
+            case ItemKind.TrainPart:
+            {
+                Material steel = RuntimeMaterials.Lit(new Color(0.55f, 0.57f, 0.6f), "Item_GearSteel");
+                Material paint = RuntimeMaterials.Glow(new Color(0.95f, 0.6f, 0.12f), "Item_GearPaint", 0.8f);
+                GameObject hub = Prims.Tube(visual, "GearHub", Vector3.zero, new Vector3(0.62f, 0.09f, 0.62f), steel);
+                hub.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                for (int i = 0; i < 8; i++)
+                {
+                    GameObject tooth = Prims.Box(visual, "GearTooth", Quaternion.Euler(0f, 0f, i * 45f) * new Vector3(0f, 0.36f, 0f), new Vector3(0.12f, 0.14f, 0.16f), steel);
+                    tooth.transform.localRotation = Quaternion.Euler(0f, 0f, i * 45f);
+                }
+
+                GameObject axle = Prims.Tube(visual, "GearAxle", Vector3.zero, new Vector3(0.16f, 0.16f, 0.16f), paint);
+                axle.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                AddGlow(new Color(0.95f, 0.6f, 0.12f), 3f, 1.2f);
+                break;
+            }
+            case ItemKind.BigHammer:
+            case ItemKind.HammerStick:
+            {
+                Material wood = RuntimeMaterials.Lit(new Color(0.55f, 0.36f, 0.2f), "Item_HammerWood");
+                Prims.Tube(visual, "HammerHandle", new Vector3(0f, -0.05f, 0f), new Vector3(0.07f, 0.42f, 0.07f), wood);
+                if (Kind == ItemKind.BigHammer)
+                {
+                    Material head = RuntimeMaterials.Lit(new Color(0.32f, 0.33f, 0.36f), "Item_HammerHead");
+                    Material band = RuntimeMaterials.Glow(new Color(1f, 0.85f, 0.25f), "Item_HammerBand", 0.6f);
+                    Prims.Box(visual, "HammerHead", new Vector3(0f, 0.45f, 0f), new Vector3(0.62f, 0.36f, 0.36f), head);
+                    Prims.Box(visual, "HammerBand", new Vector3(0f, 0.45f, 0f), new Vector3(0.2f, 0.38f, 0.38f), band);
+                    Prims.Box(visual, "HammerFace", new Vector3(0.33f, 0.45f, 0f), new Vector3(0.05f, 0.3f, 0.3f), band);
+                    Prims.Box(visual, "HammerFace", new Vector3(-0.33f, 0.45f, 0f), new Vector3(0.05f, 0.3f, 0.3f), band);
+                }
+                else
+                {
+                    GameObject stub = Prims.Box(visual, "HammerSplinter", new Vector3(0.02f, 0.38f, 0f), new Vector3(0.09f, 0.1f, 0.09f), wood);
+                    stub.transform.localRotation = Quaternion.Euler(0f, 0f, 25f);
+                }
+
+                break;
+            }
             case ItemKind.LaserPointer:
             {
                 GameObject body = Prims.Tube(visual, "Body", Vector3.zero, new Vector3(0.04f, 0.1f, 0.04f), RuntimeMaterials.Lit(new Color(0.12f, 0.12f, 0.14f), "Item_Laser"));
@@ -433,8 +473,21 @@ public class LootItem : MonoBehaviour
         }
     }
 
+    public void Swing()
+    {
+        swingTimer = 0.35f;
+    }
+
     private void Update()
     {
+        if (swingTimer > 0f && visual != null)
+        {
+            swingTimer -= Time.deltaTime;
+            float t = 1f - Mathf.Clamp01(swingTimer / 0.35f);
+            float angle = t < 0.35f ? Mathf.Lerp(0f, -50f, t / 0.35f) : Mathf.Lerp(-50f, 95f, Mathf.Clamp01((t - 0.35f) / 0.25f)) * (1f - Mathf.Clamp01((t - 0.8f) / 0.2f));
+            visual.localRotation = Quaternion.Euler(angle, 0f, 0f);
+        }
+
         if (Kind == ItemKind.Lure && visual != null && !IsHeld)
         {
             visual.localPosition = Vector3.up * (0.08f + Mathf.Sin(Time.time * 2.4f + Id) * 0.06f);

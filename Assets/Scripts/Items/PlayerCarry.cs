@@ -696,6 +696,8 @@ public class PlayerCarry : NetworkBehaviour
         Aim(interact, lift);
     }
 
+    private float hammerReady;
+
     private void HandleActiveItem(LootItem active, bool attack, bool drop)
     {
         ItemNet net = ItemNet.Instance;
@@ -719,6 +721,17 @@ public class PlayerCarry : NetworkBehaviour
         if (active.Kind == ItemKind.Megaphone)
         {
             net.HonkRpc(active.Id);
+            return;
+        }
+
+        if (active.Kind == ItemKind.BigHammer)
+        {
+            if (Time.time >= hammerReady)
+            {
+                hammerReady = Time.time + 0.8f;
+                net.HammerSwingRpc(active.Id, view.position, view.forward);
+            }
+
             return;
         }
 

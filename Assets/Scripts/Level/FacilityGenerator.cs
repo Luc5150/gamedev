@@ -1114,6 +1114,11 @@ public class FacilityGenerator : MonoBehaviour
             return;
         }
 
+        if (TeamTrain.Current != null)
+        {
+            TeamTrain.Current.OnBlast(at, radius);
+        }
+
         bool opened = false;
         for (int i = 0; i < sealRoots.Count; i++)
         {

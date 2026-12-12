@@ -88,6 +88,17 @@ public class MissionState : NetworkBehaviour
         score.Value += amount;
     }
 
+    public bool SpendScore(int amount)
+    {
+        if (!IsServer || amount <= 0 || score.Value < amount)
+        {
+            return false;
+        }
+
+        score.Value -= amount;
+        return true;
+    }
+
     public void ResetForNewRun()
     {
         if (!IsServer)

@@ -215,6 +215,11 @@ public class PlayerMotor : MonoBehaviour
             gameObject.AddComponent<MechFootsteps>();
         }
 
+        if (GetComponent<EyeWalk>() == null)
+        {
+            gameObject.AddComponent<EyeWalk>();
+        }
+
         stamina = maxStamina;
         standHeight = controller.height;
         standCenter = controller.center;
@@ -802,7 +807,7 @@ public class PlayerMotor : MonoBehaviour
     private void StartCrouch()
     {
         crouching = true;
-        float height = crouchHeight;
+        float height = OnFoot ? EyeHeight * 0.75f : crouchHeight;
         controller.height = height;
         controller.center = new Vector3(standCenter.x, height * 0.5f, standCenter.z);
     }
@@ -821,17 +826,43 @@ public class PlayerMotor : MonoBehaviour
         SetCrouched(false);
     }
 
+    public const float EyeHeight = 0.85f;
+    private const float EyeCameraHeight = 0.42f;
+
+    public bool OnFoot { get; private set; }
+
+    public void SetOnFoot(bool value)
+    {
+        if (OnFoot == value)
+        {
+            return;
+        }
+
+        OnFoot = value;
+        crouching = false;
+        if (sliding)
+        {
+            EndSlide();
+        }
+
+        climbing = false;
+        EndMantle();
+        SetCrouched(false);
+    }
+
+    private float StandHeightNow => OnFoot ? EyeHeight : standHeight;
+
     private void SetCrouched(bool crouched)
     {
-        float height = crouched ? slideHeight : standHeight;
+        float height = OnFoot ? EyeHeight : crouched ? slideHeight : standHeight;
         controller.height = height;
-        controller.center = new Vector3(standCenter.x, crouched ? height * 0.5f : standCenter.y, standCenter.z);
+        controller.center = new Vector3(standCenter.x, crouched || OnFoot ? height * 0.5f : standCenter.y, standCenter.z);
     }
 
     private bool HasHeadroom()
     {
         Vector3 bottom = transform.position + Vector3.up * (controller.radius + 0.05f);
-        Vector3 top = transform.position + Vector3.up * (standHeight - controller.radius);
+        Vector3 top = transform.position + Vector3.up * (StandHeightNow - controller.radius);
         foreach (Collider other in Physics.OverlapCapsule(bottom, top, controller.radius * 0.9f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
         {
             if (other != controller && !other.transform.IsChildOf(transform))
@@ -852,6 +883,11 @@ public class PlayerMotor : MonoBehaviour
 
         Vector3 local = cameraRoot.localPosition;
         float wanted = mechBody != null && mechBody.IsPancaked ? 0.35f : knockedDown && !gettingUp ? KnockedCameraHeight : sliding ? slideCameraHeight : crouching ? crouchCameraHeight : standCameraHeight;
+        if (OnFoot)
+        {
+            wanted = Mathf.Min(wanted, crouching ? EyeCameraHeight * 0.7f : EyeCameraHeight);
+        }
+
         local.y = Mathf.MoveTowards(local.y, wanted, (knockedDown ? 8f : 6f) * deltaTime);
         cameraRoot.localPosition = local;
     }

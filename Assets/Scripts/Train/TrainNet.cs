@@ -1,7 +1,7 @@
 using Unity.Netcode;
 using UnityEngine;
 
-public class TrainNet : NetworkBehaviour
+public partial class TrainNet : NetworkBehaviour
 {
     private const float SnapshotInterval = 0.2f;
 
@@ -141,6 +141,7 @@ public class TrainNet : NetworkBehaviour
         stationOpen.Value = false;
         netOn.Value = false;
         boarded.Value = 0;
+        ServerResetEvents();
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
@@ -206,7 +207,7 @@ public class TrainNet : NetworkBehaviour
 
         if (RunDirector.Instance != null)
         {
-            RunDirector.Instance.ShowBanner("STATION 2!  Sold " + mass + " kg of cargo for " + earned + ".  Next level in a few seconds.");
+            RunDirector.Instance.ShowBanner("STATION 2!  Sold " + mass + " kg of cargo for " + earned + ".  The station shop is open on the platform.");
         }
     }
 
@@ -245,7 +246,7 @@ public class TrainNet : NetworkBehaviour
         }
 
         bool next = !running.Value;
-        if (next && train.AtEnd(direction.Value))
+        if (next && (train.AtEnd(direction.Value) || train.EventHoldsTrain()))
         {
             return;
         }

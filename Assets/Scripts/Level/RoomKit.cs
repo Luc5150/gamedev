@@ -399,6 +399,23 @@ public partial class CavernLayout
             }
         }
 
+        if (TrainEvents.FromSeed(Seed) == TrainEventKind.Ravine && !riftUsed[0] && !riftUsed[1])
+        {
+            int offset = Route.Count - cells.Count;
+            for (int i = 2; i < cells.Count - 2; i++)
+            {
+                KitRoom room = Route[offset + i];
+                int fromEnd = Mathf.Min(i, last - i);
+                bool stopCell = Mathf.Abs(i - stopA) <= 1 || Mathf.Abs(i - stopB) <= 1 || Mathf.Abs(i - DomeIndex) <= 1;
+                bool steep = Mathf.Abs(floors[i - 1] - floors[i]) > 4f || Mathf.Abs(floors[i] - floors[i + 1]) > 4f;
+                if (room.Template == RoomTemplate.Passage && fromEnd >= 3 && !stopCell && !steep)
+                {
+                    room.Template = RoomTemplate.RiftCrossing;
+                    break;
+                }
+            }
+        }
+
         StopIndexA = stopA;
         StopIndexB = stopB;
     }
@@ -812,6 +829,11 @@ public partial class CavernLayout
                 break;
             case RoomTemplate.RiftCrossing:
                 AddRoomRift(room, 10f, RailWidth * 0.5f + 1.5f, 6f, random);
+                if (TrainEvents.FromSeed(Seed) == TrainEventKind.Ravine && room == FirstRiftRoom())
+                {
+                    AddRavineBypass(room);
+                }
+
                 break;
             case RoomTemplate.Dome:
                 CavernChamber dome = AddPart(room, CavernChamberKind.Hollow, CavernShape.Round, Vector2.zero, 17f, 17f, 0f, 8f, Range(random, 26f, 30f), random);
@@ -854,6 +876,64 @@ public partial class CavernLayout
         }
     }
 
+
+    public CavernTunnel RavineBypass { get; private set; }
+
+    private KitRoom FirstRiftRoom()
+    {
+        foreach (KitRoom room in Route)
+        {
+            if (room.Template == RoomTemplate.RiftCrossing)
+            {
+                return room;
+            }
+        }
+
+        return null;
+    }
+
+    private void AddRavineBypass(KitRoom room)
+    {
+        float side = (Seed & 0x4000) != 0 ? 1f : -1f;
+        KitRoom next = room.RouteIndex + 1 < Route.Count ? Route[room.RouteIndex + 1] : room;
+        Vector2[] local =
+        {
+            new Vector2(-1f, side * 1.5f),
+            new Vector2(2f, side * 14.5f),
+            new Vector2(10f, side * 15.5f),
+            new Vector2(18f, side * 14.5f),
+            new Vector2(21f, side * 1.5f)
+        };
+
+        CavernTunnel bypass = new CavernTunnel
+        {
+            From = -1,
+            To = -1,
+            Width = 4.4f,
+            Headroom = 5.5f,
+            FloorFrom = room.Floor,
+            FloorTo = room.Floor + (next.Floor - room.Floor) * (21f / Cell)
+        };
+
+        float total = 0f;
+        for (int i = 0; i < local.Length; i++)
+        {
+            Vector2 point = room.ToWorld(local[i]);
+            if (i > 0)
+            {
+                total += (point - bypass.Points[i - 1]).magnitude;
+            }
+
+            bypass.Points.Add(point);
+            bypass.Distances.Add(total);
+        }
+
+        bypass.Length = total;
+        bypass.RampStart = 0f;
+        bypass.RampEnd = total;
+        Tunnels.Add(bypass);
+        RavineBypass = bypass;
+    }
 
     private void AddRoomRift(KitRoom room, float localX, float halfSpan, float width, System.Random random)
     {

@@ -25,6 +25,11 @@ public partial class TeamTrain : MonoBehaviour
     private const float RampLength = 2f;
     private const float RampDownAngle = -21.4f;
     private const float RampUpAngle = 80f;
+    public const float BayFront = 0.7f;
+    private const float BayWallHeight = 0.75f;
+    public const float FastFactor = 1.7f;
+    private const float FastBrakeFactor = 3f;
+    private const float CrashSpeed = 1.2f;
 
     private static readonly Color LocoColor = new Color(0.95f, 0.6f, 0.12f);
     private static readonly Color PassengerColor = new Color(0.22f, 0.52f, 0.58f);
@@ -37,6 +42,7 @@ public partial class TeamTrain : MonoBehaviour
     {
         public bool Direction;
         public bool RouteSwitch;
+        public bool Throttle;
         public int Car;
         public Transform Stand;
         public Transform Handle;
@@ -110,6 +116,7 @@ public partial class TeamTrain : MonoBehaviour
     public static TeamTrain Build(CavernLayout layout, Transform owner, Transform geometryRoot, int seed)
     {
         Clear();
+        TrainEvents.Active = TrainEventKind.None;
         if (layout == null || layout.RailLegs.Count == 0)
         {
             return null;
@@ -145,6 +152,7 @@ public partial class TeamTrain : MonoBehaviour
 
     public static void Clear()
     {
+        TrainEvents.Active = TrainEventKind.None;
         if (Current != null)
         {
             Destroy(Current.gameObject);
@@ -239,14 +247,17 @@ public partial class TeamTrain : MonoBehaviour
     {
         float half = CarLength * 0.5f;
         float wallBottom = FloorTop - 0.05f;
-        float wallTop = FloorTop + 1f;
+        float wallTop = FloorTop + BayWallHeight;
         float wallHeight = wallTop - wallBottom;
+        float bayLength = BayFront + half;
         foreach (float side in new[] { -1f, 1f })
         {
-            Part(t, "SideWall", new Vector3(side * (CarWidth * 0.5f - 0.075f), (wallBottom + wallTop) * 0.5f, 0f), new Vector3(0.15f, wallHeight, CarLength), paint, true);
+            Part(t, "SideWall", new Vector3(side * (CarWidth * 0.5f - 0.075f), (wallBottom + wallTop) * 0.5f, (BayFront - half) * 0.5f), new Vector3(0.15f, wallHeight, bayLength), paint, true);
+            Part(t, "DeckRail", new Vector3(side * (CarWidth * 0.5f - 0.06f), FloorTop + 0.5f, (BayFront + half) * 0.5f), new Vector3(0.1f, 0.1f, half - BayFront), trim, true);
         }
 
-        Part(t, "FrontWall", new Vector3(0f, (wallBottom + wallTop) * 0.5f, half - 0.075f), new Vector3(CarWidth - 0.3f, wallHeight, 0.15f), paint, true);
+        Part(t, "BayWall", new Vector3(0f, (wallBottom + wallTop) * 0.5f, BayFront + 0.075f), new Vector3(CarWidth - 0.3f, wallHeight, 0.15f), paint, true);
+        Part(t, "BaySign", new Vector3(0f, wallTop + 0.18f, BayFront + 0.075f), new Vector3(1.6f, 0.3f, 0.06f), ElementalPuzzles.Tinted(new Color(0.95f, 0.75f, 0.15f), "Train_GateStripe"), false);
 
         rampPivot = new GameObject("RampHinge").transform;
         rampPivot.SetParent(t, false);
@@ -307,6 +318,7 @@ public partial class TeamTrain : MonoBehaviour
 
         AddLever(t, LocoCar, new Vector3(0.6f, FloorTop, 0.05f), trim);
         AddLever(t, LocoCar, new Vector3(-0.6f, FloorTop, 0.05f), trim).Direction = true;
+        AddLever(t, LocoCar, new Vector3(-1.05f, FloorTop, -1.3f), trim).Throttle = true;
         GuideConsole.Create(t, new Vector3(1.05f, FloorTop, -2.2f), trim);
         engineSound = GameSounds.AddLoop(t.gameObject, GameSounds.TrainEngine);
         headlight = AddSpot(t, new Vector3(0f, 2.3f, hoodFront + 0.3f), Quaternion.LookRotation(new Vector3(0f, -0.12f, 1f)));
@@ -427,6 +439,7 @@ public partial class TeamTrain : MonoBehaviour
         if (ItemNet.Instance != null)
         {
             ItemNet.Instance.CarryCargo(cargoBefore, cargoTurnBefore, cars[CargoIndex].position, cars[CargoIndex].rotation);
+            TrackCargoForces(cargoBefore, deltaTime);
             if (!StationOpen)
             {
                 stowedMass = ItemNet.Instance.CargoMass(out stowedOre);
@@ -437,6 +450,7 @@ public partial class TeamTrain : MonoBehaviour
         AnimateBufferStop(deltaTime);
         UpdateUpgrades(deltaTime);
         UpdateStops(deltaTime);
+        UpdateEvents(deltaTime);
         Physics.SyncTransforms();
 
         PlayerNetwork local = PlayerNetwork.Local;
@@ -523,22 +537,32 @@ public partial class TeamTrain : MonoBehaviour
     private void Simulate(float deltaTime)
     {
         int direction = Direction;
-        bool running = Running;
+        bool running = Running && !EventHoldsTrain();
         bool plunging = running && OnPlunge(direction);
-        bool fast = plunging || Mathf.Abs(speed) > TopSpeed + 0.1f;
-        float top = plunging ? PlungeSpeed : TopSpeed;
+        bool throttleFast = FastThrottle;
+        float cruise = TopSpeed * (throttleFast ? FastFactor : 1f);
+        bool fast = plunging || Mathf.Abs(speed) > cruise + 0.1f;
+        float top = Mathf.Min(plunging ? PlungeSpeed : cruise, EventSpeedCap());
         float acceleration = fast ? PlungeAcceleration : Acceleration;
         float target = running ? direction * top : 0f;
+        if (Mathf.Abs(target) < Mathf.Abs(speed) - 0.01f || target * speed < 0f)
+        {
+            acceleration = Mathf.Max(acceleration, Acceleration * (throttleFast ? FastBrakeFactor : 1f));
+        }
+
         float limit = ForwardLimit();
         float backLimit = BackwardLimit();
-        float remaining = direction > 0 ? limit - position : position - backLimit;
-        float stopping = speed * speed / (2f * acceleration);
+        float brakeLimit = ForwardLimit(true);
+        float brakeBackLimit = BackwardLimit(true);
+        float remaining = direction > 0 ? brakeLimit - position : position - brakeBackLimit;
+        float stopping = speed * speed / (2f * Mathf.Max(acceleration, Acceleration * (throttleFast ? FastBrakeFactor : 1f)));
         if (running && !plunging && speed * direction > 0f && remaining <= stopping + 0.05f)
         {
             target = direction * Mathf.Min(top, 0.4f);
         }
 
         speed = Mathf.MoveTowards(speed, target, acceleration * deltaTime);
+        float speedBefore = speed;
 
         float correction = pendingCorrection * Mathf.Min(1f, deltaTime * 2.5f);
         pendingCorrection -= correction;
@@ -553,6 +577,11 @@ public partial class TeamTrain : MonoBehaviour
         {
             position = backLimit;
             speed = Mathf.Max(speed, 0f);
+        }
+
+        if (IsAuthority && Mathf.Abs(speedBefore - speed) > CrashSpeed)
+        {
+            Crash(speedBefore - speed);
         }
 
         if (IsAuthority && running && Mathf.Abs(speed) < 0.01f && AtEnd(direction))
@@ -667,9 +696,9 @@ public partial class TeamTrain : MonoBehaviour
         Material lamp = running ? goLamp : stopLamp;
         foreach (Lever lever in levers)
         {
-            bool on = lever.RouteSwitch ? activeRoute == 1 : (lever.Direction ? direction > 0 : running);
+            bool on = lever.Throttle ? FastThrottle : lever.RouteSwitch ? activeRoute == 1 : (lever.Direction ? direction > 0 : running);
             lever.Handle.localRotation = Quaternion.Euler(on ? 35f : -35f, 0f, 0f);
-            Material wanted = lever.RouteSwitch ? (activeRoute == 0 ? goLamp : stopLamp) : (lever.Direction ? (direction > 0 ? goLamp : stopLamp) : lamp);
+            Material wanted = lever.Throttle ? (FastThrottle ? stopLamp : goLamp) : lever.RouteSwitch ? (activeRoute == 0 ? goLamp : stopLamp) : (lever.Direction ? (direction > 0 ? goLamp : stopLamp) : lamp);
             if (lever.Lamp.sharedMaterial != wanted)
             {
                 lever.Lamp.sharedMaterial = wanted;
@@ -831,7 +860,12 @@ public partial class TeamTrain : MonoBehaviour
             Color color = Color.white;
             if (lever == closest)
             {
-                if (lever.RouteSwitch)
+                if (lever.Throttle)
+                {
+                    text = FastThrottle ? "SPEED: FAST (cargo may fly out!)   Normal speed [E]" : "SPEED: NORMAL   Go fast [E]";
+                    color = FastThrottle ? new Color(1f, 0.45f, 0.3f) : new Color(1f, 0.8f, 0.35f);
+                }
+                else if (lever.RouteSwitch)
                 {
                     string route = activeRoute == 0 ? "ROUTE: ONWARD (UNKNOWN ARM)" : "ROUTE: BACK THE KNOWN WAY";
                     bool can = CanSwitchRoute();
@@ -842,6 +876,11 @@ public partial class TeamTrain : MonoBehaviour
                 {
                     text = running || Mathf.Abs(speed) > 0.05f ? "STOP FIRST TO REVERSE" : (direction > 0 ? "FORWARD\nREVERSE [E]" : "REVERSE\nFORWARD [E]");
                     color = running ? new Color(0.7f, 0.7f, 0.7f) : new Color(1f, 0.8f, 0.35f);
+                }
+                else if (EventLeverText(out string eventText))
+                {
+                    text = eventText;
+                    color = new Color(1f, 0.6f, 0.3f);
                 }
                 else if (running)
                 {
@@ -854,6 +893,10 @@ public partial class TeamTrain : MonoBehaviour
                     if (blocking != null && blocking.Station)
                     {
                         text = "STATION: SELLING CARGO...";
+                    }
+                    else if (blocking != null && blocking.Event)
+                    {
+                        text = EventBarrierText(blocking);
                     }
                     else if (blocking != null && blocking.Vip)
                     {
@@ -887,7 +930,11 @@ public partial class TeamTrain : MonoBehaviour
         if (closest != null && closestDistance <= LeverReach && handsFree && input != null && input.enabled && input.Current.Interact && !leverHeld)
         {
             leverHeld = true;
-            if (closest.RouteSwitch)
+            if (closest.Throttle)
+            {
+                RequestThrottle();
+            }
+            else if (closest.RouteSwitch)
             {
                 RequestRouteSwitch();
             }
@@ -998,7 +1045,7 @@ public partial class TeamTrain : MonoBehaviour
 
         Vector3 local = cars[CargoIndex].InverseTransformPoint(world);
         float half = CarLength * 0.5f;
-        return Mathf.Abs(local.x) < CarWidth * 0.5f - 0.15f && local.y > FloorTop && local.y < FloorTop + 1.7f && local.z > -half && local.z < half - 0.15f;
+        return Mathf.Abs(local.x) < CarWidth * 0.5f - 0.15f && local.y > FloorTop && local.y < FloorTop + 1.7f && local.z > -half && local.z < BayFront - 0.05f;
     }
 
     public void CargoChanged(LootItem item, bool inCargo)

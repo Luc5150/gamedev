@@ -30,6 +30,8 @@ public partial class TeamTrain
         public float Open01;
         public Vector3 Pad;
         public bool HasPad;
+        public bool Event;
+        public bool Surprise;
     }
 
     private class Passenger
@@ -53,7 +55,21 @@ public partial class TeamTrain
     private float stowedMass;
     private float saleTimer;
     private float departTimer;
-    private const float DepartSeconds = 8f;
+    private const float DepartSeconds = 75f;
+    private StationShop stationShop;
+
+    public float DepartSecondsLeft => Networked ? TrainNet.Instance.DepartLeft : Mathf.Max(0f, departTimer);
+
+    public void ServerDepartSoon()
+    {
+        if (!StationOpen || departSent || departTimer <= 4f)
+        {
+            return;
+        }
+
+        departTimer = 4f;
+        Company("All aboard! Next level in a few seconds.");
+    }
     private bool localStationOpen;
     private bool localNet;
     private bool departSent;
@@ -260,6 +276,11 @@ public partial class TeamTrain
 
     private bool BarrierOpen(Barrier barrier)
     {
+        if (barrier.Event)
+        {
+            return EventBarrierOpen(barrier);
+        }
+
         if (barrier.Station)
         {
             return StationOpen;
@@ -278,12 +299,12 @@ public partial class TeamTrain
         return barrier.Latched;
     }
 
-    private float BackwardLimit()
+    private float BackwardLimit(bool ignoreSurprise = false)
     {
         float limit = minPosition;
         foreach (Barrier barrier in barriers)
         {
-            if (!barrier.OnTrack || BarrierOpen(barrier))
+            if (!barrier.OnTrack || (ignoreSurprise && barrier.Surprise) || BarrierOpen(barrier))
             {
                 continue;
             }
@@ -298,12 +319,12 @@ public partial class TeamTrain
         return Mathf.Min(limit, maxPosition);
     }
 
-    private float ForwardLimit()
+    private float ForwardLimit(bool ignoreSurprise = false)
     {
         float limit = maxPosition;
         foreach (Barrier barrier in barriers)
         {
-            if (!barrier.OnTrack || BarrierOpen(barrier))
+            if (!barrier.OnTrack || (ignoreSurprise && barrier.Surprise) || BarrierOpen(barrier))
             {
                 continue;
             }
@@ -347,7 +368,7 @@ public partial class TeamTrain
         int direction = Direction;
         foreach (Barrier barrier in barriers)
         {
-            if (!barrier.OnTrack || barrier.Station || barrier.Vip || BarrierOpen(barrier))
+            if (!barrier.OnTrack || barrier.Station || barrier.Vip || barrier.Event || BarrierOpen(barrier))
             {
                 continue;
             }
@@ -364,7 +385,7 @@ public partial class TeamTrain
         {
             foreach (Barrier barrier in barriers)
             {
-                if (!barrier.Station && !barrier.Vip && !BarrierOpen(barrier) && (best == null || barrier.RequiredMass < best.RequiredMass))
+                if (!barrier.Station && !barrier.Vip && !barrier.Event && !BarrierOpen(barrier) && (best == null || barrier.RequiredMass < best.RequiredMass))
                 {
                     best = barrier;
                 }
@@ -450,8 +471,10 @@ public partial class TeamTrain
 
         BuildStationPlatform(mainTrack, mainTrack.NearestS(layout.Mouth.FloorPoint(layout.Mouth.Center)), platform, new Color(0.35f, 1f, 0.45f));
         BuildStationPlatform(mainTrack, stationMain - 9f, platform, new Color(1f, 0.6f, 0.2f));
+        BuildStationShop();
         BuildSeats();
         BuildNet();
+        BuildEvent(seed, trim, stripe);
         ApplyRouteLimits();
     }
 
@@ -549,6 +572,28 @@ public partial class TeamTrain
             }
         }
     }
+
+    private void BuildStationShop()
+    {
+        if (stationMain <= 20f)
+        {
+            return;
+        }
+
+        float kioskS = stationMain - 13f;
+        float departS = stationMain - 5f;
+        Vector3 kioskPoint = mainTrack.PointAt(kioskS);
+        Vector3 departPoint = mainTrack.PointAt(departS);
+        Vector3 kioskRight = mainTrack.FlatRightAt(kioskS);
+        Vector3 departRight = mainTrack.FlatRightAt(departS);
+        Vector3 kioskSpot = kioskPoint + kioskRight * 3.75f + Vector3.up * 0.9f;
+        Vector3 departSpot = departPoint + departRight * 3.4f + Vector3.up * 0.9f;
+        Quaternion kioskFacing = Quaternion.LookRotation(kioskRight, Vector3.up);
+        Quaternion departFacing = Quaternion.LookRotation(departRight, Vector3.up);
+        stationShop = StationShop.Create(transform, kioskSpot, kioskFacing, departSpot, departFacing);
+    }
+
+    public Vector3 StationShopSpot => stationShop != null ? stationShop.transform.position : Vector3.zero;
 
     private static Transform BuildPassengerFigure(Transform parent, int seed)
     {
@@ -785,6 +830,11 @@ public partial class TeamTrain
         }
 
         departTimer -= deltaTime;
+        if (Networked)
+        {
+            TrainNet.Instance.ServerSetDepartLeft(Mathf.Max(0, Mathf.CeilToInt(departTimer)));
+        }
+
         if (departTimer > 0f)
         {
             return;
@@ -901,6 +951,11 @@ public partial class TeamTrain
         stopLamp ??= StateMaterial(false);
         foreach (Barrier barrier in barriers)
         {
+            if (barrier.Event)
+            {
+                continue;
+            }
+
             bool open = BarrierOpen(barrier);
             float before = barrier.Open01;
             barrier.Open01 = Mathf.MoveTowards(barrier.Open01, open ? 1f : 0f, deltaTime * (barrier.Station ? 0.6f : 0.8f));
@@ -938,9 +993,11 @@ public partial class TeamTrain
             return;
         }
 
+        DrawCompanyLine();
+
         if (StationOpen && !NetOn)
         {
-            ScreenPrompt.Show("Cargo sold!  The next level starts in a few seconds", new Color(1f, 0.85f, 0.4f));
+            ScreenPrompt.Show("Cargo sold!  Station shop is open on the platform.  Next level in " + Mathf.CeilToInt(DepartSecondsLeft) + " s (or press the green DEPART button)", new Color(1f, 0.85f, 0.4f));
         }
 
         ticketBig ??= new GUIStyle(GUI.skin.label) { fontSize = 26, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleRight };

@@ -21,7 +21,10 @@ public enum ItemKind : byte
     MeteorShard,
     AlienIdol,
     FossilSkull,
-    AncientEngine
+    AncientEngine,
+    TrainPart,
+    BigHammer,
+    HammerStick
 }
 
 public struct ItemDef
@@ -63,6 +66,9 @@ public static class ItemCatalog
             case ItemKind.AlienIdol: return new ItemDef { Name = "Alien idol", Value = 25, Weight = 25f, Size = 0.6f, Loot = true };
             case ItemKind.FossilSkull: return new ItemDef { Name = "Giant fossil skull", Value = 70, Weight = 70f, Size = 1.3f, Loot = true };
             case ItemKind.AncientEngine: return new ItemDef { Name = "Ancient engine", Value = 95, Weight = 95f, Size = 1.4f, Loot = true };
+            case ItemKind.TrainPart: return new ItemDef { Name = "Spare drive gear", Value = 0, Weight = 10f, Size = 0.7f };
+            case ItemKind.BigHammer: return new ItemDef { Name = "Big Hammer", Value = 0, Weight = 4f, Size = 0.8f, UseInHand = true };
+            case ItemKind.HammerStick: return new ItemDef { Name = "Hammer stick (the rest shattered)", Value = 0, Weight = 0.5f, Size = 0.6f };
             default: return new ItemDef { Name = "Thing", Value = 0, Weight = 1f, Size = 0.3f };
         }
     }

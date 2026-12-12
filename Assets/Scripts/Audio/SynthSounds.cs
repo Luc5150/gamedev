@@ -111,6 +111,12 @@ public static class SynthSounds
             case "drone": return Make(name, 4f, (t, n) => Smooth(n, 0.01f) * 0.6f + Mathf.Sin(t * Mathf.PI * 2f * 55f) * 0.15f + Mathf.Sin(t * Mathf.PI * 2f * 82.5f) * 0.08f);
             case "coin": return Make(name, 0.35f, (t, n) => Mathf.Sin(t * Mathf.PI * 2f * (t < 0.08f ? 990f : 1320f)) * 0.35f * Envelope(t, 0.35f, 0.005f, 0.2f));
             case "pop": return Make(name, 0.2f, (t, n) => Mathf.Sin(t * Mathf.PI * 2f * Mathf.Lerp(500f, 150f, t / 0.2f)) * 0.5f * Mathf.Exp(-t * 18f));
+            case "anvil": return Make(name, 1.4f, (t, n) => ((Mathf.Sin(t * Mathf.PI * 2f * 523f) * 0.35f + Mathf.Sin(t * Mathf.PI * 2f * 1371f) * 0.25f + Mathf.Sin(t * Mathf.PI * 2f * 2219f) * 0.15f) * Mathf.Exp(-t * 3.2f) + Noise(n) * 0.6f * Mathf.Exp(-t * 40f)) * (1f + 0.3f * Mathf.Sin(t * 38f)));
+            case "boing": return Make(name, 0.7f, (t, n) => Mathf.Sin(t * Mathf.PI * 2f * (160f + 90f * Mathf.Sin(t * 26f) * Mathf.Exp(-t * 3f))) * 0.45f * Envelope(t, 0.7f, 0.01f, 0.3f));
+            case "shatter": return Make(name, 0.9f, (t, n) => (Noise(n) * (Mathf.Sin(t * 260f) > 0.6f ? 0.9f : 0.35f) + Mathf.Sin(t * Mathf.PI * 2f * 2600f) * 0.15f) * Mathf.Exp(-t * 5f));
+            case "creak": return Make(name, 1.3f, (t, n) => (Mathf.Sign(Mathf.Sin(t * Mathf.PI * 2f * (70f + 25f * Mathf.Sin(t * 5f)))) * 0.25f + Noise(n) * 0.1f) * (Mathf.Sin(t * 47f) > -0.2f ? 1f : 0.3f) * Envelope(t, 1.3f, 0.15f, 0.4f));
+            case "clatter": return Make(name, 0.5f, (t, n) => Noise(n) * 0.6f * (Mathf.Sin(t * 120f) > 0.2f ? 1f : 0.2f) * Mathf.Exp(-t * 7f));
+            case "company": return Make(name, 0.9f, (t, n) => (Mathf.Sin(t * Mathf.PI * 2f * (t < 0.3f ? 660f : (t < 0.6f ? 880f : 550f))) * 0.3f + Noise(n) * 0.08f) * Envelope(t, 0.9f, 0.01f, 0.1f));
             case "radio": return Make(name, 0.18f, (t, n) => Noise(n) * 0.35f * Envelope(t, 0.18f, 0.01f, 0.05f));
             default: return null;
         }

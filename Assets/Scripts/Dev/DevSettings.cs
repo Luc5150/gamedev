@@ -149,6 +149,12 @@ public static class DevSettings
         set => PlayerPrefs.SetInt("Dev_LevelsPerRun", Mathf.Clamp(value, 1, 10));
     }
 
+    public static int TrainEventMode
+    {
+        get => Mathf.Clamp(PlayerPrefs.GetInt("Dev_TrainEvent", 0), 0, 4);
+        set => PlayerPrefs.SetInt("Dev_TrainEvent", Mathf.Clamp(value, 0, 4));
+    }
+
     public static int LowGravityMode
     {
         get => Mathf.Clamp(PlayerPrefs.GetInt("Dev_LowGravity", 0), 0, 2);

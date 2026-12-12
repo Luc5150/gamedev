@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 
-public class ItemNet : NetworkBehaviour
+public partial class ItemNet : NetworkBehaviour
 {
     public const int FirstDynamicId = 100000;
 

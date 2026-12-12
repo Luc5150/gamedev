@@ -29,6 +29,8 @@ public class PlayerNetwork : NetworkBehaviour
     private readonly NetworkVariable<int> playerIndex = new NetworkVariable<int>(-1);
     private readonly NetworkVariable<bool> sliding = new NetworkVariable<bool>(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
     private readonly NetworkVariable<bool> crouching = new NetworkVariable<bool>(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    private readonly NetworkVariable<bool> onFoot = new NetworkVariable<bool>(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    private readonly NetworkVariable<Vector4> parkedMech = new NetworkVariable<Vector4>(Vector4.zero, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
     private PlayerMotor motor;
     private NetworkTransform networkTransform;
     private Renderer bodyRenderer;
@@ -39,6 +41,19 @@ public class PlayerNetwork : NetworkBehaviour
     public PlayerMotor Motor => motor;
     public bool SlidingSynced => sliding.Value;
     public bool CrouchingSynced => crouching.Value;
+    public bool OnFootSynced => onFoot.Value;
+    public Vector4 ParkedMechSynced => parkedMech.Value;
+
+    public void SetOnFoot(bool value, Vector4 parked)
+    {
+        if (!IsOwner || !IsSpawned)
+        {
+            return;
+        }
+
+        parkedMech.Value = parked;
+        onFoot.Value = value;
+    }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()

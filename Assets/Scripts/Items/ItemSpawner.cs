@@ -187,6 +187,26 @@ public static class ItemSpawner
             }
         }
 
+        if (TrainEvents.Active == TrainEventKind.LostPart)
+        {
+            Vector3 spareSpot = Vector3.zero;
+            for (int hops = 4; hops >= 1 && spareSpot == Vector3.zero; hops--)
+            {
+                spareSpot = SpreadPoint(generator, true, hops, random);
+            }
+
+            if (spareSpot == Vector3.zero)
+            {
+                spareSpot = generator.RandomFloorPoint(false, 1, random);
+            }
+
+            if (spareSpot != Vector3.zero)
+            {
+                placed.Add(spareSpot);
+                net.SpawnLocal(TrainEvents.SparePartId, ItemKind.TrainPart, spareSpot + Vector3.up * 0.6f, Quaternion.identity, parent);
+            }
+        }
+
         int stackId = 1700;
         foreach (Vector3 spot in FacilityGenerator.GroupLootSpots)
         {
