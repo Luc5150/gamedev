@@ -437,6 +437,12 @@ public class RunDirector : NetworkBehaviour
 
     private void OnSeedChanged(int previous, int current)
     {
+        LevelAwards.Hide();
+        if (banner == null || !banner.StartsWith("LEVEL " + runLevel.Value + " OF "))
+        {
+            bannerTimer = 0f;
+        }
+
         ApplySeed(current);
     }
 

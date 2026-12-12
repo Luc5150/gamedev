@@ -25,6 +25,14 @@ public class LevelAwards : MonoBehaviour
         SynthSounds.Play2D("sparkle", 0.6f, 1f);
     }
 
+    public static void Hide()
+    {
+        if (instance != null)
+        {
+            instance.timer = 0f;
+        }
+    }
+
     private void Update()
     {
         if (timer > 0f)
