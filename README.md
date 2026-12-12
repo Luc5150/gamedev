@@ -1,1 +1,61 @@
-# gamedev
+# gamedev — codebase map
+
+A co-op (1 to 6 players) physics game made in Unity 6 with Netcode for GameObjects 3.
+Players are small eyeball pilots in greybox mechs. A run is several levels inside a moon
+cavern: the team rides a train from Station 1 to Station 2 through a horseshoe-shaped
+level, leaves the track on foot to find loot deep in side caves, loads it on the train
+(train mass pays the toll booths), picks up a VIP passenger at the top of the horseshoe,
+and reaches Station 2 to sell the cargo and drop to the next level.
+
+Read this file first. All gameplay code is in `Assets/Scripts`. Almost everything is built
+from code at runtime (primitives, materials, sounds), so there are very few prefabs or
+scene objects to look for.
+
+## How to find things
+
+| Folder | What lives there | Key scripts |
+|---|---|---|
+| `Network/` | Starting/joining games, run flow | `NetworkMenu` (NetworkManager setup, host/join, pause box), `MainMenuRoom` (walkable 3D main menu with Single Player / Host Room / Join Room doors), `RelayConnector` (Unity Relay join codes), `RunDirector` (run start/end, levels per run, plunge to the next level, award broadcast, level HUD), `PlayerNetwork` (per-player network object, local player), `SpawnSpots`, `Net` (helpers like `FindSpawned`) |
+| `Level/` | Map generation | `FacilityGenerator` (builds the whole level on every peer from a seed: meshes, seals, rubble, group obstacles, enemy spawns, `Blast`), `CavernLayout` (2.5D heightfield cave: chambers, tunnels, rail legs), `RoomKit` (partial of CavernLayout: 8x5 grid of 39 m room cells, lopsided horseshoe route, side rooms, hop distance from the track, route floors dropping 80-100 m), `MiningScaffold` (walkways, ladders), `SurfaceKit` (CC0 textures) |
+| `Train/` | The team train | `TeamTrain` (kinematic cars on a `TrainTrack`, riders, cargo bay), `TeamTrainStops` (toll booths, VIP gates, stations, buffer stop, auto route switch into the chute, respawn pads), `TeamTrainUpgrades` (horn, floodlights, hiding crate, decorations), `TrainNet` (networked train state and RPCs), `TrainTrack`, `TrainTrackBuilder` (rails/bed meshes), `TrainSettings` |
+| `Items/` | Loot and held items | `ItemNet` (server-authoritative item physics, cargo physics in the train, selling, dynamite, knockback gun, lift beam RPCs), `LootItem` (one item's visuals/state), `ItemCatalog` (item kinds, weights, values), `ItemSpawner` (where loot spawns, deep caves only), `PlayerCarry` (pick up/hold/throw items and teammates, tethers, flop/grip/haul), `GravityPearl`, `Dynamite`, `LiftBeam` |
+| `Player/` | The mech | `PlayerMotor` (movement, climbing, knockdowns, flop/grip), `MechBody` (physics body parts, shoves, broken limbs, pancake squash, bridge plank), `PlayerGear` (upgrades, look pitch), `PlayerLook`, `PlayerMelee`, `PlayerGrapple`, `PlayerInputReader`/`PlayerInputState` (keys), `NoClimb` (marks unclimbable surfaces) |
+| `Pilot/` | The eyeball pilot | `EyePilot` (eyeball with arms/legs that looks at points of interest), `PhantomEye` (dead player's ghost eyeball on a teammate's shoulder, spectate camera) |
+| `Combat/` | Health | `PlayerHealth` (hits, down state, spectating, adds pilot/awards components), `PlayerRevive`, `EnemyHealth`, `EnemyContactDamage`, `EnemyRespawner`, `DeathPop` |
+| `Enemies/` | Monsters | `EnemyChaser` (NavMesh base), `StalkerEnemy` (vanishes when unseen), `SlimeEnemy` (pulls in and absorbs), `BruteEnemy` (club, pancakes), `SpiderEnemy` (kidnapper), `MeatballEnemy`, `CeilingGrabber` (also the wall "train snatcher" variant) |
+| `Hazards/` | Traps and events | `HazardNet` (mines, lasers, webs, cave-in, random rockfalls, dynamite blast), `FallingRock`, `Mine`, `Turret`, `LaserTrap`, `BoulderChase`, `RivetFlight`, `HazardFx` (shake, popups) |
+| `Stealth/` | Who monsters can see/hear | `Stealth` (`Visible`, `CanSee`, `MakeNoise`) |
+| `Awards/` | End-of-level awards | `PlayerStats` (per-player counters, award picking), `LevelAwards` (award panel) |
+| `Shop/` | Ship shop | `ShopNet` (credits, items, mech upgrades, train upgrades), `ShipShop` (terminal + menu) |
+| `Ship/` | Ship hub between runs | `ShipHub` |
+| `Mission/` | Old mission bits still used | `MissionState`, `ShipPartPickup`, `ReturnFlag`, `RunCounter` |
+| `Guide/` | Guide console in the locomotive | `GuideConsole` (radar), `BlastDoor` |
+| `Voice/` | Proximity voice, whisper, walkie | `PlayerVoice` |
+| `Tools/` | Elemental tools (switched off for now, code kept) | `ElementalPuzzles`, `PlayerTools`, ... |
+| `Gravity/` | Low-gravity zones | `LowGravityZone`, `GravityStone` |
+| `Audio/` | Sounds made from code | `SynthSounds` (all synthesized sound effects by name), `GameSounds`, `AmbientMood`, `MechFootsteps` |
+| `Core/` | Shared helpers | `Prims` (primitive shapes, labels, lights), `RuntimeMaterials` (lit/glow/ghost materials), `ScreenPrompt` (on-screen interaction line), `GameFeatures` |
+| `UI/` | HUD | `PlayerHud` (health, down message) |
+| `Dev/` | Dev options | `DevSettings`, `DevScreen` (Esc panel sliders) |
+| `Editor/` | Unity Tools menu | see below |
+
+## Main systems in one line each
+
+- **Run flow:** `NetworkMenu` starts a host or client, `RunDirector` starts a run from the ship, each level is generated from a seed by `FacilityGenerator`, reaching Station 2 sells cargo and `RunDirector.ServerPlunge` starts the next level.
+- **Map:** `RoomKit.BuildRoomKit` picks the horseshoe route and side rooms, `CavernLayout` turns them into a heightfield, `FacilityGenerator` builds meshes and spawns everything.
+- **Train:** two tracks (main route and the known-arm chute). The train switches into the chute by itself when reversing past the junction; a buffer stop closes behind it once it leaves Station 1.
+- **Networking:** server-authoritative. NGO 3 RPCs use `[Rpc(SendTo.X)]`. The level is rebuilt locally on every peer from the same seed; items have deterministic ids per peer.
+- **Items:** `ItemNet` owns all item physics on the server and sends poses; items inside the cargo car move with the car and can be bumped out.
+- **Enemies:** spawned by `FacilityGenerator` as network prefabs (made by `Editor/ProceduralFacilityBuilder`).
+
+## Unity Tools menu (Editor folder)
+
+- `Tools > Get Latest Update` / `Save Progress` (`GitTools`): pull/commit without git commands.
+- `Tools > Try Test Build` / `Back To Main` (`GitTools`, `TestBuildTools`): switch to the fixed `test` branch and back.
+- `Tools > Build Two Floor Facility` (`ProceduralFacilityBuilder`): rebuilds the game scene, prefabs and network setup.
+- `Tools > Publish To Itch` (`ItchPublisher`), `Tools > Multiplayer Test > ...` (second player builds), `Tools > Fix Pink Materials In Builds` (`ShaderSafety`), run counter tools (`RunCounterMenu`).
+
+## Branches
+
+`main` is what Luc plays and publishes. `test` is the one fixed branch for untested work.
+Keep this file up to date when adding or moving code.
