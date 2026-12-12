@@ -27,6 +27,8 @@ public class LootItem : MonoBehaviour
     public float LoneTimer { get; set; }
     public float LastClank { get; set; }
     public float LastThrown { get; set; } = -10f;
+    private bool inView;
+
     public bool IsHeld => HolderId != NoHolder;
     public Transform Visual => visual;
 
@@ -395,6 +397,20 @@ public class LootItem : MonoBehaviour
         }
     }
 
+    public void SetInView(bool value)
+    {
+        if (value == inView)
+        {
+            return;
+        }
+
+        inView = value;
+        foreach (Renderer renderer in GetComponentsInChildren<Renderer>(true))
+        {
+            renderer.renderingLayerMask = value ? Prims.ViewLayer : uint.MaxValue;
+        }
+    }
+
     public void SetShown(bool shown)
     {
         if (visual.gameObject.activeSelf != shown)
@@ -481,6 +497,11 @@ public class LootItem : MonoBehaviour
 
     private void Update()
     {
+        if (inView && !IsHeld)
+        {
+            SetInView(false);
+        }
+
         if (swingTimer > 0f && visual != null)
         {
             swingTimer -= Time.deltaTime;

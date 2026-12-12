@@ -515,7 +515,7 @@ public partial class TeamTrain
         GameObject ring = Prims.Tube(transform, "RespawnRing", pad + Vector3.up * 0.12f, new Vector3(3.1f, 0.03f, 3.1f), trim);
         ring.transform.position = pad + Vector3.up * 0.03f;
         Light glow = Prims.PointLight(disc.transform, Vector3.up * 8f, new Color(0.6f, 0.4f, 1f), 7f, 1.4f);
-        glow.renderingLayerMask = -1;
+        Prims.LightLayers(glow);
         ApplyLayers(root.transform, FacilityGenerator.CaveLightLayer);
         ApplyLayers(disc.transform, FacilityGenerator.CaveLightLayer);
         ApplyLayers(ring.transform, FacilityGenerator.CaveLightLayer);
@@ -594,7 +594,7 @@ public partial class TeamTrain
                     GameObject post = Part(transform, "StationLampPost", basePoint + Vector3.up * 1.6f, new Vector3(0.18f, 3.2f, 0.18f), trim, true);
                     GameObject bulb = Part(transform, "StationLamp", basePoint + Vector3.up * 3.3f, new Vector3(0.45f, 0.3f, 0.45f), lamp, false);
                     Light light = Prims.PointLight(bulb.transform, Vector3.zero, lampColor, 11f, 1.8f);
-                    light.renderingLayerMask = -1;
+                    Prims.LightLayers(light);
                     ApplyLayers(post.transform, FacilityGenerator.CaveLightLayer);
                     ApplyLayers(bulb.transform, FacilityGenerator.CaveLightLayer);
                 }
@@ -1029,7 +1029,7 @@ public partial class TeamTrain
             ScreenPrompt.Show("Cargo sold!  Station shop is open on the platform.  Next level in " + Mathf.CeilToInt(DepartSecondsLeft) + " s (or press the green DEPART button)", new Color(1f, 0.85f, 0.4f));
         }
 
-        ticketBig ??= new GUIStyle(GUI.skin.label) { fontSize = 26, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleRight };
+        ticketBig ??= new GUIStyle(GUI.skin.label) { fontSize = 26, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleRight, wordWrap = false, clipping = TextClipping.Overflow };
         ticketSmall ??= new GUIStyle(GUI.skin.label) { fontSize = 12, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
         ticketBig.normal.textColor = TicketInk;
         ticketSmall.normal.textColor = TicketInk;
@@ -1057,8 +1057,7 @@ public partial class TeamTrain
         string vertical = "M\nA\nS\nS";
         GUI.Label(new Rect(area.x, area.y + 8f, stub, height - 16f), vertical, ticketSmall);
         int needed = NextTollMass();
-        GUI.Label(new Rect(area.x + stub, area.y + 8f, width - stub - 14f, 40f), Mathf.RoundToInt(stowedMass) + " /", ticketBig);
-        GUI.Label(new Rect(area.x + stub, area.y + 46f, width - stub - 14f, 40f), needed > 0 ? needed.ToString() : "-", ticketBig);
+        GUI.Label(new Rect(area.x + stub, area.y + 8f, width - stub - 14f, height - 30f), Mathf.RoundToInt(stowedMass) + " / " + (needed > 0 ? needed.ToString() : "-"), ticketBig);
         int vips = (RunDirector.Instance != null ? RunDirector.Instance.Vips : 0) + CountBits(BoardedMask);
         if (vips > 0)
         {

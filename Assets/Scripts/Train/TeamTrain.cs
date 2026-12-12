@@ -332,7 +332,7 @@ public partial class TeamTrain : MonoBehaviour
         light.range = 9f;
         light.intensity = 1.6f;
         light.shadows = LightShadows.None;
-        light.renderingLayerMask = -1;
+        Prims.LightLayers(light);
     }
 
     private Light AddSpot(Transform parent, Vector3 localPosition, Quaternion localRotation)
@@ -348,7 +348,7 @@ public partial class TeamTrain : MonoBehaviour
         light.spotAngle = 70f;
         light.intensity = 6f;
         light.shadows = LightShadows.None;
-        light.renderingLayerMask = -1;
+        Prims.LightLayers(light);
         return light;
     }
 

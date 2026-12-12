@@ -275,6 +275,7 @@ public class CarryFeel : MonoBehaviour
         foreach (Renderer renderer in hand.GetComponentsInChildren<Renderer>(true))
         {
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.renderingLayerMask = Prims.ViewLayer;
         }
 
         hand.SetActive(false);

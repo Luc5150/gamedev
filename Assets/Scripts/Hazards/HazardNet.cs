@@ -514,7 +514,7 @@ public class HazardNet : NetworkBehaviour
         light.color = new Color(1f, 0.6f, 0.25f);
         light.range = 14f;
         light.intensity = 6f;
-        light.renderingLayerMask = -1;
+        Prims.LightLayers(light);
         Destroy(flash, 0.25f);
         if (PlayerNetwork.Local != null && Vector3.Distance(PlayerNetwork.Local.transform.position, at) < 20f)
         {
@@ -711,7 +711,7 @@ public class HazardNet : NetworkBehaviour
         light.color = new Color(0.85f, 1f, 0.9f);
         light.range = LureRadius * 1.6f;
         light.intensity = 10f;
-        light.renderingLayerMask = -1;
+        Prims.LightLayers(light);
         Destroy(flash, 0.3f);
         PlayerNetwork local = PlayerNetwork.Local;
         if (local == null)

@@ -1,7 +1,15 @@
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 public static class Prims
 {
+    public const uint ViewLayer = 4u;
+
+    public static void LightLayers(Light light, uint layers = uint.MaxValue)
+    {
+        light.GetUniversalAdditionalLightData().renderingLayers = layers;
+    }
+
     public static GameObject Make(PrimitiveType type, Transform parent, string name, Vector3 localPosition, Vector3 scale, Material material, bool collider)
     {
         GameObject part = GameObject.CreatePrimitive(type);
@@ -46,7 +54,7 @@ public static class Prims
         light.range = range;
         light.intensity = intensity;
         light.shadows = LightShadows.None;
-        light.renderingLayerMask = -1;
+        Prims.LightLayers(light);
         return light;
     }
 

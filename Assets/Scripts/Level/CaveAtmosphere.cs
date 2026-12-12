@@ -3,8 +3,7 @@ using UnityEngine;
 
 public class CaveAtmosphere : MonoBehaviour
 {
-    public const float HazeDark = 0.16f;
-    public const float HazeLit = 0.05f;
+    public const float Haze = 0.1f;
     public const float ViewLimit = 75f;
     private const int DustCount = 650;
     private const float BoxHalf = 13f;
@@ -18,7 +17,7 @@ public class CaveAtmosphere : MonoBehaviour
     private Material dustMaterial;
     private readonly List<Light> nearLights = new List<Light>();
     private float lightTimer;
-    private float density = HazeDark;
+    private float density = Haze;
     private readonly Dictionary<Camera, CameraState> touchedCameras = new Dictionary<Camera, CameraState>();
 
     private struct CameraState
@@ -28,10 +27,10 @@ public class CaveAtmosphere : MonoBehaviour
         public Color Background;
     }
 
-    public static float TargetDensity(float brightness, bool lampOn)
+    public static float TargetDensity(float brightness)
     {
         float thin = Mathf.Lerp(1f, Mathf.Clamp(brightness, 0.5f, 2f), 0.3f);
-        return (lampOn ? HazeLit : HazeDark) / thin;
+        return Haze / thin;
     }
 
     public static Color FogColor(Color baseColor, float brightness)
@@ -105,8 +104,7 @@ public class CaveAtmosphere : MonoBehaviour
         }
 
         float brightness = DevSettings.CaveBrightness;
-        bool lampOn = PlayerGear.Local != null && PlayerGear.Local.LampOn;
-        float target = TargetDensity(brightness, lampOn);
+        float target = TargetDensity(brightness);
         density = Mathf.MoveTowards(density, target, Time.deltaTime * 0.08f);
         float drift = 1f + 0.1f * Mathf.Sin(Time.time * 0.11f) + 0.08f * (Mathf.PerlinNoise(Time.time * 0.05f, 3.7f) - 0.5f);
         RenderSettings.fog = true;

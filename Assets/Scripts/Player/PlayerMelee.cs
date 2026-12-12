@@ -73,6 +73,10 @@ public class PlayerMelee : NetworkBehaviour
         {
             Local = this;
             chosenTier.Value = Mathf.Clamp(PlayerPrefs.GetInt(ChosenKey, 0), 0, tiers.Length - 1);
+            if (weaponPivot != null)
+            {
+                Prims.SetLayers(weaponPivot, Prims.ViewLayer);
+            }
         }
     }
 

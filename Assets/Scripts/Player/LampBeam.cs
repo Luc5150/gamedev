@@ -9,7 +9,6 @@ public class LampBeam : MonoBehaviour
 
     private PlayerGear gear;
     private Light lamp;
-    private Light spill;
     private MeshRenderer beam;
     private Material beamMaterial;
     private Mesh beamMesh;
@@ -25,17 +24,6 @@ public class LampBeam : MonoBehaviour
     private void Build(Color color)
     {
         HazeKit.AddLamp(lamp);
-        GameObject spillHolder = new GameObject("LampSpill");
-        spillHolder.transform.SetParent(transform, false);
-        spill = spillHolder.AddComponent<Light>();
-        spill.type = LightType.Spot;
-        spill.color = color;
-        spill.range = 12f;
-        spill.spotAngle = 110f;
-        spill.innerSpotAngle = 45f;
-        spill.intensity = 3f;
-        spill.shadows = LightShadows.None;
-        spill.renderingLayerMask = -1;
 
         GameObject beamHolder = new GameObject("LampShaft");
         beamHolder.transform.SetParent(transform, false);
@@ -105,7 +93,6 @@ public class LampBeam : MonoBehaviour
         }
 
         bool on = lamp.enabled;
-        spill.enabled = on;
         bool inRun = FacilityGenerator.Instance != null && FacilityGenerator.Instance.HasGenerated;
         bool seen = gear == null || !gear.IsOwner || gear.ThirdPerson;
         beam.enabled = on && inRun && seen;

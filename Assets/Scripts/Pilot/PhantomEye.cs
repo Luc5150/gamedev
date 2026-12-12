@@ -48,7 +48,7 @@ public class PhantomEye : MonoBehaviour
         ghost = holder;
         ghost.localScale = Vector3.one * 0.8f;
         Light glow = Prims.PointLight(holder, Vector3.zero, new Color(0.5f, 0.9f, 1f), 3f, 0.8f);
-        glow.renderingLayerMask = -1;
+        Prims.LightLayers(glow);
         foreach (Collider collider in holder.GetComponentsInChildren<Collider>(true))
         {
             Destroy(collider);

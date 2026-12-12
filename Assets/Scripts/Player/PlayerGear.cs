@@ -7,7 +7,7 @@ public class PlayerGear : NetworkBehaviour
 {
     public const int MaxUpgrade = 3;
 
-    private static readonly Color LampColor = new Color(1f, 0.93f, 0.78f);
+    private static readonly Color LampColor = new Color(1f, 0.85f, 0.62f);
 
     private readonly NetworkVariable<bool> lampOn = new NetworkVariable<bool>(true, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
     private readonly NetworkVariable<sbyte> pitch = new NetworkVariable<sbyte>(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
@@ -291,16 +291,16 @@ public class PlayerGear : NetworkBehaviour
         Transform parent = IsOwner && cameraRoot != null ? cameraRoot : mechRoot != null ? mechRoot : transform;
         GameObject holder = new GameObject("HeadLamp");
         holder.transform.SetParent(parent, false);
-        holder.transform.localPosition = IsOwner ? new Vector3(0f, 0.25f, 0.1f) : new Vector3(0f, 2.05f, 0.25f);
+        holder.transform.localPosition = IsOwner ? new Vector3(0f, 0.25f, -1.2f) : new Vector3(0f, 2.05f, 0.25f);
         lamp = holder.AddComponent<Light>();
         lamp.type = LightType.Spot;
         lamp.color = LampColor;
         lamp.range = 48f;
         lamp.spotAngle = 58f;
         lamp.innerSpotAngle = 30f;
-        lamp.intensity = 90f;
+        lamp.intensity = 140f;
         lamp.shadows = LightShadows.None;
-        lamp.renderingLayerMask = -1;
+        Prims.LightLayers(lamp, ~Prims.ViewLayer);
         Stealth.AddMovingLight(holder.transform);
         LampBeam.Attach(holder, this, lamp, LampColor);
 

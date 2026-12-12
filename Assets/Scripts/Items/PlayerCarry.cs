@@ -290,6 +290,7 @@ public class PlayerCarry : NetworkBehaviour
             Vector3 across = theirs - mine;
             across.y = 0f;
             Quaternion facing = across.sqrMagnitude > 0.01f ? Quaternion.LookRotation(across) : transform.rotation;
+            item.SetInView(false);
             Feel.PoseWorld(item, (mine + theirs) * 0.5f, facing);
             return;
         }
@@ -304,6 +305,7 @@ public class PlayerCarry : NetworkBehaviour
         }
 
         bool firstPerson = IsOwner && view != null && (gear == null || !gear.ThirdPerson);
+        item.SetInView(firstPerson);
         float heft = Feel.Heft(item.Def.Weight);
         if (firstPerson)
         {
@@ -1218,6 +1220,11 @@ public class PlayerCarry : NetworkBehaviour
         string line = denyTimer > 0f ? denyText : prompt;
         if (!string.IsNullOrEmpty(line))
         {
+            float textWidth = Mathf.Min(600f, promptStyle.CalcSize(new GUIContent(line)).x + 24f);
+            Color old = GUI.color;
+            GUI.color = new Color(0f, 0f, 0f, 0.65f);
+            GUI.DrawTexture(new Rect(width * 0.5f - textWidth * 0.5f, height * 0.55f, textWidth, 28f), Texture2D.whiteTexture);
+            GUI.color = old;
             GUI.Label(new Rect(width * 0.5f - 300f, height * 0.55f, 600f, 28f), line, promptStyle);
         }
 

@@ -330,7 +330,7 @@ public partial class TeamTrain
         GameObject column = Prims.Tube(holder.transform, "BeaconColumn", Vector3.up * 15f, new Vector3(0.35f, 15f, 0.35f), RuntimeMaterials.Ghost(new Color(1f, 0.6f, 0.15f), "Train_Beacon", 0.35f));
         column.GetComponent<Renderer>().renderingLayerMask = uint.MaxValue;
         Light light = Prims.PointLight(holder.transform, Vector3.up * 2f, new Color(1f, 0.6f, 0.2f), 14f, 2.5f);
-        light.renderingLayerMask = -1;
+        Prims.LightLayers(light);
         beacon = holder.transform;
         beacon.gameObject.SetActive(false);
         return true;

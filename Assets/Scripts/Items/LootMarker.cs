@@ -15,7 +15,6 @@ public class LootMarker : MonoBehaviour
         public Color Color;
         public float Length;
         public float Timer;
-        public float Spin;
     }
 
     private static LootMarker instance;
@@ -60,7 +59,7 @@ public class LootMarker : MonoBehaviour
         Mark mark = marks.Find(existing => existing.Item == item);
         if (mark == null)
         {
-            mark = new Mark { Item = item, Spin = Random.Range(0f, 360f) };
+            mark = new Mark { Item = item };
             marks.Add(mark);
         }
 
@@ -76,7 +75,6 @@ public class LootMarker : MonoBehaviour
         {
             Mark mark = marks[i];
             mark.Timer -= Time.deltaTime;
-            mark.Spin += Time.deltaTime * 25f;
             if (mark.Timer <= 0f || mark.Item == null || mark.Item.IsHeld || mark.Item.Stowed)
             {
                 marks.RemoveAt(i);
@@ -112,12 +110,10 @@ public class LootMarker : MonoBehaviour
             float fade = Mathf.Min(Mathf.Clamp01(elapsed / FadeIn), Mathf.Clamp01(mark.Timer / FadeOut));
             float settle = Mathf.Clamp01(elapsed / Focus);
             float squeeze = Mathf.Lerp(2.4f, 1f, 1f - (1f - settle) * (1f - settle) * (1f - settle));
-            float breathe = 1f + 0.05f * Mathf.Sin(elapsed * 3.2f);
-            float size = radius * 2f * squeeze * breathe;
+            float size = radius * 2f * squeeze;
             Color tint = mark.Color;
             tint.a = fade * 0.9f;
             GUI.matrix = Matrix4x4.identity;
-            GUIUtility.RotateAroundPivot(mark.Spin, center);
             GUI.color = tint;
             GUI.DrawTexture(new Rect(center.x - size * 0.5f, center.y - size * 0.5f, size, size), texture);
         }

@@ -204,7 +204,7 @@ public partial class TeamTrain
         light.intensity = 7f;
         light.color = new Color(1f, 0.95f, 0.82f);
         light.shadows = LightShadows.None;
-        light.renderingLayerMask = -1;
+        Prims.LightLayers(light);
         housing.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
     }
 }

@@ -354,7 +354,7 @@ public class FacilityGenerator : MonoBehaviour
         turret.name = "RivetGun_Dev_" + turrets.Count;
         foreach (Light light in turret.GetComponentsInChildren<Light>(true))
         {
-            light.renderingLayerMask = -1;
+            Prims.LightLayers(light);
         }
 
         turrets.Add(turret);
@@ -1804,7 +1804,7 @@ public class FacilityGenerator : MonoBehaviour
         light.range = range;
         light.intensity = intensity;
         light.shadows = LightShadows.None;
-        light.renderingLayerMask = -1;
+        Prims.LightLayers(light);
         caveLights.Add(light);
         caveLightBase.Add(intensity);
     }
@@ -1856,7 +1856,7 @@ public class FacilityGenerator : MonoBehaviour
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.ExponentialSquared;
         RenderSettings.fogColor = CaveAtmosphere.FogColor(CaveFog, brightness);
-        RenderSettings.fogDensity = CaveAtmosphere.TargetDensity(brightness, false);
+        RenderSettings.fogDensity = CaveAtmosphere.TargetDensity(brightness);
         for (int i = 0; i < caveLights.Count; i++)
         {
             if (caveLights[i] != null)
@@ -1907,7 +1907,7 @@ public class FacilityGenerator : MonoBehaviour
             turret.name = "Turret_" + (i + 1);
             foreach (Light light in turret.GetComponentsInChildren<Light>(true))
             {
-                light.renderingLayerMask = -1;
+                Prims.LightLayers(light);
             }
 
             turrets.Add(turret);
