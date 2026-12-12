@@ -18,8 +18,12 @@ public class Turret : MonoBehaviour
     [SerializeField] private float range = 18f;
     [SerializeField] private float warningTime = 1f;
     [SerializeField] private float reloadTime = 2.5f;
-    [SerializeField] private int burstShots = 6;
-    [SerializeField] private float burstInterval = 0.33f;
+    [SerializeField] private int burstShots = 3;
+    [SerializeField] private float burstInterval = 0.125f;
+    [SerializeField] private float baseSpread = 1.5f;
+    [SerializeField] private float bloomPerShot = 3.5f;
+    [SerializeField] private float ignoreAfterHit = 15f;
+    private readonly Dictionary<ulong, float> ignoreUntil = new Dictionary<ulong, float>();
     private int burstLeft;
     private int volley;
     private float burstTimer;
@@ -27,7 +31,7 @@ public class Turret : MonoBehaviour
     [SerializeField] private float turnSpeed = 90f;
     [SerializeField] private float idleSweepAngle = 60f;
     [SerializeField] private float idleSweepSpeed = 0.5f;
-    [SerializeField] private float projectileSpeed = 60f;
+    [SerializeField] private float projectileSpeed = 38f;
     [SerializeField] private int damage = 1;
     [SerializeField] private float loseSightGrace = 0.4f;
     [SerializeField] private float aimHeight = 1.1f;
@@ -191,6 +195,11 @@ public class Turret : MonoBehaviour
             }
 
             return;
+        }
+
+        if (target != null && IsIgnoring(target))
+        {
+            target = null;
         }
 
         if (state == TurretState.Reloading && burstLeft > 0)
@@ -385,7 +394,10 @@ public class Turret : MonoBehaviour
         }
 
         direction = Vector3.Slerp(head.forward, direction.normalized, 0.35f);
-        direction = Quaternion.Euler(Random.Range(-1.2f, 1.2f), Random.Range(-1.8f, 1.8f), 0f) * direction;
+        int shotInBurst = Mathf.Clamp(burstShots - 1 - burstLeft, 0, burstShots);
+        float spread = baseSpread + bloomPerShot * shotInBurst;
+        Vector2 cone = Random.insideUnitCircle * spread;
+        direction = Quaternion.AngleAxis(cone.x, head.up) * Quaternion.AngleAxis(cone.y, head.right) * direction;
         Vector3 velocity = direction.normalized * projectileSpeed;
         Stealth.MakeNoise(muzzle.position, 16f);
         TurretProjectile.Launch(muzzle.position, velocity, transform, damage, warningMaterial, Index * 100000 + volley);
@@ -394,6 +406,19 @@ public class Turret : MonoBehaviour
         {
             RunDirector.Instance.ReportTurretShot(Index, muzzle.position, velocity);
         }
+    }
+
+    public void IgnorePlayer(PlayerHealth player)
+    {
+        if (player != null)
+        {
+            ignoreUntil[player.NetworkObjectId] = Time.time + ignoreAfterHit;
+        }
+    }
+
+    private bool IsIgnoring(PlayerHealth player)
+    {
+        return ignoreUntil.TryGetValue(player.NetworkObjectId, out float until) && Time.time < until;
     }
 
     private Vector3 AimPoint(PlayerHealth player)
@@ -410,7 +435,7 @@ public class Turret : MonoBehaviour
         for (int i = 0; i < players.Count; i++)
         {
             PlayerHealth player = players[i];
-            if (player == null || player.IsDown || player.IsGhost)
+            if (player == null || player.IsDown || player.IsGhost || IsIgnoring(player))
             {
                 continue;
             }

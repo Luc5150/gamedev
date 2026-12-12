@@ -10,6 +10,8 @@ public class RunDirector : NetworkBehaviour
     private readonly NetworkVariable<int> bankedScore = new NetworkVariable<int>(0);
     private readonly NetworkVariable<int> vips = new NetworkVariable<int>(0);
     private int appliedSeed;
+    private int eventLevel;
+    private int eventKind;
     private string banner;
     private float bannerTimer;
     private GUIStyle hudStyle;
@@ -74,19 +76,58 @@ public class RunDirector : NetworkBehaviour
             bankedScore.Value = 0;
             vips.Value = 0;
             runLevel.Value = 1;
+            PickRunEvent();
         }
 
         int level = runLevel.Value;
-        int seed = NewSeed(level);
+        int seed = NewSeed(level, EventFor(level));
         Debug.Log("Run " + (RunCounter.Completed + 1) + ", level " + level + " of " + levelsInRun.Value + " started with layout seed " + seed + ".");
         activeSeed.Value = seed;
         BannerRpc("LEVEL " + level + " OF " + levelsInRun.Value);
     }
 
-    private static int NewSeed(int level)
+    private static int NewSeed(int level, int trainEvent)
     {
         int turrets = Mathf.Clamp(DevSettings.Turrets + (DevSettings.Turrets > 0 ? (level - 1) / 2 : 0), 0, 31);
-        return (Random.Range(1, int.MaxValue >> 11) << 11) | (Mathf.Min(level, 15) << 7) | (DevSettings.LowGravityMode << 5) | turrets;
+        return (Random.Range(1, int.MaxValue >> 13) << 13) | ((trainEvent & 3) << 11) | (Mathf.Min(level, 15) << 7) | (DevSettings.LowGravityMode << 5) | turrets;
+    }
+
+    private void PickRunEvent()
+    {
+        eventLevel = Random.value < 0.8f ? Random.Range(1, levelsInRun.Value + 1) : 0;
+        eventKind = Random.Range(1, 4);
+    }
+
+    private int EventFor(int level)
+    {
+        int mode = DevSettings.TrainEventMode;
+        if (mode >= 1 && mode <= 3)
+        {
+            return mode;
+        }
+
+        if (mode == 4)
+        {
+            return 0;
+        }
+
+        return level == eventLevel ? eventKind : 0;
+    }
+
+    private void SendAwards()
+    {
+        string text = PlayerStats.ServerBuildAwards();
+        PlayerStats.ServerResetAll();
+        if (!string.IsNullOrEmpty(text))
+        {
+            AwardsRpc(text);
+        }
+    }
+
+    [Rpc(SendTo.Everyone)]
+    private void AwardsRpc(string text)
+    {
+        LevelAwards.Show(text);
     }
 
     public void ShowBanner(string text)
@@ -101,6 +142,8 @@ public class RunDirector : NetworkBehaviour
         {
             return;
         }
+
+        SendAwards();
 
         vips.Value += Mathf.Max(0, boardedThisLevel);
         if (runLevel.Value >= levelsInRun.Value)
@@ -132,10 +175,10 @@ public class RunDirector : NetworkBehaviour
         }
 
         runLevel.Value++;
-        int seed = NewSeed(runLevel.Value);
-        Debug.Log("Plunged into level " + runLevel.Value + " of " + levelsInRun.Value + " with layout seed " + seed + ".");
+        int seed = NewSeed(runLevel.Value, EventFor(runLevel.Value));
+        Debug.Log("Moved on to level " + runLevel.Value + " of " + levelsInRun.Value + " with layout seed " + seed + ".");
         activeSeed.Value = seed;
-        BannerRpc("THE PLUNGE!  LEVEL " + runLevel.Value + " OF " + levelsInRun.Value + "   VIPs aboard: " + vips.Value + "   Run score " + bankedScore.Value);
+        BannerRpc("NEXT STATION!  LEVEL " + runLevel.Value + " OF " + levelsInRun.Value + "   VIPs aboard: " + vips.Value + "   Run score " + bankedScore.Value);
     }
 
     public void EndRun(bool completed)
@@ -144,6 +187,8 @@ public class RunDirector : NetworkBehaviour
         {
             return;
         }
+
+        SendAwards();
 
         HazardNet.CountLevelPlayed();
         foreach (PlayerMotor motor in PlayerMotor.All)
@@ -225,6 +270,65 @@ public class RunDirector : NetworkBehaviour
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void RequestReturnToHubRpc()
+    {
+        ServerReturnToHub(true);
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void RequestResetRunRpc()
+    {
+        if (!IsServer)
+        {
+            return;
+        }
+
+        ServerReturnToHub(false);
+        runLevel.Value = 0;
+        bankedScore.Value = 0;
+        vips.Value = 0;
+        BannerRpc("Run reset. The next launch starts a fresh run at level 1.");
+    }
+
+    private void ServerReturnToHub(bool announce)
+    {
+        if (!IsServer || !RunInProgress)
+        {
+            return;
+        }
+
+        foreach (PlayerMotor motor in PlayerMotor.All)
+        {
+            PlayerCarry carry = motor != null ? motor.GetComponent<PlayerCarry>() : null;
+            if (carry != null && carry.IsTethered)
+            {
+                carry.ServerRelease(Vector3.zero, false);
+            }
+        }
+
+        if (MissionState.Instance != null)
+        {
+            MissionState.Instance.ResetForNewRun();
+        }
+
+        foreach (PlayerHealth player in PlayerHealth.All)
+        {
+            player.ReviveFull();
+            MechBody mech = player.GetComponent<MechBody>();
+            if (mech != null)
+            {
+                mech.ServerRepair();
+            }
+        }
+
+        activeSeed.Value = 0;
+        if (announce)
+        {
+            BannerRpc("Back at the ship. Level " + runLevel.Value + " is still next; launch when ready.");
+        }
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void RequestAbandonRpc()
     {
         AbandonRun();
@@ -258,7 +362,7 @@ public class RunDirector : NetworkBehaviour
         bannerStyle.normal.textColor = Color.white;
         if (runLevel.Value > 0)
         {
-            string text = (RunInProgress ? "LEVEL " : "NEXT: LEVEL ") + runLevel.Value + " / " + levelsInRun.Value + "   Run score: " + bankedScore.Value;
+            string text = (RunInProgress ? "LEVEL " : "NEXT: LEVEL ") + runLevel.Value + " / " + levelsInRun.Value;
             GUI.Label(new Rect(Screen.width - 420f, 12f, 410f, 26f), text, hudStyle);
         }
 
@@ -333,6 +437,12 @@ public class RunDirector : NetworkBehaviour
 
     private void OnSeedChanged(int previous, int current)
     {
+        LevelAwards.Hide();
+        if (banner == null || !banner.StartsWith("LEVEL " + runLevel.Value + " OF "))
+        {
+            bannerTimer = 0f;
+        }
+
         ApplySeed(current);
     }
 

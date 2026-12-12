@@ -1,7 +1,7 @@
 using Unity.Netcode;
 using UnityEngine;
 
-public class ShopNet : NetworkBehaviour
+public partial class ShopNet : NetworkBehaviour
 {
     public const string CreditsKey = "Shop_Credits";
     public const string TokensKey = "Shop_FreeUpgrades";
@@ -20,10 +20,36 @@ public class ShopNet : NetworkBehaviour
         new Offer { Name = "Flare", Blurb = "Throw it: lights an area and pulls monster attention", Kind = ItemKind.Flare, Price = 2 },
         new Offer { Name = "Noise decoy", Blurb = "Throw it: beeps loudly for 15 s, monsters go check it", Kind = ItemKind.Decoy, Price = 3 },
         new Offer { Name = "Laser pointer", Blurb = "Click to toggle: point at stuff, monsters look at the dot", Kind = ItemKind.LaserPointer, Price = 3 },
-        new Offer { Name = "Megaphone", Blurb = "Click to HONK. Your voice is louder while you hold it", Kind = ItemKind.Megaphone, Price = 4 }
+        new Offer { Name = "Megaphone", Blurb = "Click to HONK. Your voice is louder while you hold it", Kind = ItemKind.Megaphone, Price = 4 },
+        new Offer { Name = "Dynamite", Blurb = "Throw it: 4 s fuse. Blasts rubble open, or caves a tunnel shut", Kind = ItemKind.Dynamite, Price = 3 },
+        new Offer { Name = "Knockback gun", Blurb = "Click: shoves whatever you aim at. Totally reliable. Probably", Kind = ItemKind.KnockbackGun, Price = 4 },
+        new Offer { Name = "BIG HAMMER", Blurb = "Click: BONK. Pancakes teammates with a mighty clang. On monsters it does... nothing, and shatters", Kind = ItemKind.BigHammer, Price = 15 }
     };
 
     public static readonly int[] UpgradePrices = { 5, 8, 12 };
+
+    public const string TrainKey = "Shop_Train";
+
+    public struct TrainOffer
+    {
+        public string Name;
+        public string Blurb;
+        public int Bit;
+        public int Price;
+    }
+
+    public static readonly TrainOffer[] TrainOffers =
+    {
+        new TrainOffer { Name = "Loud horn", Blurb = "Press J on the train: HONK. Scares grabbers back into the ceiling, but every monster hears it", Bit = TeamTrain.UpgradeHorn, Price = 4 },
+        new TrainOffer { Name = "Floodlights", Blurb = "Big lamps on the front and back of the train", Bit = TeamTrain.UpgradeFloodlights, Price = 5 },
+        new TrainOffer { Name = "Hiding crate", Blurb = "A crate on the passenger car. Climb in and monsters can't see you", Bit = TeamTrain.UpgradeHidingCrate, Price = 6 },
+        new TrainOffer { Name = "Bunting", Blurb = "Party flags on the locomotive. Pure style", Bit = TeamTrain.UpgradeBunting, Price = 1 },
+        new TrainOffer { Name = "Rubber duck", Blurb = "A giant duck on the locomotive roof", Bit = TeamTrain.UpgradeDuck, Price = 1 },
+        new TrainOffer { Name = "Potted plant", Blurb = "Makes the passenger car feel like home", Bit = TeamTrain.UpgradePlant, Price = 1 }
+    };
+
+    private readonly NetworkVariable<int> trainUpgrades = new NetworkVariable<int>(0);
+    public int TrainUpgrades => trainUpgrades.Value;
 
     private readonly NetworkVariable<int> credits = new NetworkVariable<int>(0);
     private readonly NetworkVariable<int> freeUpgrades = new NetworkVariable<int>(0);
@@ -46,6 +72,7 @@ public class ShopNet : NetworkBehaviour
         {
             credits.Value = PlayerPrefs.GetInt(CreditsKey, 0);
             freeUpgrades.Value = PlayerPrefs.GetInt(TokensKey, 0);
+            trainUpgrades.Value = PlayerPrefs.GetInt(TrainKey, 0);
             NetworkManager.OnClientConnectedCallback += OnClientConnected;
         }
     }
@@ -144,6 +171,7 @@ public class ShopNet : NetworkBehaviour
     {
         PlayerPrefs.SetInt(CreditsKey, credits.Value);
         PlayerPrefs.SetInt(TokensKey, freeUpgrades.Value);
+        PlayerPrefs.SetInt(TrainKey, trainUpgrades.Value);
         PlayerPrefs.Save();
     }
 
@@ -218,6 +246,38 @@ public class ShopNet : NetworkBehaviour
         Save();
         gear.ServerSetUpgrades(legs ? level + 1 : gear.LegsLevel, legs ? gear.ArmsLevel : level + 1);
         ResultRpc((legs ? "Legs" : "Arms") + " upgraded to level " + (level + 1) + (free ? " (free!)" : string.Empty), reply);
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void BuyTrainUpgradeRpc(int index, RpcParams rpcParams = default)
+    {
+        RpcParams reply = RpcTarget.Single(rpcParams.Receive.SenderClientId, RpcTargetUse.Temp);
+        if (index < 0 || index >= TrainOffers.Length)
+        {
+            return;
+        }
+
+        TrainOffer offer = TrainOffers[index];
+        if ((trainUpgrades.Value & offer.Bit) != 0)
+        {
+            ResultRpc("The train already has that", reply);
+            return;
+        }
+
+        if (!infinite.Value && credits.Value < offer.Price)
+        {
+            ResultRpc("Not enough credits", reply);
+            return;
+        }
+
+        if (!infinite.Value)
+        {
+            credits.Value -= offer.Price;
+        }
+
+        trainUpgrades.Value |= offer.Bit;
+        Save();
+        ResultRpc("Train upgrade: " + offer.Name + "!", reply);
     }
 
     [Rpc(SendTo.SpecifiedInParams)]

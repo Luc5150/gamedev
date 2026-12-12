@@ -173,7 +173,11 @@ public class MechBody : NetworkBehaviour
         Quaternion localRotation = Quaternion.identity;
         bool down = health != null && health.IsDown;
         Vector3 knock = knockDirection.Value;
-        if (down)
+        if (pancakeTimer > 0f && !down)
+        {
+            localPosition = Vector3.zero;
+        }
+        else if (down)
         {
             localRotation = Quaternion.Euler(90f, 0f, 0f);
             localPosition = new Vector3(0f, 0.45f, -1f);
@@ -186,15 +190,94 @@ public class MechBody : NetworkBehaviour
             localRotation = Quaternion.LookRotation(fall) * Quaternion.Euler(90f, 0f, 0f);
             localPosition = fall * -1f + Vector3.up * 0.45f;
         }
-        else if (!IsOwner && network != null && network.SlidingSynced)
+        else if (IsOwner ? motor != null && motor.IsSliding : network != null && network.SlidingSynced)
         {
-            localRotation = Quaternion.Euler(-60f, 0f, 0f);
-            localPosition = new Vector3(0f, 0f, 0.35f);
+            localRotation = Quaternion.Euler(-35f, 0f, 0f);
+            localPosition = new Vector3(0f, -0.3f, 0.2f);
+        }
+        else if (IsOwner ? motor != null && motor.IsCrouching : network != null && network.CrouchingSynced)
+        {
+            localRotation = Quaternion.Euler(15f, 0f, 0f);
+            localPosition = new Vector3(0f, -0.4f, 0f);
         }
 
         float blend = 1f - Mathf.Exp(-PoseSpeed * Time.deltaTime);
         mechRoot.localPosition = Vector3.Lerp(mechRoot.localPosition, localPosition, blend);
         mechRoot.localRotation = Quaternion.Slerp(mechRoot.localRotation, localRotation, blend);
+        Vector3 squash = Vector3.one;
+        if (pancakeTimer > 0f)
+        {
+            pancakeTimer -= Time.deltaTime;
+            float flat = Mathf.Clamp01(pancakeTimer / 0.6f);
+            squash = Vector3.Lerp(Vector3.one, new Vector3(1.6f, 0.12f, 1.6f), flat);
+        }
+
+        mechRoot.localScale = Vector3.Lerp(mechRoot.localScale, squash, pancakeTimer > 0f ? 0.6f : blend);
+        UpdatePlank(down || pancakeTimer > 0f ? Vector3.zero : knock);
+    }
+
+    private float pancakeTimer;
+    private BoxCollider plank;
+
+    public bool IsPancaked => pancakeTimer > 0f;
+
+    [Rpc(SendTo.Everyone)]
+    public void PancakeRpc(float seconds)
+    {
+        pancakeTimer = Mathf.Max(pancakeTimer, seconds);
+        SynthSounds.PlayAt("thud", transform.position + Vector3.up, 1f, 0.5f, 40f);
+        SynthSounds.PlayAt("pop", transform.position + Vector3.up, 0.8f, 0.6f, 40f);
+        if (IsOwner && motor != null)
+        {
+            motor.AddImpulse(Vector3.zero, true);
+        }
+    }
+
+    [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Everyone)]
+    public void HaulRpc(Vector3 impulse)
+    {
+        if (motor != null)
+        {
+            motor.Haul(impulse);
+        }
+    }
+
+    private void UpdatePlank(Vector3 knock)
+    {
+        bool lying = knock.sqrMagnitude > 0.01f && pancakeTimer <= 0f;
+        if (plank == null)
+        {
+            if (!lying)
+            {
+                return;
+            }
+
+            GameObject holder = new GameObject("BridgePlank");
+            holder.transform.SetParent(transform, false);
+            plank = holder.AddComponent<BoxCollider>();
+            plank.size = new Vector3(0.9f, 0.45f, 2.6f);
+            CharacterController own = GetComponent<CharacterController>();
+            if (own != null)
+            {
+                Physics.IgnoreCollision(own, plank);
+            }
+        }
+
+        if (plank.enabled != lying)
+        {
+            plank.enabled = lying;
+        }
+
+        if (!lying)
+        {
+            return;
+        }
+
+        Vector3 fall = transform.InverseTransformDirection(knock);
+        fall.y = 0f;
+        fall = fall.sqrMagnitude > 0.0001f ? fall.normalized : Vector3.forward;
+        plank.transform.localPosition = fall * 0.1f + Vector3.up * 0.3f;
+        plank.transform.localRotation = Quaternion.LookRotation(fall);
     }
 
     private void OwnerTick()
@@ -215,7 +298,7 @@ public class MechBody : NetworkBehaviour
             ReattachRpc(nearSide);
         }
 
-        if (Keyboard.current != null && Keyboard.current.tKey.wasPressedThisFrame && (health == null || !health.IsDown))
+        if (((Keyboard.current != null && Keyboard.current.tKey.wasPressedThisFrame) || GamepadInput.Scavenge) && (health == null || !health.IsDown))
         {
             MechBody donor = FindDonor(out int donorSide);
             if (donor != null)

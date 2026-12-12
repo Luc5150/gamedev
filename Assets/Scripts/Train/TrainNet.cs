@@ -1,7 +1,7 @@
 using Unity.Netcode;
 using UnityEngine;
 
-public class TrainNet : NetworkBehaviour
+public partial class TrainNet : NetworkBehaviour
 {
     private const float SnapshotInterval = 0.2f;
 
@@ -35,6 +35,31 @@ public class TrainNet : NetworkBehaviour
     public override void OnNetworkSpawn()
     {
         Instance = this;
+    }
+
+    private float hornServerCooldown;
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void HornRpc()
+    {
+        TeamTrain train = TeamTrain.Current;
+        if (train == null || (TeamTrain.OwnedUpgrades & TeamTrain.UpgradeHorn) == 0 || Time.time < hornServerCooldown)
+        {
+            return;
+        }
+
+        hornServerCooldown = Time.time + 3f;
+        train.ServerHorn();
+        HornSoundRpc();
+    }
+
+    [Rpc(SendTo.Everyone)]
+    private void HornSoundRpc()
+    {
+        if (TeamTrain.Current != null)
+        {
+            TeamTrain.Current.PlayHorn();
+        }
     }
 
     public override void OnNetworkDespawn()
@@ -116,6 +141,7 @@ public class TrainNet : NetworkBehaviour
         stationOpen.Value = false;
         netOn.Value = false;
         boarded.Value = 0;
+        ServerResetEvents();
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
@@ -128,6 +154,14 @@ public class TrainNet : NetworkBehaviour
         }
 
         route.Value = 1 - route.Value;
+    }
+
+    public void ServerSetRoute(int index)
+    {
+        if (IsServer && IsSpawned && route.Value != index)
+        {
+            route.Value = index;
+        }
     }
 
     public void ServerBoard(int index)
@@ -148,8 +182,18 @@ public class TrainNet : NetworkBehaviour
         }
 
         stationOpen.Value = true;
-        netOn.Value = true;
+        netOn.Value = false;
         SoldRpc(mass, earned);
+    }
+
+    public void ServerNetOn()
+    {
+        if (!IsServer || !IsSpawned)
+        {
+            return;
+        }
+
+        netOn.Value = true;
     }
 
     [Rpc(SendTo.Everyone)]
@@ -163,7 +207,7 @@ public class TrainNet : NetworkBehaviour
 
         if (RunDirector.Instance != null)
         {
-            RunDirector.Instance.ShowBanner("STATION!  Sold " + mass + " kg of cargo for " + earned + ".  Net is on: hold tight and pull GO to plunge.");
+            RunDirector.Instance.ShowBanner("STATION 2!  Sold " + mass + " kg of cargo for " + earned + ".  The station shop is open on the platform.");
         }
     }
 
@@ -202,7 +246,7 @@ public class TrainNet : NetworkBehaviour
         }
 
         bool next = !running.Value;
-        if (next && train.AtEnd(direction.Value))
+        if (next && (train.AtEnd(direction.Value) || train.EventHoldsTrain()))
         {
             return;
         }

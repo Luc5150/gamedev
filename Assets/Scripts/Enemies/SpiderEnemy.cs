@@ -13,15 +13,14 @@ public class SpiderEnemy : NetworkBehaviour, IEnemyGoal
         Stare,
         Rush,
         Carry,
-        Rest
+        Rest,
+        Roam
     }
 
     public const float DenRadius = 9f;
 
     private static readonly List<SpiderEnemy> all = new List<SpiderEnemy>();
 
-    [SerializeField] private float rushFraction = 2.8f;
-    [SerializeField] private float carryFraction = 1.8f;
     [SerializeField] private float outsideSight = 26f;
 
     private EnemyChaser chaser;
@@ -33,6 +32,8 @@ public class SpiderEnemy : NetworkBehaviour, IEnemyGoal
     private Vector3 guardPoint;
     private float timer;
     private float scavengeTimer;
+    private float roamTimer;
+    private Vector3 roamPoint;
     private float kidnapCooldown = 12f;
     private float senseTimer;
     private int carriedItem = -1;
@@ -42,6 +43,12 @@ public class SpiderEnemy : NetworkBehaviour, IEnemyGoal
     private Vector3 lastPosition;
     private float walkCycle;
     private GameObject denVisual;
+    private readonly NetworkVariable<bool> onCeiling = new NetworkVariable<bool>(false);
+    private float lift;
+    private float ceilingCheck;
+    private float ceilingY = float.NaN;
+    private CapsuleCollider capsule;
+    private Vector3 capsuleCenter;
 
     public static IReadOnlyList<SpiderEnemy> All => all;
 
@@ -50,6 +57,11 @@ public class SpiderEnemy : NetworkBehaviour, IEnemyGoal
         chaser = GetComponent<EnemyChaser>();
         health = GetComponent<EnemyHealth>();
         visual = transform.Find("Body");
+        capsule = GetComponent<CapsuleCollider>();
+        if (capsule != null)
+        {
+            capsuleCenter = capsule.center;
+        }
         if (chaser != null)
         {
             chaser.GoalOverride = this;
@@ -69,6 +81,7 @@ public class SpiderEnemy : NetworkBehaviour, IEnemyGoal
         guardPoint = den;
         lastPosition = transform.position;
         scavengeTimer = Random.Range(25f, 50f);
+        roamTimer = Random.Range(10f, 25f);
         BuildDen();
         if (IsServer && health != null)
         {
@@ -118,15 +131,60 @@ public class SpiderEnemy : NetworkBehaviour, IEnemyGoal
         Vector3 moved = transform.position - lastPosition;
         lastPosition = transform.position;
         walkCycle += moved.magnitude * 3f;
+        UpdateCeiling();
         if (visual != null)
         {
-            visual.localPosition = new Vector3(0f, 0.9f + Mathf.Abs(Mathf.Sin(walkCycle)) * 0.08f, 0f);
+            float flip = Mathf.Clamp01(lift / 2.5f);
+            visual.localPosition = new Vector3(0f, 0.9f + lift + Mathf.Abs(Mathf.Sin(walkCycle)) * 0.08f * (1f - flip * 2f), 0f);
+            visual.localRotation = Quaternion.Euler(0f, 0f, 180f * flip);
+        }
+
+        if (capsule != null)
+        {
+            capsule.center = capsuleCenter + Vector3.up * lift;
         }
 
         if (moved.sqrMagnitude > 0.04f && Random.value < 0.08f)
         {
-            SynthSounds.PlayAt("chitter", transform.position, 0.5f, Random.Range(1.3f, 1.8f), 24f);
+            SynthSounds.PlayMonsterAt("chitter", transform.position, 0.5f, Random.Range(1.3f, 1.8f), 24f);
         }
+    }
+
+    private void UpdateCeiling()
+    {
+        if (IsServer && IsSpawned)
+        {
+            bool wantUp = mode == Mode.Roam || mode == Mode.Return || mode == Mode.Scavenge;
+            if (onCeiling.Value != wantUp)
+            {
+                onCeiling.Value = wantUp;
+            }
+        }
+
+        ceilingCheck -= Time.deltaTime;
+        if (ceilingCheck <= 0f)
+        {
+            ceilingCheck = 0.25f;
+            Vector3 from = transform.position + Vector3.up * 1.2f;
+            ceilingY = float.NaN;
+            float nearest = float.MaxValue;
+            foreach (RaycastHit hit in Physics.RaycastAll(from, Vector3.up, 11f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.collider.transform.IsChildOf(transform) || hit.collider.GetComponentInParent<PlayerHealth>() != null || hit.collider.attachedRigidbody != null)
+                {
+                    continue;
+                }
+
+                if (hit.distance < nearest)
+                {
+                    nearest = hit.distance;
+                    ceilingY = hit.point.y;
+                }
+            }
+        }
+
+        float wanted = onCeiling.Value && !float.IsNaN(ceilingY) && (health == null || !health.IsDead) ? Mathf.Max(0f, ceilingY - transform.position.y - 1.8f) : 0f;
+        lift = Mathf.MoveTowards(lift, wanted, (wanted > lift ? 7f : 14f) * Time.deltaTime);
     }
 
     private void OnHurt()
@@ -214,7 +272,9 @@ public class SpiderEnemy : NetworkBehaviour, IEnemyGoal
         }
 
         float deltaTime = Time.deltaTime;
-        float runSpeed = victim != null ? victim.RunSpeed : 7f;
+        float runSpeed = victim != null ? victim.RunSpeed : DevSettings.WalkSpeed;
+        float sprint = victim != null ? victim.SprintSpeed : DevSettings.SprintSpeed;
+        float baseSpeed = DevSettings.SprintSpeed * 1.05f;
         timer -= deltaTime;
         kidnapCooldown -= deltaTime;
         senseTimer -= deltaTime;
@@ -246,6 +306,18 @@ public class SpiderEnemy : NetworkBehaviour, IEnemyGoal
                     }
                 }
 
+                roamTimer -= deltaTime;
+                if (mode == Mode.Guard && roamTimer <= 0f)
+                {
+                    roamTimer = Random.Range(20f, 40f);
+                    if (EnemyRoam.TryPick(den, 25f, out roamPoint))
+                    {
+                        mode = Mode.Roam;
+                        timer = 35f;
+                        return false;
+                    }
+                }
+
                 if (timer <= 0f || Vector3.Distance(transform.position, guardPoint) < 1.2f)
                 {
                     timer = Random.Range(4f, 9f);
@@ -260,6 +332,21 @@ public class SpiderEnemy : NetworkBehaviour, IEnemyGoal
 
                 goal = guardPoint;
                 speed = 2f;
+                return true;
+            case Mode.Roam:
+                if (sense && kidnapCooldown <= 0f && LookForPrey(false))
+                {
+                    return false;
+                }
+
+                if (timer <= 0f || Vector3.Distance(transform.position, roamPoint) < 3f)
+                {
+                    mode = Mode.Return;
+                    return false;
+                }
+
+                goal = roamPoint;
+                speed = baseSpeed;
                 return true;
             case Mode.Scavenge:
                 if (sense && kidnapCooldown <= 0f && LookForPrey(false))
@@ -284,7 +371,7 @@ public class SpiderEnemy : NetworkBehaviour, IEnemyGoal
                 }
 
                 goal = targetItem.transform.position;
-                speed = 6f;
+                speed = baseSpeed;
                 return true;
             case Mode.Return:
                 if (sense && kidnapCooldown <= 0f && LookForPrey(false))
@@ -301,7 +388,7 @@ public class SpiderEnemy : NetworkBehaviour, IEnemyGoal
                 }
 
                 goal = den;
-                speed = 6f;
+                speed = baseSpeed;
                 return true;
             case Mode.Stare:
                 if (victim == null || !Stealth.Visible(victim))
@@ -316,7 +403,7 @@ public class SpiderEnemy : NetworkBehaviour, IEnemyGoal
                 {
                     mode = Mode.Rush;
                     timer = 10f;
-                    SynthSounds.PlayAt("chitter", transform.position, 1f, 0.8f, 40f);
+                    SynthSounds.PlayMonsterAt("chitter", transform.position, 1f, 0.8f, 40f);
                     RushRpc();
                 }
 
@@ -334,12 +421,12 @@ public class SpiderEnemy : NetworkBehaviour, IEnemyGoal
                 {
                     Grab();
                     goal = den;
-                    speed = runSpeed * carryFraction;
+                    speed = runSpeed * 1.3f;
                     return true;
                 }
 
                 goal = victim.transform.position;
-                speed = runSpeed * rushFraction;
+                speed = sprint * 1.1f;
                 return true;
             case Mode.Carry:
                 if (victimCarry == null || victimCarry.TetherKind != PlayerCarry.TetherSpider)
@@ -368,7 +455,7 @@ public class SpiderEnemy : NetworkBehaviour, IEnemyGoal
                 }
 
                 goal = den;
-                speed = runSpeed * carryFraction;
+                speed = runSpeed * 1.3f;
                 return true;
         }
 
@@ -474,19 +561,19 @@ public class SpiderEnemy : NetworkBehaviour, IEnemyGoal
     [Rpc(SendTo.Everyone)]
     private void StareRpc()
     {
-        SynthSounds.PlayAt("notice", transform.position + Vector3.up, 0.9f, 1.3f, 35f);
+        SynthSounds.PlayMonsterAt("notice", transform.position + Vector3.up, 0.9f, 1.3f, 35f);
     }
 
     [Rpc(SendTo.Everyone)]
     private void RushRpc()
     {
-        SynthSounds.PlayAt("chitter", transform.position + Vector3.up, 1f, 1.9f, 45f);
+        SynthSounds.PlayMonsterAt("chitter", transform.position + Vector3.up, 1f, 1.9f, 45f);
     }
 
     [Rpc(SendTo.Everyone)]
     private void GrabRpc()
     {
-        SynthSounds.PlayAt("chitter", transform.position + Vector3.up, 1f, 0.7f, 50f);
-        SynthSounds.PlayAt("whoosh", transform.position + Vector3.up, 0.8f, 1.2f, 30f);
+        SynthSounds.PlayMonsterAt("chitter", transform.position + Vector3.up, 1f, 0.7f, 50f);
+        SynthSounds.PlayMonsterAt("whoosh", transform.position + Vector3.up, 0.8f, 1.2f, 30f);
     }
 }

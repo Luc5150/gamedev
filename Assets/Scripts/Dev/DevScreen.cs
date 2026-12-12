@@ -46,6 +46,9 @@ public static class DevScreen
             DevSettings.CaveBrightness = newCave;
         }
 
+        TrainSettings.DrawControls();
+        GUILayout.Space(10f);
+
         PlayerNetwork local = PlayerNetwork.Local;
         PlayerHealth localHealth = local != null ? local.GetComponent<PlayerHealth>() : null;
         if (localHealth != null && GUILayout.Button(localHealth.IsGhost ? "Free cam: ON (click or press N to stop)" : "Free cam: OFF (click or press N to fly)"))
@@ -79,9 +82,30 @@ public static class DevScreen
             HazardNet.Instance.DevStalkerStrikeRpc();
         }
 
+        if (GUILayout.Button(DevSettings.SpaceRespawn ? "Dev respawn: ON (when down, press Space to respawn)" : "Dev respawn: OFF (click to turn on)"))
+        {
+            DevSettings.SpaceRespawn = !DevSettings.SpaceRespawn;
+        }
+
         if (GUILayout.Button(DevSettings.InfiniteCredits ? "Infinite shop credits: ON (host)" : "Infinite shop credits: OFF (host)"))
         {
             DevSettings.InfiniteCredits = !DevSettings.InfiniteCredits;
+        }
+
+        string[] eventNames = { "Train event: random (at most one per run)", "Train event: boulder every level", "Train event: lost part every level", "Train event: ravine bridge every level", "Train event: never" };
+        if (GUILayout.Button(eventNames[DevSettings.TrainEventMode] + " (host, next level)"))
+        {
+            DevSettings.TrainEventMode = (DevSettings.TrainEventMode + 1) % eventNames.Length;
+        }
+
+        if (GUILayout.Button("Run collision audit (train path + stuck loot, this level)"))
+        {
+            CollisionAudit.Run();
+        }
+
+        if (CollisionAudit.LastSummary.Length > 0)
+        {
+            GUILayout.Label(CollisionAudit.LastSummary);
         }
 
         string[] lowGravityNames = { "Low-gravity cave: random (1 in 3 levels)", "Low-gravity cave: every level", "Low-gravity cave: never" };
@@ -99,14 +123,22 @@ public static class DevScreen
         DevSettings.ArmHitsToBreak = CountSlider("Hits on one side to knock an arm off (host, 0 = never)", DevSettings.ArmHitsToBreak, 10);
 
         GUILayout.Space(10f);
-        GUILayout.Label("MONSTERS PER RUN (host's values, next run)");
-        DevSettings.RedEnemies = CountSlider("Red chasers", DevSettings.RedEnemies, 40);
+        GUILayout.Label("MONSTERS (host's values, next level)");
+        GUILayout.Label("Monster budget: " + DevSettings.MonsterBudgetPercent + "%   (level 1 about " + MonsterBudget.CountHint(1) + " monsters, level 5 about " + MonsterBudget.CountHint(5) + ")");
+        DevSettings.MonsterBudgetPercent = Mathf.RoundToInt(GUILayout.HorizontalSlider(DevSettings.MonsterBudgetPercent, 0f, 300f) / 10f) * 10;
+        if (MonsterBudget.Instance != null && MonsterBudget.Instance.Planned > 0)
+        {
+            GUILayout.Label("This level: " + MonsterBudget.Instance.Woken + " of " + MonsterBudget.Instance.Planned + " monsters awake, next in " + Mathf.CeilToInt(MonsterBudget.Instance.NextIn) + " s");
+        }
+
+        GUILayout.Label("Most of each type the budget may pick:");
+        DevSettings.RedEnemies = CountSlider("Red chasers", DevSettings.RedEnemies, 10);
         DevSettings.Slimes = CountSlider("Slimes", DevSettings.Slimes, 10);
         DevSettings.Stalkers = CountSlider("Stalkers", DevSettings.Stalkers, 10);
-        DevSettings.Turrets = CountSlider("Rivet guns", DevSettings.Turrets, 20);
         DevSettings.Brutes = CountSlider("Brutes (big club)", DevSettings.Brutes, 10);
         DevSettings.Spiders = CountSlider("Kidnapper spiders", DevSettings.Spiders, 6);
         DevSettings.Meatballs = CountSlider("Meatballs", DevSettings.Meatballs, 10);
+        DevSettings.Turrets = CountSlider("Rivet guns (not in the budget)", DevSettings.Turrets, 20);
         DevSettings.Grabbers = CountSlider("Ceiling grabbers over the track", DevSettings.Grabbers, 6);
         int mystery = HazardNet.MysteryMode;
         string[] modes = { "Auto (nice for your first 2 levels / 30 min)", "Always nice", "Can explode" };
@@ -119,7 +151,6 @@ public static class DevScreen
         {
             ToolSettings.DrawControls();
         }
-        TrainSettings.DrawControls();
 
         GUILayout.Space(10f);
         if (GUILayout.Button("Reset to defaults"))

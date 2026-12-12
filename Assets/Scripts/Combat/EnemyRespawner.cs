@@ -5,7 +5,7 @@ public class EnemyRespawner : MonoBehaviour
 {
     private static EnemyRespawner instance;
 
-    [SerializeField] private float safeDistance = 10f;
+    [SerializeField] private float safeDistance = 40f;
     [SerializeField] private float retryDelay = 1f;
 
     public static EnemyRespawner GetOrCreate()

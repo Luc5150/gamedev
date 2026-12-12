@@ -21,7 +21,6 @@ public class StalkerEnemy : MonoBehaviour, IEnemyGoal
     [SerializeField] private float shadowSpeedFraction = 0.6f;
     [SerializeField] private float catchUpSpeedFraction = 1.1f;
     [SerializeField] private float boltSpeedFraction = 3.4f;
-    [SerializeField] private float approachSpeedFraction = 1.5f;
     [SerializeField] private float dragSpeedFraction = 0.85f;
     [SerializeField] private float shadowDistance = 20f;
     [SerializeField] private float viewDistance = 70f;
@@ -56,6 +55,7 @@ public class StalkerEnemy : MonoBehaviour, IEnemyGoal
         chaser = GetComponent<EnemyChaser>();
         health = GetComponent<EnemyHealth>();
         networkObject = GetComponent<NetworkObject>();
+        playerSpeed = DevSettings.SprintSpeed * 0.82f;
         if (chaser != null)
         {
             chaser.GoalOverride = this;
@@ -105,7 +105,7 @@ public class StalkerEnemy : MonoBehaviour, IEnemyGoal
         PlayerNetwork local = PlayerNetwork.Local;
         float distance = local != null ? Vector3.Distance(local.transform.position, transform.position) : 99f;
         float wanted = Alive && distance < 9f ? Mathf.Lerp(0.4f, 0.03f, distance / 9f) : 0f;
-        breath.volume = Mathf.MoveTowards(breath.volume, wanted, Time.deltaTime);
+        breath.volume = Mathf.MoveTowards(breath.volume, wanted * SoundSettings.MonsterScale, Time.deltaTime);
     }
 
     private void OnHurt()
@@ -271,6 +271,15 @@ public class StalkerEnemy : MonoBehaviour, IEnemyGoal
         lurkTimer -= deltaTime;
         float distance = Flat(transform.position - target.transform.position);
         bool hiddenHere = !SeenByAnyone(transform.position + Vector3.up * 1.4f);
+        vanishTimer -= deltaTime;
+        if (hiddenHere && vanishTimer <= 0f && (distance > 30f || vanishTimer < -RandomVanishSeconds))
+        {
+            if (TryVanish(target))
+            {
+                vanishTimer = Random.Range(10f, 16f);
+                return false;
+            }
+        }
         if (hiddenHere && distance > 10f && distance < 32f && (!hasLurkSpot || Flat(transform.position - lurkSpot) < 2f))
         {
             return false;
@@ -290,6 +299,40 @@ public class StalkerEnemy : MonoBehaviour, IEnemyGoal
         goal = lurkSpot;
         speed = playerSpeed * (distance > 32f ? catchUpSpeedFraction : shadowSpeedFraction);
         return true;
+    }
+
+    private const float RandomVanishSeconds = 30f;
+    private float vanishTimer = 12f;
+
+    private bool TryVanish(PlayerMotor around)
+    {
+        if (chaser == null || chaser.Scripted)
+        {
+            return false;
+        }
+
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            if (!PickLurkSpot(around, out Vector3 spot) || SeenByAnyone(spot + Vector3.up * 1.4f))
+            {
+                continue;
+            }
+
+            if (Flat(spot - transform.position) < 8f)
+            {
+                return false;
+            }
+
+            Vector3 face = around.transform.position - spot;
+            face.y = 0f;
+            chaser.ResetAfterRespawn(spot, Quaternion.LookRotation(face.sqrMagnitude > 0.01f ? face.normalized : Vector3.forward));
+            lurkSpot = spot;
+            hasLurkSpot = true;
+            lurkTimer = 4f;
+            return true;
+        }
+
+        return false;
     }
 
     private bool PickLurkSpot(PlayerMotor around, out Vector3 spot)
@@ -361,7 +404,7 @@ public class StalkerEnemy : MonoBehaviour, IEnemyGoal
         }
 
         goal = target.transform.position - target.transform.forward * 1.2f;
-        speed = playerSpeed * approachSpeedFraction;
+        speed = target.SprintSpeed * 0.97f;
         return true;
     }
 

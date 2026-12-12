@@ -5,8 +5,8 @@ using UnityEngine;
 public class PlayerMotor : MonoBehaviour
 {
     [SerializeField] private PlayerInputReader input;
-    [SerializeField] private float runSpeed = 6.5f;
-    [SerializeField] private float sprintSpeed = 10f;
+    [SerializeField] private float runSpeed = 5.2f;
+    [SerializeField] private float sprintSpeed = 7.8f;
     [SerializeField] private float groundAcceleration = 80f;
     [SerializeField] private float airAcceleration = 30f;
     [SerializeField] private float jumpHeight = 1.5f;
@@ -20,6 +20,9 @@ public class PlayerMotor : MonoBehaviour
     [SerializeField] private float slideCooldown = 0.6f;
     [SerializeField] private float slideHeight = 1f;
     [SerializeField] private float slideCameraHeight = 0.9f;
+    [SerializeField] private float crouchHeight = 1.3f;
+    [SerializeField] private float crouchCameraHeight = 1.1f;
+    [SerializeField] private float crouchSpeedMultiplier = 0.45f;
 
     [Header("Climbing")]
     [SerializeField] private float climbSpeed = 3f;
@@ -61,6 +64,7 @@ public class PlayerMotor : MonoBehaviour
     private Vector3 mantleTo;
 
     private bool sliding;
+    private bool crouching;
     private bool wasGrounded = true;
     private float slideTimer;
     private float slideCooldownTimer;
@@ -90,6 +94,7 @@ public class PlayerMotor : MonoBehaviour
     public static readonly List<PlayerMotor> All = new List<PlayerMotor>();
 
     public float RunSpeed => runSpeed;
+    public float SprintSpeed => sprintSpeed > 0.5f ? sprintSpeed : DevSettings.SprintSpeed;
     public bool GravityFlipped => gravityFlipTimer > 0f;
     public float GravityFlipLeft => gravityFlipTimer;
 
@@ -107,6 +112,9 @@ public class PlayerMotor : MonoBehaviour
     public bool IsKnockedDown => knockedDown;
     public Vector3 KnockDirection => knockedDown ? knockDirection : Vector3.zero;
     public float CameraRoll { get; private set; }
+    public float KnockLying { get; private set; }
+    public bool IsCrouching => crouching;
+    public float? ViewYaw { get; set; }
     public bool IsGrounded => controller.isGrounded;
     public bool IsLocallyControlled => locallyControlled;
     public bool Frozen { get; set; }
@@ -119,6 +127,91 @@ public class PlayerMotor : MonoBehaviour
     public bool IsSliding => sliding;
     public float Stamina01 => maxStamina > 0f ? stamina / maxStamina : 0f;
     public bool Tethered => tethered;
+    public bool Flopped => flopped;
+    public bool Gripping => gripping;
+
+    private bool flopped;
+    private bool gripping;
+    private Vector3 gripPoint;
+
+    public void SetFlop(bool on)
+    {
+        if (on == flopped)
+        {
+            return;
+        }
+
+        if (on)
+        {
+            if (!locallyControlled || tethered || IsDown || !controller.enabled || mantling)
+            {
+                return;
+            }
+
+            flopped = true;
+            climbing = false;
+            if (sliding)
+            {
+                EndSlide();
+            }
+
+            if (!knockedDown)
+            {
+                StartKnockdown(-transform.forward);
+            }
+        }
+        else
+        {
+            flopped = false;
+            gripping = false;
+            ForceGetUp();
+        }
+    }
+
+    public float LoadAcceleration { get; set; } = 1f;
+    public float CarryPitch { get; set; }
+    public float CarryRoll { get; set; }
+    public float LookScale { get; set; } = 1f;
+
+    public void Tug(Vector3 velocityChange)
+    {
+        if (!locallyControlled || IsGhost || mantling || tethered || climbing || knockedDown || !controller.enabled)
+        {
+            return;
+        }
+
+        externalVelocity += new Vector3(velocityChange.x, 0f, velocityChange.z);
+    }
+
+    public void Haul(Vector3 impulse)
+    {
+        flopped = false;
+        gripping = false;
+        externalVelocity += new Vector3(impulse.x, 0f, impulse.z);
+        verticalVelocity = Mathf.Max(verticalVelocity, impulse.y);
+        ForceGetUp();
+    }
+
+    private bool CanGripHere()
+    {
+        Collider[] near = Physics.OverlapSphere(transform.position + Vector3.up * 0.4f, 1.15f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        foreach (Collider other in near)
+        {
+            if (other == controller || other.transform.IsChildOf(transform))
+            {
+                continue;
+            }
+
+            if (other.GetComponentInParent<EnemyHealth>() != null)
+            {
+                continue;
+            }
+
+            return true;
+        }
+
+        return false;
+    }
     public PlayerGear Gear => gear;
     public event System.Action<float> Landed;
 
@@ -128,9 +221,19 @@ public class PlayerMotor : MonoBehaviour
         health = GetComponent<PlayerHealth>();
         gear = GetComponent<PlayerGear>();
         mechBody = GetComponent<MechBody>();
+        if (GetComponent<MechAnimator>() == null)
+        {
+            gameObject.AddComponent<MechAnimator>();
+        }
+
         if (GetComponent<MechFootsteps>() == null)
         {
             gameObject.AddComponent<MechFootsteps>();
+        }
+
+        if (GetComponent<EyeWalk>() == null)
+        {
+            gameObject.AddComponent<EyeWalk>();
         }
 
         stamina = maxStamina;
@@ -245,6 +348,7 @@ public class PlayerMotor : MonoBehaviour
         knockedDown = false;
         gettingUp = false;
         CameraRoll = 0f;
+        KnockLying = 0f;
         groundWaitTimer = 0f;
         if (!IsGhost)
         {
@@ -342,10 +446,13 @@ public class PlayerMotor : MonoBehaviour
 
     private void ClearKnockdown()
     {
+        flopped = false;
+        gripping = false;
         knockedDown = false;
         gettingUp = false;
         externalVelocity = Vector3.zero;
         CameraRoll = 0f;
+        KnockLying = 0f;
     }
 
     private void StepKnockedDown(PlayerInputState state, float deltaTime)
@@ -353,6 +460,36 @@ public class PlayerMotor : MonoBehaviour
         knockTimer += deltaTime;
         bool grounded = controller.isGrounded;
         float knockSeconds = DevSettings.KnockdownSeconds;
+        if (flopped)
+        {
+            if (state.Jump && knockTimer > 0.3f)
+            {
+                SetFlop(false);
+            }
+            else if (state.Climb && (gripping || CanGripHere()))
+            {
+                if (!gripping)
+                {
+                    gripping = true;
+                    gripPoint = transform.position;
+                    SynthSounds.PlayAt("click", transform.position + Vector3.up, 0.5f, 0.7f, 12f);
+                }
+
+                externalVelocity = Vector3.zero;
+                verticalVelocity = 0f;
+                transform.position = gripPoint;
+                KnockLying = 1f;
+                UpdateCamera(deltaTime);
+                return;
+            }
+            else
+            {
+                gripping = false;
+            }
+
+            knockTimer = Mathf.Min(knockTimer, knockSeconds * 0.5f);
+        }
+
         if (!gettingUp && grounded && (knockTimer >= knockSeconds || (state.Jump && knockTimer >= knockSeconds * 0.4f)))
         {
             gettingUp = true;
@@ -369,9 +506,8 @@ public class PlayerMotor : MonoBehaviour
             }
         }
 
-        float side = Vector3.Dot(knockDirection, transform.right);
         float lying = gettingUp ? 1f - Mathf.Clamp01(getUpTimer / GetUpTime) : Mathf.Clamp01(knockTimer / 0.25f);
-        CameraRoll = (side >= 0f ? -1f : 1f) * 55f * lying;
+        KnockLying = knockedDown && (mechBody == null || !mechBody.IsPancaked) ? lying : 0f;
         UpdateCamera(deltaTime);
 
         if (grounded && verticalVelocity < 0f)
@@ -412,6 +548,7 @@ public class PlayerMotor : MonoBehaviour
         pulled = false;
         stamina = maxStamina;
         sliding = false;
+        crouching = false;
         ClearKnockdown();
         SetCrouched(false);
         controller.enabled = false;
@@ -502,6 +639,7 @@ public class PlayerMotor : MonoBehaviour
         }
 
         CameraRoll = 0f;
+        KnockLying = 0f;
         if (pulled)
         {
             StepPull(state, deltaTime);
@@ -531,10 +669,24 @@ public class PlayerMotor : MonoBehaviour
         wasGrounded = grounded;
         Vector3 flatVelocity = new Vector3(horizontalVelocity.x, 0f, horizontalVelocity.z);
         bool wantsSlide = state.Slide || (justLanded && state.SlideHeld);
-        if (wantsSlide && grounded && slideCooldownTimer <= 0f && flatVelocity.magnitude > runSpeed * 0.4f)
+        if (wantsSlide && grounded && !crouching && slideCooldownTimer <= 0f && flatVelocity.magnitude > runSpeed * 0.75f)
         {
             StartSlide(flatVelocity);
             return;
+        }
+
+        if (state.SlideHeld && grounded && !crouching)
+        {
+            StartCrouch();
+        }
+        else if (crouching && !state.SlideHeld && HasHeadroom())
+        {
+            StopCrouch();
+        }
+
+        if (crouching && state.Jump && HasHeadroom())
+        {
+            StopCrouch();
         }
 
         if (justLanded && verticalVelocity < -6f)
@@ -574,8 +726,9 @@ public class PlayerMotor : MonoBehaviour
         }
 
         float slow = SlimeGoo.SpeedMultiplierAt(transform.position);
-        Vector3 wishDirection = transform.right * state.Move.x + transform.forward * state.Move.y;
-        float speed = (state.Sprint ? sprintSpeed : runSpeed) * slow;
+        Quaternion basis = ViewYaw.HasValue ? Quaternion.Euler(0f, ViewYaw.Value, 0f) : transform.rotation;
+        Vector3 wishDirection = basis * Vector3.right * state.Move.x + basis * Vector3.forward * state.Move.y;
+        float speed = (crouching ? runSpeed * crouchSpeedMultiplier : state.Sprint ? sprintSpeed : runSpeed) * slow;
         Vector3 targetVelocity = wishDirection * speed;
         bool onGround = grounded || coyoteTimer > 0f;
         float acceleration = airAcceleration;
@@ -586,6 +739,7 @@ public class PlayerMotor : MonoBehaviour
             bool slowingDown = !stopping && targetVelocity.magnitude < horizontalVelocity.magnitude - 0.1f;
             acceleration = stopping || turning || slowingDown ? DevSettings.GroundDeceleration : DevSettings.GroundAcceleration;
             acceleration *= Mathf.Max(1f, Mathf.Max(targetVelocity.magnitude, horizontalVelocity.magnitude) / Mathf.Max(0.1f, runSpeed));
+            acceleration *= stopping || turning || slowingDown ? Mathf.Lerp(1f, LoadAcceleration, 0.6f) : LoadAcceleration;
         }
 
         if (onGround && targetVelocity.sqrMagnitude >= 0.01f)
@@ -600,7 +754,7 @@ public class PlayerMotor : MonoBehaviour
             horizontalVelocity = Vector3.MoveTowards(horizontalVelocity, targetVelocity, acceleration * deltaTime);
         }
 
-        if (jumpBufferTimer > 0f && coyoteTimer > 0f && (mechBody == null || mechBody.CanJump) && fallScale > 0f)
+        if (jumpBufferTimer > 0f && coyoteTimer > 0f && !crouching && (mechBody == null || mechBody.CanJump) && fallScale > 0f)
         {
             verticalVelocity = Mathf.Sqrt(2f * jumpHeight * gravity * gravityScale) * Mathf.Lerp(0.6f, 1f, slow);
             jumpBufferTimer = 0f;
@@ -654,10 +808,31 @@ public class PlayerMotor : MonoBehaviour
             return;
         }
 
-        if ((state.Slide || slideTimer <= 0f) && HasHeadroom())
+        if (slideTimer <= 0f && (state.SlideHeld || !HasHeadroom()))
+        {
+            EndSlide();
+            StartCrouch();
+            return;
+        }
+
+        if (slideTimer <= 0f && HasHeadroom())
         {
             EndSlide();
         }
+    }
+
+    private void StartCrouch()
+    {
+        crouching = true;
+        float height = OnFoot ? EyeHeight * 0.75f : crouchHeight;
+        controller.height = height;
+        controller.center = new Vector3(standCenter.x, height * 0.5f, standCenter.z);
+    }
+
+    private void StopCrouch()
+    {
+        crouching = false;
+        SetCrouched(false);
     }
 
     private void EndSlide()
@@ -668,17 +843,43 @@ public class PlayerMotor : MonoBehaviour
         SetCrouched(false);
     }
 
+    public const float EyeHeight = 0.85f;
+    private const float EyeCameraHeight = 0.42f;
+
+    public bool OnFoot { get; private set; }
+
+    public void SetOnFoot(bool value)
+    {
+        if (OnFoot == value)
+        {
+            return;
+        }
+
+        OnFoot = value;
+        crouching = false;
+        if (sliding)
+        {
+            EndSlide();
+        }
+
+        climbing = false;
+        EndMantle();
+        SetCrouched(false);
+    }
+
+    private float StandHeightNow => OnFoot ? EyeHeight : standHeight;
+
     private void SetCrouched(bool crouched)
     {
-        float height = crouched ? slideHeight : standHeight;
+        float height = OnFoot ? EyeHeight : crouched ? slideHeight : standHeight;
         controller.height = height;
-        controller.center = new Vector3(standCenter.x, crouched ? height * 0.5f : standCenter.y, standCenter.z);
+        controller.center = new Vector3(standCenter.x, crouched || OnFoot ? height * 0.5f : standCenter.y, standCenter.z);
     }
 
     private bool HasHeadroom()
     {
         Vector3 bottom = transform.position + Vector3.up * (controller.radius + 0.05f);
-        Vector3 top = transform.position + Vector3.up * (standHeight - controller.radius);
+        Vector3 top = transform.position + Vector3.up * (StandHeightNow - controller.radius);
         foreach (Collider other in Physics.OverlapCapsule(bottom, top, controller.radius * 0.9f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
         {
             if (other != controller && !other.transform.IsChildOf(transform))
@@ -698,7 +899,12 @@ public class PlayerMotor : MonoBehaviour
         }
 
         Vector3 local = cameraRoot.localPosition;
-        float wanted = knockedDown && !gettingUp ? KnockedCameraHeight : sliding ? slideCameraHeight : standCameraHeight;
+        float wanted = mechBody != null && mechBody.IsPancaked ? 0.35f : knockedDown && !gettingUp ? KnockedCameraHeight : sliding ? slideCameraHeight : crouching ? crouchCameraHeight : standCameraHeight;
+        if (OnFoot)
+        {
+            wanted = Mathf.Min(wanted, crouching ? EyeCameraHeight * 0.7f : EyeCameraHeight);
+        }
+
         local.y = Mathf.MoveTowards(local.y, wanted, (knockedDown ? 8f : 6f) * deltaTime);
         cameraRoot.localPosition = local;
     }
@@ -837,7 +1043,7 @@ public class PlayerMotor : MonoBehaviour
             return false;
         }
 
-        return other.GetComponentInParent<PlayerMotor>() == null && other.GetComponentInParent<EnemyHealth>() == null;
+        return other.GetComponent<NoClimb>() == null && other.GetComponentInParent<PlayerMotor>() == null && other.GetComponentInParent<EnemyHealth>() == null;
     }
 
     private void StartMantle(Vector3 top)

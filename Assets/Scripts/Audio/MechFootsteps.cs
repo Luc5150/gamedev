@@ -77,10 +77,12 @@ public class MechFootsteps : MonoBehaviour
         if (travelled >= StrideLength)
         {
             travelled = 0f;
-            GameSounds.PlayRandomAt(GameSounds.Footsteps, feet, Volume, 0.55f, 0.7f);
+            MechAnimator pose = GetComponent<MechAnimator>();
+            bool quiet = pose != null ? pose.Crouched : motor.IsCrouching;
+            GameSounds.PlayRandomAt(GameSounds.Footsteps, feet, quiet ? Volume * 0.35f : Volume, 0.55f, 0.7f);
             if (Net.IsServer)
             {
-                Stealth.MakeNoise(feet, distance / deltaTime > 8.5f ? 12f : 4.5f);
+                Stealth.MakeNoise(feet, quiet ? 1.5f : distance / deltaTime > 8.5f ? 12f : 4.5f);
             }
         }
     }

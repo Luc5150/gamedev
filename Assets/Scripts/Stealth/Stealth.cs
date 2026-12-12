@@ -87,12 +87,16 @@ public static class Stealth
         return false;
     }
 
+    public static event System.Action<Vector3, float> NoiseMade;
+
     public static void MakeNoise(Vector3 position, float radius)
     {
         if (!Net.IsServer || radius <= 0.1f)
         {
             return;
         }
+
+        NoiseMade?.Invoke(position, radius);
 
         float now = UnityEngine.Time.time;
         for (int i = noises.Count - 1; i >= 0; i--)
@@ -219,7 +223,7 @@ public static class Stealth
 
     public static bool Visible(PlayerMotor player)
     {
-        return player != null && player.isActiveAndEnabled && !player.IsGhost && !player.IsDown && !player.Tethered;
+        return player != null && player.isActiveAndEnabled && !player.IsGhost && !player.IsDown && !player.Tethered && (TeamTrain.Current == null || !TeamTrain.Current.InHidingCrate(player.transform.position));
     }
 
     public static bool CanSee(Vector3 eye, Vector3 forward, float halfAngle, PlayerMotor player, float perception, Transform self)

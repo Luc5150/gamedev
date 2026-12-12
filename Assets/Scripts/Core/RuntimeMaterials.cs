@@ -25,6 +25,48 @@ public static class RuntimeMaterials
         return Make(color, name, true, 0f);
     }
 
+    public static Material Ghost(Color color, string name, float alpha)
+    {
+        string key = name + "_G";
+        if (cache.TryGetValue(key, out Material cached) && cached != null)
+        {
+            return cached;
+        }
+
+        Material source = UnlitSource();
+        Material material = source != null ? new Material(source) : new Material(Shader.Find("Hidden/InternalErrorShader"));
+        material.name = name;
+        color.a = alpha;
+        material.color = color;
+        if (material.HasProperty("_BaseColor"))
+        {
+            material.SetColor("_BaseColor", color);
+        }
+
+        if (material.HasProperty("_Surface"))
+        {
+            material.SetFloat("_Surface", 1f);
+            material.SetFloat("_Blend", 0f);
+        }
+
+        material.SetOverrideTag("RenderType", "Transparent");
+        material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        if (material.HasProperty("_SrcBlend"))
+        {
+            material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        }
+
+        if (material.HasProperty("_ZWrite"))
+        {
+            material.SetFloat("_ZWrite", 0f);
+        }
+
+        material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+        cache[key] = material;
+        return material;
+    }
+
     private static Material Make(Color color, string name, bool unlit, float glow)
     {
         string key = name + (unlit ? "_U" : "_L");

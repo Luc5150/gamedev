@@ -58,7 +58,6 @@ public class PlayerVoice : NetworkBehaviour
         carry = GetComponent<PlayerCarry>();
         whisperAction = new InputAction("Whisper", InputActionType.Button, "<Keyboard>/z");
         walkieAction = new InputAction("Walkie", InputActionType.Button, "<Keyboard>/v");
-        walkieAction.AddBinding("<Gamepad>/leftShoulder");
         muteAction = new InputAction("Mute", InputActionType.Button, "<Keyboard>/m");
     }
 
@@ -169,7 +168,7 @@ public class PlayerVoice : NetworkBehaviour
 
         if (IsOwner)
         {
-            if (muteAction.WasPressedThisFrame())
+            if ((muteAction.WasPressedThisFrame() || GamepadInput.Mute))
             {
                 Muted = !Muted;
                 PlayerPrefs.SetInt("Voice_Muted", Muted ? 1 : 0);
@@ -184,12 +183,12 @@ public class PlayerVoice : NetworkBehaviour
 
     private byte CurrentMode()
     {
-        if (walkieAction.IsPressed())
+        if (walkieAction.IsPressed() || GamepadInput.WalkieHeld)
         {
             return ModeWalkie;
         }
 
-        return whisperAction.IsPressed() ? ModeWhisper : ModeTalk;
+        return whisperAction.IsPressed() || GamepadInput.WhisperHeld ? ModeWhisper : ModeTalk;
     }
 
     private void CaptureAndSend()
@@ -379,8 +378,8 @@ public class PlayerVoice : NetworkBehaviour
         float range = lastMode == ModeWhisper ? WhisperRange : megaphone ? MegaphoneRange : TalkRange;
         proximity.Source.maxDistance = range;
         proximity.Source.spatialBlend = 1f;
-        proximity.Source.volume = 1f;
-        radio.Source.volume = 1f;
+        proximity.Source.volume = SoundSettings.Voice;
+        radio.Source.volume = SoundSettings.Voice;
     }
 
     private void OnGUI()
@@ -400,7 +399,7 @@ public class PlayerVoice : NetworkBehaviour
         {
             text = "No microphone found";
         }
-        else if (walkieAction.IsPressed())
+        else if (walkieAction.IsPressed() || GamepadInput.WalkieHeld)
         {
             text = "WALKIE: everyone hears you";
         }

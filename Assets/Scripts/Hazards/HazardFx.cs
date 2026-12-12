@@ -64,7 +64,7 @@ public class HazardFx : MonoBehaviour
         float deltaTime = Time.unscaledDeltaTime;
         flash = Mathf.Max(0f, flash - deltaTime);
         deafen = Mathf.Max(0f, deafen - deltaTime);
-        AudioListener.volume = deafen > 0f ? Mathf.Lerp(1f, 0.08f, Mathf.Clamp01(deafen / 2.5f)) : 1f;
+        AudioListener.volume = SoundSettings.Master * (deafen > 0f ? Mathf.Lerp(1f, 0.08f, Mathf.Clamp01(deafen / 2.5f)) : 1f);
         for (int i = popups.Count - 1; i >= 0; i--)
         {
             popups[i].Timer -= deltaTime;
