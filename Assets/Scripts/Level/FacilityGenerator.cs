@@ -43,7 +43,8 @@ public class FacilityGenerator : MonoBehaviour
 
     private static readonly Vector3 StartSpotCenter = new Vector3(0f, 0.05f, -7f);
     private static readonly Color CaveAmbient = new Color(0.02f, 0.02f, 0.028f);
-    private static readonly Color CaveFog = new Color(0.03f, 0.027f, 0.024f);
+    private static readonly Color CaveFog = new Color(0.022f, 0.02f, 0.018f);
+    private const float CrystalGlow = 0.3f;
     private static readonly Color[] CrystalColors =
     {
         new Color(0.3f, 0.95f, 1f),
@@ -603,7 +604,7 @@ public class FacilityGenerator : MonoBehaviour
             Material crystal = RunMaterial(source, CrystalColors[i]);
             crystal.EnableKeyword("_EMISSION");
             crystal.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
-            crystal.SetColor("_EmissionColor", CrystalColors[i] * 1.6f);
+            crystal.SetColor("_EmissionColor", CrystalColors[i] * CrystalGlow);
             crystals[i] = crystal;
         }
     }
@@ -1541,7 +1542,7 @@ public class FacilityGenerator : MonoBehaviour
 
         if (withLight)
         {
-            AddLight(basePoint + Vector3.up * 2.2f, color, 14f, 2.2f);
+            AddLight(basePoint + Vector3.up * 2.2f, color, 7f, 0.7f);
         }
     }
 
@@ -1601,7 +1602,7 @@ public class FacilityGenerator : MonoBehaviour
 
         Vector3 summit = new Vector3(position.x, y + 0.3f, position.z);
         sideItemPoints.Add(summit);
-        AddLight(summit + Vector3.up * 2.5f, CrystalColors[0], 16f, 2.6f);
+        AddLight(summit + Vector3.up * 2.5f, CrystalColors[0], 9f, 1f);
         AddKeepClear(spot, 4.5f);
     }
 
@@ -1647,7 +1648,7 @@ public class FacilityGenerator : MonoBehaviour
 
         if (withLight)
         {
-            AddLight(basePoint + Vector3.up * 1.5f, color, 10f, 1.6f);
+            AddLight(basePoint + Vector3.up * 1.5f, color, 6f, 0.6f);
         }
     }
 
@@ -1848,8 +1849,8 @@ public class FacilityGenerator : MonoBehaviour
         RenderSettings.ambientMode = AmbientMode.Flat;
         RenderSettings.ambientLight = CaveAmbient * brightness;
         RenderSettings.fog = true;
-        RenderSettings.fogMode = FogMode.Exponential;
-        RenderSettings.fogColor = CaveFog * brightness;
+        RenderSettings.fogMode = FogMode.ExponentialSquared;
+        RenderSettings.fogColor = CaveAtmosphere.FogColor(CaveFog, brightness);
         RenderSettings.fogDensity = CaveAtmosphere.TargetDensity(brightness, false);
         for (int i = 0; i < caveLights.Count; i++)
         {

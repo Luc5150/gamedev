@@ -3,8 +3,9 @@ using UnityEngine;
 
 public class CaveAtmosphere : MonoBehaviour
 {
-    public const float HazeDark = 0.1f;
-    public const float HazeLit = 0.052f;
+    public const float HazeDark = 0.13f;
+    public const float HazeLit = 0.062f;
+    public const float ViewLimit = 75f;
     private const int DustCount = 650;
     private const float BoxHalf = 13f;
     private const float BoxHalfHeight = 6f;
@@ -18,11 +19,26 @@ public class CaveAtmosphere : MonoBehaviour
     private readonly List<Light> nearLights = new List<Light>();
     private float lightTimer;
     private float density = HazeDark;
+    private readonly Dictionary<Camera, CameraState> touchedCameras = new Dictionary<Camera, CameraState>();
+
+    private struct CameraState
+    {
+        public float Far;
+        public CameraClearFlags Clear;
+        public Color Background;
+    }
 
     public static float TargetDensity(float brightness, bool lampOn)
     {
-        float thin = Mathf.Lerp(1f, Mathf.Max(0.3f, brightness), 0.7f);
+        float thin = Mathf.Lerp(1f, Mathf.Clamp(brightness, 0.5f, 2f), 0.3f);
         return (lampOn ? HazeLit : HazeDark) / thin;
+    }
+
+    public static Color FogColor(Color baseColor, float brightness)
+    {
+        Color color = baseColor * Mathf.Clamp(brightness, 0.5f, 1.5f);
+        color.a = 1f;
+        return color;
     }
 
     public static CaveAtmosphere Create(Transform parent, FacilityGenerator owner)
@@ -84,6 +100,7 @@ public class CaveAtmosphere : MonoBehaviour
     {
         if (generator == null || !generator.HasGenerated)
         {
+            ReleaseCameras();
             return;
         }
 
@@ -92,9 +109,17 @@ public class CaveAtmosphere : MonoBehaviour
         float target = TargetDensity(brightness, lampOn);
         density = Mathf.MoveTowards(density, target, Time.deltaTime * 0.08f);
         float drift = 1f + 0.1f * Mathf.Sin(Time.time * 0.11f) + 0.08f * (Mathf.PerlinNoise(Time.time * 0.05f, 3.7f) - 0.5f);
+        RenderSettings.fog = true;
+        RenderSettings.fogMode = FogMode.ExponentialSquared;
         RenderSettings.fogDensity = density * drift;
 
         Camera view = Camera.main;
+        HoldCamera(view);
+        if (PlayerGear.Local != null)
+        {
+            HoldCamera(PlayerGear.Local.ActiveCamera);
+        }
+
         if (dust == null || view == null)
         {
             return;
@@ -157,8 +182,46 @@ public class CaveAtmosphere : MonoBehaviour
         }
     }
 
+    private void HoldCamera(Camera view)
+    {
+        if (view == null)
+        {
+            return;
+        }
+
+        if (!touchedCameras.ContainsKey(view))
+        {
+            touchedCameras[view] = new CameraState { Far = view.farClipPlane, Clear = view.clearFlags, Background = view.backgroundColor };
+        }
+
+        view.farClipPlane = Mathf.Min(touchedCameras[view].Far, ViewLimit);
+        view.clearFlags = CameraClearFlags.SolidColor;
+        view.backgroundColor = RenderSettings.fogColor;
+    }
+
+    private void ReleaseCameras()
+    {
+        foreach (KeyValuePair<Camera, CameraState> pair in touchedCameras)
+        {
+            if (pair.Key != null)
+            {
+                pair.Key.farClipPlane = pair.Value.Far;
+                pair.Key.clearFlags = pair.Value.Clear;
+                pair.Key.backgroundColor = pair.Value.Background;
+            }
+        }
+
+        touchedCameras.Clear();
+    }
+
+    private void OnDisable()
+    {
+        ReleaseCameras();
+    }
+
     private void OnDestroy()
     {
+        ReleaseCameras();
         if (dustMaterial != null)
         {
             Destroy(dustMaterial);

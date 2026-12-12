@@ -22,6 +22,7 @@ Shader "Game/HazeGlow"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile_fog
             #include "UnityCG.cginc"
 
             struct appdata
@@ -36,6 +37,7 @@ Shader "Game/HazeGlow"
                 float4 vertex : SV_POSITION;
                 fixed4 color : COLOR;
                 float2 texcoord : TEXCOORD0;
+                UNITY_FOG_COORDS(1)
             };
 
             sampler2D _MainTex;
@@ -49,13 +51,16 @@ Shader "Game/HazeGlow"
                 o.vertex = UnityObjectToClipPos(v.vertex);
                 o.color = lerp(fixed4(1,1,1,1), v.color, _UseVertexColor) * _Color;
                 o.texcoord = TRANSFORM_TEX(v.texcoord, _MainTex);
+                UNITY_TRANSFER_FOG(o, o.vertex);
                 return o;
             }
 
             fixed4 frag (v2f i) : SV_Target
             {
                 fixed a = tex2D(_MainTex, i.texcoord).a * i.color.a;
-                return fixed4(i.color.rgb * a, a);
+                fixed4 col = fixed4(i.color.rgb * a, a);
+                UNITY_APPLY_FOG_COLOR(i.fogCoord, col, fixed4(0, 0, 0, 0));
+                return col;
             }
             ENDCG
         }

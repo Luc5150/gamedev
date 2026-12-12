@@ -65,7 +65,7 @@ public class LootSpotter : MonoBehaviour
         }
 
         dwellTimer += CheckInterval;
-        if (dwellTimer < Dwell || LootGlow.IsGlowing(candidate))
+        if (dwellTimer < Dwell || LootMarker.IsMarked(candidate))
         {
             return;
         }

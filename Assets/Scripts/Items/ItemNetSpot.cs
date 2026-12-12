@@ -66,7 +66,7 @@ public partial class ItemNet
             return;
         }
 
-        LootGlow.Show(item, PlayerNetwork.ColorFor(spotter.PlayerIndex));
+        LootMarker.Show(item, PlayerNetwork.ColorFor(spotter.PlayerIndex));
         if (spotter.TryGetComponent(out EyePilot eye))
         {
             eye.Focus(item.transform, 2.5f);
