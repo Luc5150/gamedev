@@ -99,14 +99,108 @@ public partial class TeamTrain
         }
 
         activeRoute = 0;
+        bufferClosed = false;
+        bufferS = Mathf.Max(RearMargin + 1f, junctionMain - 12f);
         ApplyRouteLimits();
+    }
+
+    private bool bufferClosed;
+    private float bufferS;
+    private Transform bufferDrop;
+    private float bufferDrop01;
+
+    private void AutoRoute()
+    {
+        if (knownTrack == null)
+        {
+            return;
+        }
+
+        if (!bufferClosed && activeRoute == 0 && position > junctionMain + 2f)
+        {
+            bufferClosed = true;
+            ApplyRouteLimits();
+            if (bufferDrop != null)
+            {
+                SynthSounds.PlayAt("thud", bufferDrop.position, 1f, 0.6f, 60f);
+                SynthSounds.PlayAt("rumble", bufferDrop.position, 0.8f, 1f, 60f);
+            }
+        }
+
+        if (!IsAuthority)
+        {
+            return;
+        }
+
+        int wanted = WantedRoute;
+        int direction = Direction;
+        if (wanted == 0 && activeRoute == 0 && bufferClosed && direction < 0 && position <= junctionMain + 0.5f)
+        {
+            SetRoute(1);
+        }
+        else if (wanted == 1 && activeRoute == 1 && direction > 0 && position >= junctionKnown + 5f)
+        {
+            SetRoute(0);
+        }
+    }
+
+    private void SetRoute(int route)
+    {
+        if (Networked)
+        {
+            TrainNet.Instance.ServerSetRoute(route);
+        }
+        else
+        {
+            localRoute = route;
+        }
+    }
+
+    private void BuildBufferStop(Material trim, Material stripe)
+    {
+        Vector3 point = mainTrack.PointAt(bufferS);
+        Vector3 tangent = mainTrack.TangentAt(bufferS);
+        tangent.y = 0f;
+        GameObject root = new GameObject("BufferStop");
+        root.transform.SetParent(transform, false);
+        root.transform.SetPositionAndRotation(point, Quaternion.LookRotation(tangent.sqrMagnitude > 0.001f ? tangent.normalized : Vector3.forward, Vector3.up));
+        GameObject drop = new GameObject("BufferDrop");
+        drop.transform.SetParent(root.transform, false);
+        bufferDrop = drop.transform;
+        Part(bufferDrop, "BufferBeam", new Vector3(0f, 0.9f, 0f), new Vector3(3.6f, 0.7f, 0.6f), stripe, true);
+        Part(bufferDrop, "BufferPostL", new Vector3(-1.4f, 0.5f, -0.6f), new Vector3(0.35f, 1f, 1.6f), trim, true);
+        Part(bufferDrop, "BufferPostR", new Vector3(1.4f, 0.5f, -0.6f), new Vector3(0.35f, 1f, 1.6f), trim, true);
+        Part(bufferDrop, "BufferPadL", new Vector3(-1f, 0.95f, 0.35f), new Vector3(0.45f, 0.45f, 0.3f), trim, false);
+        Part(bufferDrop, "BufferPadR", new Vector3(1f, 0.95f, 0.35f), new Vector3(0.45f, 0.45f, 0.3f), trim, false);
+        Part(bufferDrop, "BufferLamp", new Vector3(0f, 1.45f, 0f), new Vector3(0.35f, 0.35f, 0.35f), StateMaterial(false), false);
+        bufferDrop01 = 0f;
+        bufferDrop.localPosition = Vector3.up * 6f;
+        ApplyLayers(root.transform, FacilityGenerator.CaveLightLayer);
+    }
+
+    private void AnimateBufferStop(float deltaTime)
+    {
+        if (bufferDrop == null)
+        {
+            return;
+        }
+
+        float wanted = bufferClosed ? 1f : 0f;
+        if (Mathf.Approximately(bufferDrop01, wanted))
+        {
+            return;
+        }
+
+        bufferDrop01 = Mathf.MoveTowards(bufferDrop01, wanted, deltaTime * 1.4f);
+        float eased = bufferDrop01 * bufferDrop01;
+        bufferDrop.localPosition = Vector3.up * 6f * (1f - eased);
     }
 
     private void ApplyRouteLimits()
     {
         if (activeRoute == 0)
         {
-            minPosition = RearMargin;
+            minPosition = bufferClosed ? bufferS + 1.5f : RearMargin;
             maxPosition = track.Length - TrainLength - 0.6f;
         }
         else
@@ -347,6 +441,11 @@ public partial class TeamTrain
             vipKnown.Station = false;
             vipKnown.Vip = true;
             barriers.Add(vipKnown);
+        }
+
+        if (knownTrack != null)
+        {
+            BuildBufferStop(trim, stripe);
         }
 
         BuildStationPlatform(mainTrack, mainTrack.NearestS(layout.Mouth.FloorPoint(layout.Mouth.Center)), platform, new Color(0.35f, 1f, 0.45f));
@@ -733,6 +832,9 @@ public partial class TeamTrain
             }
 
             bool onPad = false;
+            bool byRider = false;
+            Vector3 padSpot = Vector3.zero;
+            PlayerHealth rider = player.SpectateTarget;
             foreach (Barrier barrier in barriers)
             {
                 if (!barrier.HasPad)
@@ -744,7 +846,20 @@ public partial class TeamTrain
                 if (Mathf.Abs(offset.y) < 2.5f && new Vector2(offset.x, offset.z).magnitude < PadRadius)
                 {
                     onPad = true;
+                    padSpot = barrier.Pad;
                     break;
+                }
+
+                if (rider != null && !rider.IsDown)
+                {
+                    Vector3 riderOffset = rider.transform.position - barrier.Pad;
+                    if (Mathf.Abs(riderOffset.y) < 2.5f && new Vector2(riderOffset.x, riderOffset.z).magnitude < PadRadius)
+                    {
+                        onPad = true;
+                        byRider = true;
+                        padSpot = barrier.Pad;
+                        break;
+                    }
                 }
             }
 
@@ -760,6 +875,14 @@ public partial class TeamTrain
             {
                 padTimers.Remove(player);
                 player.ReviveFull();
+                if (byRider)
+                {
+                    PlayerCarry carry = player.GetComponent<PlayerCarry>();
+                    if (carry != null)
+                    {
+                        carry.TeleportRpc(padSpot + Vector3.up * 0.4f);
+                    }
+                }
                 if (TrainNet.Instance != null && TrainNet.Instance.IsSpawned)
                 {
                     TrainNet.Instance.ServerRespawnPop(player.transform.position);

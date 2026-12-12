@@ -13,7 +13,10 @@ public enum ItemKind : byte
     LaserPointer,
     Relic,
     Pebble,
-    Boulder
+    Boulder,
+    GravityPearl,
+    Dynamite,
+    KnockbackGun
 }
 
 public struct ItemDef
@@ -47,6 +50,9 @@ public static class ItemCatalog
             case ItemKind.Relic: return new ItemDef { Name = "Golden relic", Value = 60, Weight = 60f, Size = 0.5f, Loot = true };
             case ItemKind.Pebble: return new ItemDef { Name = "Moon pebble", Value = 3, Weight = 3f, Size = 0.3f, Loot = true };
             case ItemKind.Boulder: return new ItemDef { Name = "Ore boulder", Value = 45, Weight = 45f, Size = 1.1f, Loot = true };
+            case ItemKind.GravityPearl: return new ItemDef { Name = "Gravity pearl", Value = 2, Weight = 2f, Size = 0.3f, Loot = true };
+            case ItemKind.Dynamite: return new ItemDef { Name = "Dynamite", Value = 0, Weight = 1f, Size = 0.3f, ThrowToUse = true };
+            case ItemKind.KnockbackGun: return new ItemDef { Name = "Knockback gun", Value = 0, Weight = 2f, Size = 0.4f, UseInHand = true };
             default: return new ItemDef { Name = "Thing", Value = 0, Weight = 1f, Size = 0.3f };
         }
     }
@@ -58,6 +64,11 @@ public static class ItemCatalog
 
     public static int ValueOf(ItemKind kind, int id)
     {
+        if (kind == ItemKind.GravityPearl)
+        {
+            return Mathf.RoundToInt(Get(kind).Weight * GravityPearl.TrainWeightFactor);
+        }
+
         return Mathf.RoundToInt(Get(kind).Weight);
     }
 

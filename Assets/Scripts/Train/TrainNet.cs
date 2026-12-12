@@ -130,6 +130,14 @@ public class TrainNet : NetworkBehaviour
         route.Value = 1 - route.Value;
     }
 
+    public void ServerSetRoute(int index)
+    {
+        if (IsServer && IsSpawned && route.Value != index)
+        {
+            route.Value = index;
+        }
+    }
+
     public void ServerBoard(int index)
     {
         if (!IsServer || !IsSpawned || index < 0 || index > 30)

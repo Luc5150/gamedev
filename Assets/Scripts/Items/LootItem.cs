@@ -14,6 +14,10 @@ public class LootItem : MonoBehaviour
     public Collider Shape { get; private set; }
     public ulong HolderId { get; set; } = NoHolder;
     public bool Stowed { get; set; }
+    public bool InCargo { get; set; }
+    public bool CreditedCargo { get; set; }
+    public Vector3 CargoLocal { get; set; }
+    public Quaternion CargoRotation { get; set; } = Quaternion.identity;
     public ulong LastHolderId { get; set; } = NoHolder;
     public bool Active { get; set; }
     public float ActiveTimer { get; set; }
@@ -224,6 +228,43 @@ public class LootItem : MonoBehaviour
                 AddGlow(OreColor, 4.5f, 1.4f);
                 break;
             }
+            case ItemKind.GravityPearl:
+            {
+                Color violet = new Color(0.75f, 0.45f, 1f);
+                Prims.Ball(visual, "Pearl", Vector3.zero, Vector3.one * 0.3f, RuntimeMaterials.Glow(violet, "Item_GravityPearl", 3f));
+                Prims.Ball(visual, "Core", Vector3.zero, Vector3.one * 0.16f, RuntimeMaterials.Glow(Color.white, "Item_GravityPearlCore", 4f));
+                AddGlow(violet, 6f, 2.2f);
+                break;
+            }
+            case ItemKind.Dynamite:
+            {
+                Material red = RuntimeMaterials.Lit(new Color(0.85f, 0.12f, 0.08f), "Item_Dynamite");
+                foreach (float x in new[] { -0.06f, 0f, 0.06f })
+                {
+                    Prims.Tube(visual, "Stick", new Vector3(x, 0f, 0f), new Vector3(0.055f, 0.14f, 0.055f), red);
+                }
+
+                Prims.Box(visual, "Tape", new Vector3(0f, 0.02f, 0f), new Vector3(0.2f, 0.04f, 0.08f), RuntimeMaterials.Lit(new Color(0.15f, 0.15f, 0.15f), "Item_DynamiteTape"));
+                Prims.Tube(visual, "Fuse", new Vector3(0f, 0.18f, 0f), new Vector3(0.012f, 0.05f, 0.012f), RuntimeMaterials.Lit(new Color(0.9f, 0.85f, 0.7f), "Item_Fuse"));
+                AddGlow(new Color(1f, 0.6f, 0.2f), 2f, 0f);
+                break;
+            }
+            case ItemKind.KnockbackGun:
+            {
+                Material body = RuntimeMaterials.Lit(new Color(0.2f, 0.55f, 0.95f), "Item_KnockGun");
+                Material dark = RuntimeMaterials.Lit(new Color(0.12f, 0.12f, 0.14f), "Item_KnockGunGrip");
+                GameObject barrel = Prims.Tube(visual, "Barrel", new Vector3(0f, 0.04f, 0.12f), new Vector3(0.1f, 0.16f, 0.1f), body);
+                barrel.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                GameObject mouth = Prims.Tube(visual, "Mouth", new Vector3(0f, 0.04f, 0.3f), new Vector3(0.16f, 0.03f, 0.16f), dark);
+                mouth.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                Prims.Box(visual, "Grip", new Vector3(0f, -0.08f, 0f), new Vector3(0.06f, 0.16f, 0.08f), dark);
+                foreach (float z in new[] { 0.02f, 0.1f, 0.18f })
+                {
+                    Prims.Ball(visual, "ShotLight", new Vector3(0.07f, 0.1f, z), Vector3.one * 0.035f, RuntimeMaterials.Glow(new Color(0.3f, 1f, 0.4f), "Item_KnockGunLight", 3f));
+                }
+
+                break;
+            }
             case ItemKind.LaserPointer:
             {
                 GameObject body = Prims.Tube(visual, "Body", Vector3.zero, new Vector3(0.04f, 0.1f, 0.04f), RuntimeMaterials.Lit(new Color(0.12f, 0.12f, 0.14f), "Item_Laser"));
@@ -239,6 +280,19 @@ public class LootItem : MonoBehaviour
         glow = Prims.PointLight(visual, Vector3.up * 0.35f, color, range, intensity);
         glowBase = intensity;
         glow.enabled = intensity > 0f;
+    }
+
+    public void ShowShotsLeft(int left)
+    {
+        int index = 0;
+        foreach (Transform child in visual)
+        {
+            if (child.name == "ShotLight")
+            {
+                child.gameObject.SetActive(index < left);
+                index++;
+            }
+        }
     }
 
     public void SetShown(bool shown)
@@ -305,6 +359,19 @@ public class LootItem : MonoBehaviour
         {
             ActiveTimer = 15f;
         }
+        else if (Kind == ItemKind.Dynamite)
+        {
+            ActiveTimer = Dynamite.FuseSeconds;
+            if (glow != null)
+            {
+                glow.intensity = 2f;
+                glow.enabled = true;
+            }
+
+            loop = SynthSounds.Loop(gameObject, "hum", 6f);
+            loop.pitch = 4f;
+            loop.volume = 0.15f;
+        }
     }
 
     private void Update()
@@ -333,6 +400,11 @@ public class LootItem : MonoBehaviour
                 Destroy(loop);
                 loop = null;
             }
+        }
+
+        if (Kind == ItemKind.Dynamite && glow != null)
+        {
+            glow.intensity = 1.5f + Mathf.PerlinNoise(Time.time * 20f, Id) * 2f;
         }
 
         if (Kind == ItemKind.Decoy && blinker != null)

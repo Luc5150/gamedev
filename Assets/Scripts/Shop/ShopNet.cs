@@ -20,7 +20,9 @@ public class ShopNet : NetworkBehaviour
         new Offer { Name = "Flare", Blurb = "Throw it: lights an area and pulls monster attention", Kind = ItemKind.Flare, Price = 2 },
         new Offer { Name = "Noise decoy", Blurb = "Throw it: beeps loudly for 15 s, monsters go check it", Kind = ItemKind.Decoy, Price = 3 },
         new Offer { Name = "Laser pointer", Blurb = "Click to toggle: point at stuff, monsters look at the dot", Kind = ItemKind.LaserPointer, Price = 3 },
-        new Offer { Name = "Megaphone", Blurb = "Click to HONK. Your voice is louder while you hold it", Kind = ItemKind.Megaphone, Price = 4 }
+        new Offer { Name = "Megaphone", Blurb = "Click to HONK. Your voice is louder while you hold it", Kind = ItemKind.Megaphone, Price = 4 },
+        new Offer { Name = "Dynamite", Blurb = "Throw it: 4 s fuse. Blasts rubble open, or caves a tunnel shut", Kind = ItemKind.Dynamite, Price = 3 },
+        new Offer { Name = "Knockback gun", Blurb = "Click: shoves whatever you aim at. Totally reliable. Probably", Kind = ItemKind.KnockbackGun, Price = 4 }
     };
 
     public static readonly int[] UpgradePrices = { 5, 8, 12 };

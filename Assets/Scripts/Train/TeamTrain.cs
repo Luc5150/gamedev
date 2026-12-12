@@ -307,8 +307,6 @@ public partial class TeamTrain : MonoBehaviour
 
         AddLever(t, LocoCar, new Vector3(0.6f, FloorTop, 0.05f), trim);
         AddLever(t, LocoCar, new Vector3(-0.6f, FloorTop, 0.05f), trim).Direction = true;
-        routeLever = AddLever(t, LocoCar, new Vector3(-1.05f, FloorTop, -2.2f), trim);
-        routeLever.RouteSwitch = true;
         GuideConsole.Create(t, new Vector3(1.05f, FloorTop, -2.2f), trim);
         engineSound = GameSounds.AddLoop(t.gameObject, GameSounds.TrainEngine);
         headlight = AddSpot(t, new Vector3(0f, 2.3f, hoodFront + 0.3f), Quaternion.LookRotation(new Vector3(0f, -0.12f, 1f)));
@@ -420,11 +418,23 @@ public partial class TeamTrain : MonoBehaviour
         }
 
         float deltaTime = Time.deltaTime;
+        AutoRoute();
         SyncRoute();
+        Vector3 cargoBefore = cars[CargoIndex].position;
+        Quaternion cargoTurnBefore = cars[CargoIndex].rotation;
         Simulate(deltaTime);
         PlaceCars();
+        if (ItemNet.Instance != null)
+        {
+            ItemNet.Instance.CarryCargo(cargoBefore, cargoTurnBefore, cars[CargoIndex].position, cars[CargoIndex].rotation);
+            if (!StationOpen)
+            {
+                stowedMass = ItemNet.Instance.CargoMass(out stowedOre);
+            }
+        }
         AnimateParts(deltaTime);
         AnimateBarriers(deltaTime);
+        AnimateBufferStop(deltaTime);
         UpdateStops(deltaTime);
         Physics.SyncTransforms();
 
@@ -712,6 +722,11 @@ public partial class TeamTrain : MonoBehaviour
         return car;
     }
 
+    public bool IsAboard(Vector3 world)
+    {
+        return CarAround(world) >= 0;
+    }
+
     private int CarAround(Vector3 world)
     {
         for (int i = 0; i < CarCount; i++)
@@ -983,6 +998,25 @@ public partial class TeamTrain : MonoBehaviour
         Vector3 local = cars[CargoIndex].InverseTransformPoint(world);
         float half = CarLength * 0.5f;
         return Mathf.Abs(local.x) < CarWidth * 0.5f - 0.15f && local.y > FloorTop && local.y < FloorTop + 1.7f && local.z > -half && local.z < half - 0.15f;
+    }
+
+    public void CargoChanged(LootItem item, bool inCargo)
+    {
+        if (item == null || item.Body == null)
+        {
+            return;
+        }
+
+        if (inCargo)
+        {
+            carBodies[item.Body] = CargoIndex;
+            ApplyLayers(item.transform, carOutdoors[CargoIndex] ? FacilityGenerator.OutdoorLightLayers : FacilityGenerator.CaveLightLayer);
+            SynthSounds.PlayAt("coin", item.transform.position, 0.4f, 1.1f, 20f);
+        }
+        else
+        {
+            carBodies.Remove(item.Body);
+        }
     }
 
     public void AcceptCargo(LootItem item)

@@ -381,6 +381,28 @@ public class HazardNet : NetworkBehaviour
         return null;
     }
 
+    public void ServerDynamite(Vector3 at)
+    {
+        if (!IsServer)
+        {
+            return;
+        }
+
+        ServerExplode(at, Dynamite.Radius, 2);
+        DynamiteRpc(at);
+    }
+
+    [Rpc(SendTo.Everyone)]
+    private void DynamiteRpc(Vector3 at)
+    {
+        BoomEffect(at);
+        SpawnBurst(at + Vector3.up, new Color(0.55f, 0.5f, 0.45f), 18);
+        if (FacilityGenerator.Instance != null)
+        {
+            FacilityGenerator.Instance.Blast(at, Dynamite.Radius);
+        }
+    }
+
     public void ServerExplode(Vector3 at, float radius, int damage)
     {
         if (!IsServer)

@@ -994,13 +994,22 @@ public class FacilityGenerator : MonoBehaviour
         }
     }
 
+    private readonly List<Transform> sealRoots = new List<Transform>();
+    private readonly List<Transform> blastRubble = new List<Transform>();
+
     private void BuildSeals()
     {
+        sealRoots.Clear();
+        blastRubble.Clear();
         foreach (CavernSeal seal in Layout.Seals)
         {
             Vector2 flat = new Vector2(seal.Position.x, seal.Position.z);
             Vector2 side = new Vector2(-seal.Direction.y, seal.Direction.x);
             AddKeepClear(flat, 2.2f);
+            Transform root = new GameObject("Seal_" + sealRoots.Count).transform;
+            root.SetParent(geometryRoot, false);
+            root.position = seal.Position;
+            sealRoots.Add(root);
             int pieces = 4 + decorRandom.Next(3);
             for (int i = 0; i < pieces; i++)
             {
@@ -1008,11 +1017,99 @@ public class FacilityGenerator : MonoBehaviour
                 Vector2 spot = flat + side * RandomRange(-1.3f, 1.3f) + seal.Direction * RandomRange(-0.4f, 0.9f);
                 float lift = i < 3 ? size * 0.25f : RandomRange(1.2f, 2.4f);
                 Quaternion tumble = Quaternion.Euler(RandomRange(-30f, 30f), RandomRange(0f, 360f), RandomRange(-30f, 30f));
-                CreateBlock("SealRubble", geometryRoot, new Vector3(spot.x, seal.Position.y + lift, spot.y), tumble, new Vector3(size, size * RandomRange(0.6f, 0.85f), size), boulderMaterial, CaveLightLayer);
+                CreateBlock("SealRubble", root, new Vector3(spot.x, seal.Position.y + lift, spot.y), tumble, new Vector3(size, size * RandomRange(0.6f, 0.85f), size), boulderMaterial, CaveLightLayer);
             }
 
-            CreateBlock("SealPlug", geometryRoot, seal.Position + new Vector3(seal.Direction.x, 0f, seal.Direction.y) * 0.9f + Vector3.up * 2f, Quaternion.LookRotation(new Vector3(seal.Direction.x, 0f, seal.Direction.y)), new Vector3(CavernLayout.MouthWidth + 0.8f, 4.6f, 1.4f), boulderMaterial, CaveLightLayer);
+            CreateBlock("SealPlug", root, seal.Position + new Vector3(seal.Direction.x, 0f, seal.Direction.y) * 0.9f + Vector3.up * 2f, Quaternion.LookRotation(new Vector3(seal.Direction.x, 0f, seal.Direction.y)), new Vector3(CavernLayout.MouthWidth + 0.8f, 4.6f, 1.4f), boulderMaterial, CaveLightLayer);
         }
+    }
+
+    public void Blast(Vector3 at, float radius)
+    {
+        if (Layout == null || geometryRoot == null)
+        {
+            return;
+        }
+
+        bool opened = false;
+        for (int i = 0; i < sealRoots.Count; i++)
+        {
+            Transform seal = sealRoots[i];
+            if (seal == null || Vector3.Distance(seal.position, at) > radius + 2f)
+            {
+                continue;
+            }
+
+            Vector3 spot = seal.position + Vector3.up * 0.8f;
+            Destroy(seal.gameObject);
+            sealRoots[i] = null;
+            opened = true;
+            if (ItemNet.Instance != null)
+            {
+                ItemKind[] stash = { ItemKind.MoonOre, ItemKind.Crystal, ItemKind.Electronic, ItemKind.Boulder };
+                for (int k = 0; k < 2; k++)
+                {
+                    ItemKind kind = stash[(i + k * 3 + Layout.Seed) & 3];
+                    ItemNet.Instance.SpawnLocal(1600 + i * 2 + k, kind, spot + new Vector3(k - 0.5f, 0.4f * k, 0f), Quaternion.identity, null);
+                }
+            }
+        }
+
+        for (int i = blastRubble.Count - 1; i >= 0; i--)
+        {
+            Transform pile = blastRubble[i];
+            if (pile == null || Vector3.Distance(pile.position, at) <= radius)
+            {
+                if (pile != null)
+                {
+                    Destroy(pile.gameObject);
+                    opened = true;
+                }
+
+                blastRubble.RemoveAt(i);
+            }
+        }
+
+        if (opened)
+        {
+            return;
+        }
+
+        Vector2 flat = new Vector2(at.x, at.z);
+        if (!Layout.IsOpenAt(flat) || InTrainCorridor(flat, 2f) || NearStation(flat, 10f))
+        {
+            return;
+        }
+
+        float floor = Layout.SampleFloor(flat);
+        float ceiling = Layout.SampleCeiling(flat);
+        if (ceiling - floor > 7.5f)
+        {
+            return;
+        }
+
+        Transform root = new GameObject("BlastRubble").transform;
+        root.SetParent(geometryRoot, false);
+        root.position = new Vector3(at.x, floor, at.z);
+        System.Random random = new System.Random(Mathf.RoundToInt(at.x * 13f + at.z * 7f));
+        float height = ceiling - floor;
+        for (int i = 0; i < 7; i++)
+        {
+            float size = 1.8f + (float)random.NextDouble() * 1.4f;
+            Vector3 spot = new Vector3(at.x + ((float)random.NextDouble() - 0.5f) * 4.2f, floor + size * 0.3f + (i >= 4 ? height * 0.5f : 0f), at.z + ((float)random.NextDouble() - 0.5f) * 4.2f);
+            Quaternion tumble = Quaternion.Euler((float)random.NextDouble() * 60f - 30f, (float)random.NextDouble() * 360f, (float)random.NextDouble() * 60f - 30f);
+            CreateBlock("BlastRubble", root, spot, tumble, new Vector3(size, size * 0.8f, size), boulderMaterial, CaveLightLayer);
+        }
+
+        GameObject plug = new GameObject("BlastPlug");
+        plug.transform.SetParent(root, false);
+        plug.transform.position = new Vector3(at.x, floor + height * 0.5f, at.z);
+        NavMeshObstacle obstacle = plug.AddComponent<NavMeshObstacle>();
+        obstacle.shape = NavMeshObstacleShape.Box;
+        obstacle.size = new Vector3(5f, height, 5f);
+        obstacle.carving = true;
+        blastRubble.Add(root);
+        SynthSounds.PlayAt("rumble", root.position + Vector3.up * 2f, 1f, 0.9f, 60f);
     }
 
     public bool InTrainCorridor(Vector2 point, float margin)

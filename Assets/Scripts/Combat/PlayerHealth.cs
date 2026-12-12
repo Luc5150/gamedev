@@ -12,6 +12,7 @@ public class PlayerHealth : NetworkBehaviour
 
     private readonly NetworkVariable<int> hitsLeft = new NetworkVariable<int>(5);
     private readonly NetworkVariable<bool> ghost = new NetworkVariable<bool>(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    private readonly NetworkVariable<ulong> spectating = new NetworkVariable<ulong>(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
     private float invincibleTimer;
     private PlayerMotor motor;
 
@@ -21,6 +22,36 @@ public class PlayerHealth : NetworkBehaviour
     public bool IsDown => hitsLeft.Value <= 0;
     public bool IsInvincible => invincibleTimer > 0f;
     public bool IsGhost => ghost.Value;
+    public ulong SpectatingId => spectating.Value;
+
+    public PlayerHealth SpectateTarget
+    {
+        get
+        {
+            if (spectating.Value == 0)
+            {
+                return null;
+            }
+
+            foreach (PlayerHealth other in all)
+            {
+                if (other != null && other != this && other.NetworkObjectId == spectating.Value)
+                {
+                    return other;
+                }
+            }
+
+            return null;
+        }
+    }
+
+    public void SetSpectating(ulong targetId)
+    {
+        if (IsOwner && IsSpawned && spectating.Value != targetId)
+        {
+            spectating.Value = targetId;
+        }
+    }
 
     public void SetGhost(bool value)
     {
@@ -44,6 +75,20 @@ public class PlayerHealth : NetworkBehaviour
     private void Awake()
     {
         motor = GetComponent<PlayerMotor>();
+        if (GetComponent<EyePilot>() == null)
+        {
+            gameObject.AddComponent<EyePilot>();
+        }
+
+        if (GetComponent<PhantomEye>() == null)
+        {
+            gameObject.AddComponent<PhantomEye>();
+        }
+
+        if (GetComponent<PlayerStats>() == null)
+        {
+            gameObject.AddComponent<PlayerStats>();
+        }
     }
 
     public override void OnNetworkSpawn()

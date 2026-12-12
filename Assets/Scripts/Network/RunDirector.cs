@@ -89,6 +89,22 @@ public class RunDirector : NetworkBehaviour
         return (Random.Range(1, int.MaxValue >> 11) << 11) | (Mathf.Min(level, 15) << 7) | (DevSettings.LowGravityMode << 5) | turrets;
     }
 
+    private void SendAwards()
+    {
+        string text = PlayerStats.ServerBuildAwards();
+        PlayerStats.ServerResetAll();
+        if (!string.IsNullOrEmpty(text))
+        {
+            AwardsRpc(text);
+        }
+    }
+
+    [Rpc(SendTo.Everyone)]
+    private void AwardsRpc(string text)
+    {
+        LevelAwards.Show(text);
+    }
+
     public void ShowBanner(string text)
     {
         banner = text;
@@ -101,6 +117,8 @@ public class RunDirector : NetworkBehaviour
         {
             return;
         }
+
+        SendAwards();
 
         vips.Value += Mathf.Max(0, boardedThisLevel);
         if (runLevel.Value >= levelsInRun.Value)
@@ -144,6 +162,8 @@ public class RunDirector : NetworkBehaviour
         {
             return;
         }
+
+        SendAwards();
 
         HazardNet.CountLevelPlayed();
         foreach (PlayerMotor motor in PlayerMotor.All)
@@ -258,7 +278,7 @@ public class RunDirector : NetworkBehaviour
         bannerStyle.normal.textColor = Color.white;
         if (runLevel.Value > 0)
         {
-            string text = (RunInProgress ? "LEVEL " : "NEXT: LEVEL ") + runLevel.Value + " / " + levelsInRun.Value + "   Run score: " + bankedScore.Value;
+            string text = (RunInProgress ? "LEVEL " : "NEXT: LEVEL ") + runLevel.Value + " / " + levelsInRun.Value;
             GUI.Label(new Rect(Screen.width - 420f, 12f, 410f, 26f), text, hudStyle);
         }
 

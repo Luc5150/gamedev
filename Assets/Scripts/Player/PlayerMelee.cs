@@ -233,6 +233,12 @@ public class PlayerMelee : NetworkBehaviour
             EnemyHealth enemyHealth = enemy.GetComponent<EnemyHealth>();
             if (enemyHealth != null && enemyHealth.TakeDamage(tier.damage))
             {
+                PlayerStats stats = GetComponent<PlayerStats>();
+                if (stats != null)
+                {
+                    stats.Kills++;
+                }
+
                 continue;
             }
 

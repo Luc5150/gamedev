@@ -81,6 +81,26 @@ public static class ItemSpawner
             }
         }
 
+        int pearls = FacilityGenerator.CurrentLevel >= 3 ? 2 : 1;
+        for (int i = 0; i < pearls; i++)
+        {
+            Vector3 pearlSpot = generator.RandomFloorPoint(i % 2 == 0, 3, random);
+            if (pearlSpot != Vector3.zero)
+            {
+                net.SpawnLocal(1500 + i, ItemKind.GravityPearl, pearlSpot + Vector3.up * 0.5f, Quaternion.identity, parent);
+            }
+        }
+
+        ItemKind[] gear = { ItemKind.Dynamite, ItemKind.Dynamite, ItemKind.KnockbackGun };
+        for (int i = 0; i < gear.Length; i++)
+        {
+            Vector3 gearSpot = generator.RandomFloorPoint(i % 2 == 1, 1, random);
+            if (gearSpot != Vector3.zero)
+            {
+                net.SpawnLocal(1520 + i, gear[i], gearSpot + Vector3.up * 0.5f, Quaternion.identity, parent);
+            }
+        }
+
         foreach (BoulderChase chase in BoulderChase.All)
         {
             net.SpawnLocal(chase.RelicId, ItemKind.Relic, chase.RelicSpot, Quaternion.identity, parent);

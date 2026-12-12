@@ -611,6 +611,12 @@ public class PlayerCarry : NetworkBehaviour
             return;
         }
 
+        if (active.Kind == ItemKind.KnockbackGun)
+        {
+            net.KnockShotRpc(active.Id, view.position + view.forward * 0.6f, view.forward);
+            return;
+        }
+
         if (active.Kind == ItemKind.LaserPointer)
         {
             laserOn = !laserOn;
@@ -660,7 +666,6 @@ public class PlayerCarry : NetworkBehaviour
             {
                 if (item.Stowed)
                 {
-                    prompt = ItemCatalog.Describe(item.Kind, item.Id) + " is locked in the cargo car";
                     return;
                 }
 
@@ -856,6 +861,9 @@ public class PlayerCarry : NetworkBehaviour
             other.GetUpRpc();
         }
     }
+
+    public bool LaserShown => laserDot != null && laserDot.gameObject.activeInHierarchy;
+    public Vector3 LaserPoint => laserDot != null ? laserDot.position : transform.position;
 
     private void UpdateLaser()
     {
