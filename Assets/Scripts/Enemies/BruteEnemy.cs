@@ -117,7 +117,8 @@ public class BruteEnemy : NetworkBehaviour
             if (mech != null)
             {
                 Vector3 away = offset.sqrMagnitude > 0.01f ? offset.normalized : transform.forward;
-                mech.ShoveRpc(away * launch + Vector3.up * launch * 0.45f, true);
+                mech.PancakeRpc(2.5f);
+                mech.ShoveRpc(away * launch * 0.25f, true);
                 float side = Vector3.Dot(transform.right, away);
                 if (Random.value < 0.4f)
                 {

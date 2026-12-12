@@ -271,6 +271,15 @@ public class StalkerEnemy : MonoBehaviour, IEnemyGoal
         lurkTimer -= deltaTime;
         float distance = Flat(transform.position - target.transform.position);
         bool hiddenHere = !SeenByAnyone(transform.position + Vector3.up * 1.4f);
+        vanishTimer -= deltaTime;
+        if (hiddenHere && vanishTimer <= 0f && (distance > 30f || vanishTimer < -RandomVanishSeconds))
+        {
+            if (TryVanish(target))
+            {
+                vanishTimer = Random.Range(10f, 16f);
+                return false;
+            }
+        }
         if (hiddenHere && distance > 10f && distance < 32f && (!hasLurkSpot || Flat(transform.position - lurkSpot) < 2f))
         {
             return false;
@@ -290,6 +299,40 @@ public class StalkerEnemy : MonoBehaviour, IEnemyGoal
         goal = lurkSpot;
         speed = playerSpeed * (distance > 32f ? catchUpSpeedFraction : shadowSpeedFraction);
         return true;
+    }
+
+    private const float RandomVanishSeconds = 30f;
+    private float vanishTimer = 12f;
+
+    private bool TryVanish(PlayerMotor around)
+    {
+        if (chaser == null || chaser.Scripted)
+        {
+            return false;
+        }
+
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            if (!PickLurkSpot(around, out Vector3 spot) || SeenByAnyone(spot + Vector3.up * 1.4f))
+            {
+                continue;
+            }
+
+            if (Flat(spot - transform.position) < 8f)
+            {
+                return false;
+            }
+
+            Vector3 face = around.transform.position - spot;
+            face.y = 0f;
+            chaser.ResetAfterRespawn(spot, Quaternion.LookRotation(face.sqrMagnitude > 0.01f ? face.normalized : Vector3.forward));
+            lurkSpot = spot;
+            hasLurkSpot = true;
+            lurkTimer = 4f;
+            return true;
+        }
+
+        return false;
     }
 
     private bool PickLurkSpot(PlayerMotor around, out Vector3 spot)

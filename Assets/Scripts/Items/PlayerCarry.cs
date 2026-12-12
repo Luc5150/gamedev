@@ -16,6 +16,7 @@ public class PlayerCarry : NetworkBehaviour
     public const byte TetherRivetEnemy = 7;
     public const byte TetherStalker = 8;
     public const byte TetherRivetFlight = 9;
+    public const byte TetherSlime = 10;
 
     private const float AimReach = 3.2f;
     private const float LiftReach = 2.8f;
@@ -388,6 +389,14 @@ public class PlayerCarry : NetworkBehaviour
                 ServerRelease(Vector3.up * 3f, false);
             }
         }
+        else if (tetherKind.Value == TetherSlime)
+        {
+            wigglesServer++;
+            if (wigglesServer >= 9)
+            {
+                ServerRelease(transform.forward * -3f + Vector3.up * 5f, false);
+            }
+        }
         else if (tetherKind.Value == TetherGrabber)
         {
             wigglesServer++;
@@ -411,12 +420,27 @@ public class PlayerCarry : NetworkBehaviour
     }
 
     private int wigglesServer;
+    private int slimePulls;
     private float cutTimer;
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
     private void CutWebRpc(ulong victimId)
     {
         PlayerCarry victim = Net.FindSpawned<PlayerCarry>(victimId);
+        if (victim != null && victim.TetherKind == TetherSlime && CanAct && Vector3.Distance(victim.transform.position, transform.position) < 4.5f)
+        {
+            victim.slimePulls++;
+            if (victim.slimePulls >= 5)
+            {
+                victim.slimePulls = 0;
+                Vector3 out2 = victim.transform.position - transform.position;
+                out2.y = 0f;
+                victim.ServerRelease(-out2.normalized * 4f + Vector3.up * 4f, false);
+            }
+
+            return;
+        }
+
         if (victim != null && CanAct && HazardNet.Instance != null && Vector3.Distance(victim.transform.position, transform.position) < 4.5f)
         {
             HazardNet.Instance.ServerWebCut(victim);
@@ -573,7 +597,7 @@ public class PlayerCarry : NetworkBehaviour
 
         if (IsTethered)
         {
-            prompt = tetherKind.Value == TetherRivetFlight ? "RIVETED!" : tetherKind.Value == TetherStalker ? "Something is dragging you away... your team can hit it" : tetherKind.Value == TetherRivetFriend ? "Riveted to your teammate until the level ends!" : tetherKind.Value == TetherRivetWall ? "Riveted to the wall! Mash Space" : tetherKind.Value == TetherRivetEnemy ? "Riveted to a monster! Mash Space" : tetherKind.Value == TetherSpider ? "A spider has you! Your team can hit it to make it drop you" : tetherKind.Value == TetherWeb ? "Webbed to the wall! Mash Space, or a teammate holds E on you" : "Mash Space to wriggle free";
+            prompt = tetherKind.Value == TetherRivetFlight ? "RIVETED!" : tetherKind.Value == TetherStalker ? "Something is dragging you away... your team can hit it" : tetherKind.Value == TetherRivetFriend ? "Riveted to your teammate until the level ends!" : tetherKind.Value == TetherRivetWall ? "Riveted to the wall! Mash Space" : tetherKind.Value == TetherRivetEnemy ? "Riveted to a monster! Mash Space" : tetherKind.Value == TetherSpider ? "A spider has you! Your team can hit it to make it drop you" : tetherKind.Value == TetherSlime ? "ABSORBED by a slime! Mash Space, or a teammate holds E on you" : tetherKind.Value == TetherWeb ? "Webbed to the wall! Mash Space, or a teammate holds E on you" : "Mash Space to wriggle free";
             return;
         }
 
@@ -695,12 +719,12 @@ public class PlayerCarry : NetworkBehaviour
         foreach (PlayerHealth teammate in PlayerHealth.All)
         {
             PlayerCarry webbed = teammate != null ? teammate.GetComponent<PlayerCarry>() : null;
-            if (webbed == null || webbed == this || webbed.TetherKind != TetherWeb || Vector3.Distance(webbed.transform.position, transform.position) > 3.2f)
+            if (webbed == null || webbed == this || (webbed.TetherKind != TetherWeb && webbed.TetherKind != TetherSlime) || Vector3.Distance(webbed.transform.position, transform.position) > 3.2f)
             {
                 continue;
             }
 
-            prompt = "Hold E to cut your teammate free";
+            prompt = webbed.TetherKind == TetherSlime ? "Hold E to pull your teammate out of the slime" : "Hold E to cut your teammate free";
             cutTimer -= Time.deltaTime;
             if (input != null && input.Current.InteractHeld && cutTimer <= 0f)
             {

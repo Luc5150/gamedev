@@ -1932,6 +1932,51 @@ public class FacilityGenerator : MonoBehaviour
             SpawnNetworked(grabberPrefab, new Vector3(point.x, ceiling - 0.2f, point.y), Quaternion.Euler(0f, RandomRange(0f, 360f), 0f), "CeilingGrabber_" + made);
             made++;
         }
+
+        int snatchers = 1 + random.Next(2);
+        int placedSnatchers = 0;
+        for (int attempt = 0; attempt < 60 && placedSnatchers < snatchers; attempt++)
+        {
+            int legIndex = 1 + random.Next(Layout.RailLegs.Count - 2);
+            CavernTunnel leg = Layout.RailLegs[legIndex];
+            if (leg.Length < 12f)
+            {
+                continue;
+            }
+
+            float s = leg.Length * (0.25f + 0.5f * (float)random.NextDouble());
+            Vector2 point = leg.PointAt(s);
+            if (NearStation(point, 35f))
+            {
+                continue;
+            }
+
+            Vector2 along = leg.PointAt(Mathf.Min(leg.Length, s + 1f)) - leg.PointAt(Mathf.Max(0f, s - 1f));
+            if (along.sqrMagnitude < 0.001f)
+            {
+                continue;
+            }
+
+            along.Normalize();
+            Vector2 side = new Vector2(-along.y, along.x) * (random.Next(2) == 0 ? 1f : -1f);
+            Vector2 wall = point + side * (leg.Width * 0.5f - 0.15f);
+            float floor = leg.FloorAt(s);
+            Vector3 toTrack = new Vector3(-side.x, 0f, -side.y);
+            Quaternion facing = Quaternion.FromToRotation(Vector3.down, toTrack);
+            Vector3 position = new Vector3(wall.x, floor + 3.1f, wall.y);
+            GameObject spawned = Instantiate(grabberPrefab, position, facing);
+            spawned.name = "TrainSnatcher_" + placedSnatchers;
+            CeilingGrabber grabber = spawned.GetComponent<CeilingGrabber>();
+            if (grabber != null)
+            {
+                grabber.ServerMakeSnatcher();
+            }
+
+            NetworkObject networkObject = spawned.GetComponent<NetworkObject>();
+            networkObject.Spawn(true);
+            networkedSpawns.Add(networkObject);
+            placedSnatchers++;
+        }
     }
 
     private void SpawnNetworked(GameObject prefab, Vector3 position, Quaternion rotation, string objectName)

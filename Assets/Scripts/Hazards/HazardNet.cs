@@ -149,6 +149,58 @@ public class HazardNet : NetworkBehaviour
         UpdateLasers();
         UpdateWebs();
         UpdateChases();
+        UpdateRockfall(inRun);
+    }
+
+    private float rockfallTimer = 70f;
+
+    private void UpdateRockfall(bool inRun)
+    {
+        FacilityGenerator generator = FacilityGenerator.Instance;
+        if (!inRun || generator == null || generator.Layout == null)
+        {
+            rockfallTimer = 70f;
+            return;
+        }
+
+        rockfallTimer -= Time.deltaTime;
+        if (rockfallTimer > 0f)
+        {
+            return;
+        }
+
+        rockfallTimer = Random.Range(40f, 90f);
+        CavernLayout layout = generator.Layout;
+        for (int attempt = 0; attempt < 50; attempt++)
+        {
+            Vector2 point = new Vector2(Random.Range(0f, CavernLayout.Width), Random.Range(0f, CavernLayout.Depth));
+            if (!layout.IsOpenAt(point))
+            {
+                continue;
+            }
+
+            float floor = layout.SampleFloor(point);
+            float ceiling = layout.SampleCeiling(point);
+            Vector3 at = new Vector3(point.x, floor, point.y);
+            if (ceiling - floor < 4.5f || ceiling > CavernLayout.RockTop - 0.5f || generator.NearStation(point, 30f))
+            {
+                continue;
+            }
+
+            RockfallRpc(at, ceiling, Random.Range(2.2f, 3.2f));
+            return;
+        }
+    }
+
+    [Rpc(SendTo.Everyone)]
+    private void RockfallRpc(Vector3 at, float ceiling, float size)
+    {
+        SynthSounds.PlayAt("rumble", at + Vector3.up * 4f, 0.8f, 0.7f, 60f);
+        FallingRock.Spawn(EffectsRoot, at, ceiling, size, 1.8f);
+        if (PlayerNetwork.Local != null && Vector3.Distance(PlayerNetwork.Local.transform.position, at) < 30f)
+        {
+            HazardFx.Shake(0.35f, 1.2f);
+        }
     }
 
     private void UpdateChases()
@@ -595,12 +647,39 @@ public class HazardNet : NetworkBehaviour
             offset.y = 0f;
             if (offset.magnitude < size * 0.6f + 0.6f && Mathf.Abs(player.transform.position.y - at.y) < 2.5f)
             {
-                player.TakeHit(1);
+                bool crush = size >= 2f;
+                player.TakeHit(crush ? 3 : 1);
                 MechBody mech = player.GetComponent<MechBody>();
                 if (mech != null)
                 {
-                    mech.ShoveRpc((offset.sqrMagnitude > 0.01f ? offset.normalized : Vector3.forward) * 7f + Vector3.up * 2f, true);
+                    if (crush)
+                    {
+                        mech.PancakeRpc(3f);
+                    }
+
+                    mech.ShoveRpc((offset.sqrMagnitude > 0.01f ? offset.normalized : Vector3.forward) * (crush ? 3f : 7f) + Vector3.up * 2f, true);
                 }
+            }
+        }
+
+        if (size < 2f)
+        {
+            return;
+        }
+
+        foreach (EnemyHealth enemy in Object.FindObjectsByType<EnemyHealth>(FindObjectsSortMode.None))
+        {
+            if (enemy == null || enemy.IsDead)
+            {
+                continue;
+            }
+
+            Vector3 offset = enemy.transform.position - at;
+            float height = offset.y;
+            offset.y = 0f;
+            if (offset.magnitude < size * 0.6f + 0.8f && height > -1.5f && height < 4f)
+            {
+                enemy.TakeDamage(50);
             }
         }
     }

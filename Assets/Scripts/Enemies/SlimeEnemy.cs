@@ -160,6 +160,7 @@ public class SlimeEnemy : NetworkBehaviour, IEnemyGoal
             return;
         }
 
+        ServerAbsorb(Time.deltaTime);
         gooTimer -= Time.deltaTime;
         if (gooTimer > 0f)
         {
@@ -191,8 +192,134 @@ public class SlimeEnemy : NetworkBehaviour, IEnemyGoal
         }
     }
 
+    private const float PullRange = 3.6f;
+    private const float AbsorbRange = 1.3f;
+    private const float DigestSeconds = 2.5f;
+    private PlayerCarry absorbed;
+    private float pullTimer;
+    private float digestTimer;
+    private float absorbCooldown;
+
+    private void ServerAbsorb(float deltaTime)
+    {
+        EnemyContactDamage contact = GetComponent<EnemyContactDamage>();
+        if (absorbed != null)
+        {
+            if (absorbed.TetherKind != PlayerCarry.TetherSlime || absorbed.Motor == null || absorbed.Motor.IsDown)
+            {
+                if (absorbed.TetherKind == PlayerCarry.TetherSlime)
+                {
+                    absorbed.ServerRelease(Vector3.up * 3f, false);
+                }
+
+                absorbed = null;
+                absorbCooldown = 4f;
+                if (contact != null)
+                {
+                    contact.Suppressed = false;
+                }
+
+                return;
+            }
+
+            digestTimer -= deltaTime;
+            if (digestTimer <= 0f)
+            {
+                digestTimer = DigestSeconds;
+                PlayerHealth victim = absorbed.GetComponent<PlayerHealth>();
+                if (victim != null)
+                {
+                    victim.TakeHit(1);
+                }
+
+                GurgleRpc();
+            }
+
+            return;
+        }
+
+        if (absorbCooldown > 0f)
+        {
+            absorbCooldown -= deltaTime;
+            return;
+        }
+
+        pullTimer -= deltaTime;
+        if (pullTimer > 0f)
+        {
+            return;
+        }
+
+        pullTimer = 0.4f;
+        float scale = isSmall.Value ? smallScale : 1f;
+        foreach (PlayerHealth player in PlayerHealth.All)
+        {
+            if (player == null || player.IsDown || player.IsGhost)
+            {
+                continue;
+            }
+
+            PlayerCarry carry = player.GetComponent<PlayerCarry>();
+            if (carry == null || carry.IsTethered)
+            {
+                continue;
+            }
+
+            Vector3 offset = transform.position - player.transform.position;
+            float height = Mathf.Abs(offset.y);
+            offset.y = 0f;
+            float distance = offset.magnitude;
+            if (distance > PullRange * scale + 0.6f || height > 2f)
+            {
+                continue;
+            }
+
+            if (distance < AbsorbRange * scale + 0.4f && !isSmall.Value)
+            {
+                absorbed = carry;
+                digestTimer = DigestSeconds;
+                carry.ServerTether(NetworkObject, new Vector3(0f, 0.1f, 0f), PlayerCarry.TetherSlime);
+                if (contact != null)
+                {
+                    contact.Suppressed = true;
+                }
+
+                GurgleRpc();
+                return;
+            }
+
+            MechBody mech = player.GetComponent<MechBody>();
+            if (mech != null && distance > 0.1f)
+            {
+                mech.ShoveRpc(offset.normalized * 2.2f, false);
+            }
+        }
+    }
+
+    [Rpc(SendTo.Everyone)]
+    private void GurgleRpc()
+    {
+        SynthSounds.PlayAt("drip", transform.position + Vector3.up, 0.9f, 0.5f, 25f);
+        SynthSounds.PlayAt("growl", transform.position + Vector3.up, 0.4f, 2.2f, 20f);
+    }
+
     private void OnDied()
     {
+        if (absorbed != null)
+        {
+            if (absorbed.TetherKind == PlayerCarry.TetherSlime)
+            {
+                absorbed.ServerRelease(Vector3.up * 4f, false);
+            }
+
+            absorbed = null;
+            EnemyContactDamage contact = GetComponent<EnemyContactDamage>();
+            if (contact != null)
+            {
+                contact.Suppressed = false;
+            }
+        }
+
         if (isSmall.Value || FacilityGenerator.Instance == null)
         {
             return;

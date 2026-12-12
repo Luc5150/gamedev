@@ -13,6 +13,7 @@ public class CeilingGrabber : NetworkBehaviour
 
     private readonly NetworkVariable<byte> state = new NetworkVariable<byte>(Idle);
     private readonly NetworkVariable<ulong> victimId = new NetworkVariable<ulong>(ulong.MaxValue);
+    private readonly NetworkVariable<bool> snatcher = new NetworkVariable<bool>(false);
     private Transform tentacle;
     private Renderer[] eyes;
     private Material eyeOn;
@@ -23,8 +24,21 @@ public class CeilingGrabber : NetworkBehaviour
     private float dripTimer;
     private float tentacleLength = 1.2f;
 
+    public bool IsSnatcher => snatcher.Value;
+
+    public void ServerMakeSnatcher()
+    {
+        snatcher.Value = true;
+        holdTime = 3.2f;
+    }
+
     public override void OnNetworkSpawn()
     {
+        if (snatcher.Value)
+        {
+            holdTime = 3.2f;
+        }
+
         BuildVisual();
     }
 
@@ -84,8 +98,9 @@ public class CeilingGrabber : NetworkBehaviour
 
                 if (timer <= 0f)
                 {
-                    carry.ServerRelease(Vector3.down * 3f + Random.insideUnitSphere * 2f, true);
-                    Finish(25f);
+                    Vector3 fling = snatcher.Value ? -transform.up * 6f + Vector3.up * 3f : Vector3.down * 3f + Random.insideUnitSphere * 2f;
+                    carry.ServerRelease(fling, true);
+                    Finish(snatcher.Value ? 30f : 25f);
                 }
 
                 break;
@@ -102,7 +117,15 @@ public class CeilingGrabber : NetworkBehaviour
                     break;
                 }
 
-                Scan();
+                if (snatcher.Value)
+                {
+                    ScanTrain();
+                }
+                else
+                {
+                    Scan();
+                }
+
                 break;
         }
     }
@@ -164,6 +187,50 @@ public class CeilingGrabber : NetworkBehaviour
         }
     }
 
+    private void ScanTrain()
+    {
+        TeamTrain train = TeamTrain.Current;
+        if (train == null || !train.Running)
+        {
+            return;
+        }
+
+        foreach (PlayerMotor player in PlayerMotor.All)
+        {
+            if (player == null || !Stealth.Visible(player) || !train.IsAboard(player.transform.position))
+            {
+                continue;
+            }
+
+            Vector3 offset = player.transform.position + Vector3.up * 1.2f - transform.position;
+            if (offset.magnitude > reach + 1.5f)
+            {
+                continue;
+            }
+
+            Vector3 toMe = -offset;
+            toMe.y = 0f;
+            if (toMe.sqrMagnitude > 0.01f && Vector3.Angle(player.transform.forward, toMe) < 100f)
+            {
+                continue;
+            }
+
+            PlayerCarry carry = player.GetComponent<PlayerCarry>();
+            if (carry == null || carry.IsTethered)
+            {
+                continue;
+            }
+
+            carry.ServerTether(NetworkObject, new Vector3(0f, -1.6f, -0.2f), PlayerCarry.TetherGrabber);
+            victimId.Value = carry.NetworkObjectId;
+            state.Value = Grabbing;
+            timer = holdTime;
+            tickTimer = 99f;
+            GrabRpc();
+            return;
+        }
+    }
+
     private void UpdateVisual()
     {
         if (tentacle == null)
@@ -171,14 +238,14 @@ public class CeilingGrabber : NetworkBehaviour
             return;
         }
 
-        float wanted = 1.2f + Mathf.Sin(Time.time * 1.7f) * 0.15f;
+        float wanted = snatcher.Value ? 0.3f : 1.2f + Mathf.Sin(Time.time * 1.7f) * 0.15f;
         if (state.Value == Grabbing)
         {
             wanted = drop - 0.3f;
             PlayerCarry victim = Net.FindSpawned<PlayerCarry>(victimId.Value);
             if (victim != null)
             {
-                wanted = Mathf.Clamp(transform.position.y - victim.transform.position.y - 1.6f, 0.4f, 9f);
+                wanted = snatcher.Value ? 1.4f : Mathf.Clamp(transform.position.y - victim.transform.position.y - 1.6f, 0.4f, 9f);
             }
         }
         else if (state.Value == Hiding)
