@@ -53,9 +53,13 @@ public static class SoundSettings
     {
         GUILayout.Label(label + ": " + Mathf.RoundToInt(value * 100f) + "%");
         float changed = Mathf.Round(GUILayout.HorizontalSlider(value, 0f, 1f) * 20f) / 20f;
-        if (!Mathf.Approximately(changed, value))
+        if (Event.current != null && Event.current.rawType == EventType.MouseUp)
         {
             PlayerPrefs.Save();
+        }
+
+        if (!Mathf.Approximately(changed, value))
+        {
             return changed;
         }
 
