@@ -16,9 +16,6 @@ public class PlayerStats : MonoBehaviour
     public float MassLoaded;
     public int Kills;
     public int Downs;
-    public float Walked;
-    public float RideSeconds;
-    public int Blasts;
 
     public static IReadOnlyList<PlayerStats> All => all;
 
@@ -75,25 +72,7 @@ public class PlayerStats : MonoBehaviour
         }
 
         bool inRun = RunDirector.Instance != null && RunDirector.Instance.RunInProgress;
-        Vector3 position = transform.position;
-        if (inRun)
-        {
-            Vector3 step = position - lastPosition;
-            step.y = 0f;
-            float distance = step.magnitude;
-            TeamTrain train = TeamTrain.Current;
-            bool riding = train != null && train.IsAboard(position);
-            if (riding)
-            {
-                RideSeconds += Time.deltaTime;
-            }
-            else if (distance < 3f)
-            {
-                Walked += distance;
-            }
-        }
-
-        lastPosition = position;
+        lastPosition = transform.position;
         bool down = health != null && health.IsDown;
         if (down && !wasDown && inRun)
         {
@@ -110,9 +89,6 @@ public class PlayerStats : MonoBehaviour
             stats.MassLoaded = 0f;
             stats.Kills = 0;
             stats.Downs = 0;
-            stats.Walked = 0f;
-            stats.RideSeconds = 0f;
-            stats.Blasts = 0;
         }
     }
 
@@ -166,12 +142,6 @@ public class PlayerStats : MonoBehaviour
         Add(hunter, "MONSTER HUNTER", hunter != null ? "took down " + hunter.Kills + (hunter.Kills == 1 ? " monster" : " monsters") : string.Empty);
         PlayerStats slacker = Top(s => s.Downs + (s.MassLoaded < 1f ? 0.5f : 0f), 0.4f);
         Add(slacker, "SLACKER", slacker != null ? (slacker.Downs > 0 ? "went down " + slacker.Downs + (slacker.Downs == 1 ? " time" : " times") : "loaded nothing at all") : string.Empty);
-        PlayerStats explorer = Top(s => s.Walked, 60f);
-        Add(explorer, "CAVE EXPLORER", explorer != null ? "wandered " + Mathf.RoundToInt(explorer.Walked) + " m on foot" : string.Empty);
-        PlayerStats potato = Top(s => s.RideSeconds, 45f);
-        Add(potato, "TRAIN POTATO", potato != null ? "rode the train for " + Mathf.RoundToInt(potato.RideSeconds) + " s" : string.Empty);
-        PlayerStats boomer = Top(s => s.Blasts, 0f);
-        Add(boomer, "DEMOLITION EXPERT", boomer != null ? "lit " + boomer.Blasts + " dynamite" : string.Empty);
         foreach (PlayerStats stats in all)
         {
             if (stats != null && !named.Contains(stats))
