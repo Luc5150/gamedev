@@ -101,6 +101,13 @@ public static class ItemSpawner
             }
         }
 
+        int stackId = 1700;
+        foreach (Vector3 spot in FacilityGenerator.GroupLootSpots)
+        {
+            net.SpawnLocal(stackId++, ItemKind.Boulder, spot + new Vector3(0.6f, 0.2f, 0f), Quaternion.identity, parent);
+            net.SpawnLocal(stackId++, ItemKind.Relic, spot + new Vector3(-0.8f, 0.2f, 0.4f), Quaternion.identity, parent);
+        }
+
         foreach (BoulderChase chase in BoulderChase.All)
         {
             net.SpawnLocal(chase.RelicId, ItemKind.Relic, chase.RelicSpot, Quaternion.identity, parent);

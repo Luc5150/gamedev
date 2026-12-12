@@ -37,6 +37,7 @@ public class PlayerCarry : NetworkBehaviour
     private Transform view;
     private InputAction dropAction;
     private InputAction liftAction;
+    private InputAction flopAction;
     private InputAction scrollAction;
     private InputAction[] slotActions;
     private float releaseGuard;
@@ -65,7 +66,8 @@ public class PlayerCarry : NetworkBehaviour
     public bool IsTethered => tetherKind.Value != TetherNone;
     public bool HoldingPart => PartHeldBy(this) != null;
     public bool HandsBusy => IsCarryingPlayer || HoldingPart || ActiveItem() != null;
-    public bool CanAct => (health == null || !health.IsDown) && (!IsTethered || tetherKind.Value == TetherRivetFriend) && (motor == null || !motor.IsGhost);
+    public bool CanAct => (health == null || !health.IsDown) && (!IsTethered || tetherKind.Value == TetherRivetFriend || tetherKind.Value == TetherTeammate) && (motor == null || !motor.IsGhost);
+    public bool OnShoulders => tetherKind.Value == TetherTeammate && tetherOffset.Value.y > 1.8f;
     public PlayerMotor Motor => motor;
 
     private void Awake()
@@ -79,6 +81,8 @@ public class PlayerCarry : NetworkBehaviour
         dropAction.AddBinding("<Gamepad>/dpad/right");
         liftAction = new InputAction("Lift", InputActionType.Button, "<Keyboard>/x");
         liftAction.AddBinding("<Gamepad>/dpad/left");
+        flopAction = new InputAction("Flop", InputActionType.Button, "<Keyboard>/h");
+        flopAction.AddBinding("<Gamepad>/rightStickPress");
         scrollAction = new InputAction("Slots", InputActionType.PassThrough, "<Mouse>/scroll/y");
         slotActions = new InputAction[ItemCatalog.Slots];
         for (int i = 0; i < slotActions.Length; i++)
@@ -119,6 +123,7 @@ public class PlayerCarry : NetworkBehaviour
     {
         dropAction.Dispose();
         liftAction.Dispose();
+        flopAction.Dispose();
         scrollAction.Dispose();
         foreach (InputAction action in slotActions)
         {
@@ -130,7 +135,7 @@ public class PlayerCarry : NetworkBehaviour
 
     private void SetInput(bool enabled)
     {
-        List<InputAction> actions = new List<InputAction> { dropAction, liftAction, scrollAction };
+        List<InputAction> actions = new List<InputAction> { dropAction, liftAction, scrollAction, flopAction };
         actions.AddRange(slotActions);
         foreach (InputAction action in actions)
         {
@@ -359,7 +364,17 @@ public class PlayerCarry : NetworkBehaviour
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
     private void WiggleRpc()
     {
-        if (tetherKind.Value == TetherTeammate)
+        if (tetherKind.Value == TetherTeammate && OnShoulders)
+        {
+            PlayerCarry holder = Net.FindSpawned<PlayerCarry>(tetherObject.Value);
+            if (holder != null)
+            {
+                holder.carrying.Value = Nobody;
+            }
+
+            ServerRelease(transform.forward * 2.5f + Vector3.up * 9.5f, false);
+        }
+        else if (tetherKind.Value == TetherTeammate)
         {
             wigglesServer++;
             if (wigglesServer >= 4)
@@ -508,6 +523,51 @@ public class PlayerCarry : NetworkBehaviour
         bool focused = Cursor.lockState == CursorLockMode.Locked && input != null && input.enabled;
         if (!focused || motor == null || motor.IsGhost || view == null)
         {
+            return;
+        }
+
+        if (flopAction.WasPressedThisFrame() && !IsTethered && (health == null || !health.IsDown))
+        {
+            motor.SetFlop(!motor.Flopped);
+        }
+
+        if (motor.Flopped)
+        {
+            prompt = motor.Gripping ? "GRIPPING! Teammates can walk across you. Let go of right mouse to drop" : "Flopped over. Hold right mouse to grip what you touch. H or Space to get up";
+            return;
+        }
+
+        if (OnShoulders)
+        {
+            prompt = "On a teammate's shoulders. Space to jump off high. X to lift someone else up here";
+            bool liftUp = liftAction.WasPressedThisFrame();
+            if (liftUp)
+            {
+                PlayerCarry below = Net.FindSpawned<PlayerCarry>(tetherObject.Value);
+                PlayerCarry nearest = null;
+                float nearestDistance = LiftReach + 1.5f;
+                foreach (PlayerNetwork player in PlayerNetwork.All)
+                {
+                    PlayerCarry other = player != null ? player.GetComponent<PlayerCarry>() : null;
+                    if (other == null || other == this || other == below || other.IsTethered)
+                    {
+                        continue;
+                    }
+
+                    float distance = Vector3.Distance(other.transform.position, transform.position);
+                    if (distance < nearestDistance + 2.5f)
+                    {
+                        nearestDistance = distance;
+                        nearest = other;
+                    }
+                }
+
+                if (nearest != null)
+                {
+                    LiftRpc(nearest.NetworkObjectId, false);
+                }
+            }
+
             return;
         }
 
@@ -701,7 +761,8 @@ public class PlayerCarry : NetworkBehaviour
             {
                 MechBody body = other.GetComponent<MechBody>();
                 bool knocked = body != null && body.KnockedSynced;
-                prompt = other.IsTethered && other.TetherKind == TetherWeb ? "Hold E to cut your teammate free" : knocked ? "E: help up   X: lift teammate" : "X: lift teammate onto your shoulders";
+                bool headAim = hit.point.y - other.transform.position.y > 1.6f;
+                prompt = other.IsTethered && other.TetherKind == TetherWeb ? "Hold E to cut your teammate free" : knocked ? "E: help up   X: haul them (pulls the whole human chain up)" : headAim ? "X: grab them by the head" : "X: lift teammate onto your shoulders";
                 if (other.IsTethered && other.TetherKind == TetherWeb)
                 {
                     cutTimer -= Time.deltaTime;
@@ -720,9 +781,13 @@ public class PlayerCarry : NetworkBehaviour
                     HelpUpRpc(other.NetworkObjectId);
                 }
 
-                if (lift)
+                if (lift && knocked)
                 {
-                    LiftRpc(other.NetworkObjectId);
+                    HaulChainRpc(other.NetworkObjectId);
+                }
+                else if (lift)
+                {
+                    LiftRpc(other.NetworkObjectId, headAim);
                 }
 
                 return;
@@ -795,10 +860,10 @@ public class PlayerCarry : NetworkBehaviour
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
-    private void LiftRpc(ulong targetId)
+    private void LiftRpc(ulong targetId, bool byHead)
     {
         PlayerCarry other = Net.FindSpawned<PlayerCarry>(targetId);
-        if (other == null || other == this || !CanAct || IsTethered || IsCarryingPlayer || other.IsTethered || other.IsCarryingPlayer || HoldingPart)
+        if (other == null || other == this || !CanAct || (IsTethered && !OnShoulders) || IsCarryingPlayer || other.IsTethered || other.IsCarryingPlayer || HoldingPart)
         {
             return;
         }
@@ -814,8 +879,47 @@ public class PlayerCarry : NetworkBehaviour
         }
 
         carrying.Value = other.NetworkObjectId;
-        other.ServerTether(NetworkObject, new Vector3(0f, CarryHeight, 0.1f), TetherTeammate);
+        other.ServerTether(NetworkObject, byHead ? new Vector3(0f, 0.35f, 1.25f) : new Vector3(0f, CarryHeight, 0.1f), TetherTeammate);
         LiftSoundRpc();
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void HaulChainRpc(ulong targetId)
+    {
+        MechBody first = Net.FindSpawned<MechBody>(targetId);
+        if (first == null || !CanAct || Vector3.Distance(first.transform.position, transform.position) > LiftReach + 1.5f)
+        {
+            return;
+        }
+
+        List<MechBody> chain = new List<MechBody> { first };
+        for (int i = 0; i < chain.Count; i++)
+        {
+            foreach (PlayerNetwork player in PlayerNetwork.All)
+            {
+                MechBody body = player != null ? player.GetComponent<MechBody>() : null;
+                if (body == null || chain.Contains(body) || body.gameObject == gameObject || !body.KnockedSynced)
+                {
+                    continue;
+                }
+
+                if (Vector3.Distance(body.transform.position, chain[i].transform.position) < 3.2f)
+                {
+                    chain.Add(body);
+                }
+            }
+        }
+
+        foreach (MechBody body in chain)
+        {
+            Vector3 toward = transform.position - body.transform.position;
+            toward.y = 0f;
+            Vector3 pull = (toward.sqrMagnitude > 0.01f ? toward.normalized : transform.forward) * Mathf.Clamp(toward.magnitude * 1.6f, 4f, 11f);
+            body.HaulRpc(pull + Vector3.up * 8.5f);
+        }
+
+        LiftSoundRpc();
+        Stealth.MakeNoise(transform.position, 8f);
     }
 
     [Rpc(SendTo.Everyone)]

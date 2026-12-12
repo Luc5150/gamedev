@@ -229,6 +229,7 @@ public class ItemNet : NetworkBehaviour
         }
 
         BlowPendingLures();
+        ServerBeams();
         if (litDynamite.Count > 0)
         {
             foreach (LootItem stick in litDynamite)
@@ -816,6 +817,55 @@ public class ItemNet : NetworkBehaviour
     }
 
     private readonly Dictionary<int, int> knockShots = new Dictionary<int, int>();
+    private readonly Dictionary<int, Vector3> beamTargets = new Dictionary<int, Vector3>();
+    private readonly Dictionary<int, float> beamTimes = new Dictionary<int, float>();
+    private readonly List<int> beamExpired = new List<int>();
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone, Delivery = RpcDelivery.Unreliable)]
+    public void BeamRpc(int id, Vector3 hold, RpcParams rpcParams = default)
+    {
+        PlayerCarry carry = CarryOf(rpcParams.Receive.SenderClientId);
+        LootItem item = Find(id);
+        if (carry == null || item == null || item.IsHeld || item.Stowed || item.Def.Weight > LiftBeam.MaxWeight || Vector3.Distance(carry.transform.position, item.transform.position) > 20f)
+        {
+            return;
+        }
+
+        beamTargets[id] = hold;
+        beamTimes[id] = Time.time;
+        item.LastHolderId = carry.NetworkObjectId;
+    }
+
+    private void ServerBeams()
+    {
+        if (beamTargets.Count == 0)
+        {
+            return;
+        }
+
+        beamExpired.Clear();
+        foreach (KeyValuePair<int, Vector3> pair in beamTargets)
+        {
+            LootItem item = Find(pair.Key);
+            if (item == null || item.IsHeld || item.Stowed || item.Body.isKinematic || Time.time - beamTimes[pair.Key] > 0.3f)
+            {
+                beamExpired.Add(pair.Key);
+                continue;
+            }
+
+            Vector3 offset = pair.Value - item.Body.position;
+            Vector3 wanted = Vector3.ClampMagnitude(offset * 6f, 9f);
+            item.Body.linearVelocity = Vector3.Lerp(item.Body.linearVelocity, wanted, Mathf.Min(1f, Time.deltaTime * 8f));
+            item.Body.angularVelocity *= 0.9f;
+            item.WasAwake = true;
+        }
+
+        foreach (int id in beamExpired)
+        {
+            beamTargets.Remove(id);
+            beamTimes.Remove(id);
+        }
+    }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void KnockShotRpc(int id, Vector3 origin, Vector3 direction, RpcParams rpcParams = default)

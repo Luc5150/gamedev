@@ -217,6 +217,7 @@ public class FacilityGenerator : MonoBehaviour
         BuildBridges();
         BuildLedges();
         BuildSeals();
+        BuildGroupObstacles();
 
         foreach (CavernChamber chamber in Layout.Chambers)
         {
@@ -1021,6 +1022,56 @@ public class FacilityGenerator : MonoBehaviour
             }
 
             CreateBlock("SealPlug", root, seal.Position + new Vector3(seal.Direction.x, 0f, seal.Direction.y) * 0.9f + Vector3.up * 2f, Quaternion.LookRotation(new Vector3(seal.Direction.x, 0f, seal.Direction.y)), new Vector3(CavernLayout.MouthWidth + 0.8f, 4.6f, 1.4f), boulderMaterial, CaveLightLayer);
+        }
+    }
+
+    public static readonly List<Vector3> GroupLootSpots = new List<Vector3>();
+
+    private void BuildGroupObstacles()
+    {
+        GroupLootSpots.Clear();
+        System.Random random = new System.Random(Layout.Seed ^ 0x51a7c0de);
+        List<CavernChamber> options = new List<CavernChamber>();
+        foreach (CavernChamber chamber in Layout.Chambers)
+        {
+            if (chamber.Room != null && !chamber.Room.IsRoute && chamber.Room.Hops >= 1 && chamber.Kind != CavernChamberKind.Chase && chamber.Kind != CavernChamberKind.Geode && chamber.InnerRadius > 8f)
+            {
+                options.Add(chamber);
+            }
+        }
+
+        int count = Mathf.Min(options.Count, 1 + random.Next(2));
+        Material slick = RuntimeMaterials.Lit(new Color(0.55f, 0.6f, 0.68f), "Cave_SlickRock");
+        Material band = RuntimeMaterials.Glow(new Color(0.95f, 0.75f, 0.2f), "Cave_StackBand", 0.6f);
+        for (int i = 0; i < count; i++)
+        {
+            int pick = random.Next(options.Count);
+            CavernChamber chamber = options[pick];
+            options.RemoveAt(pick);
+            float angle = (float)random.NextDouble() * Mathf.PI * 2f;
+            Vector2 spot = chamber.Center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * chamber.InnerRadius * 0.35f;
+            if (!Layout.IsOpenAt(spot) || DistanceToKeepClear(spot) < 4f)
+            {
+                continue;
+            }
+
+            float floor = Layout.SampleFloor(spot);
+            float ceiling = Layout.SampleCeiling(spot);
+            const float height = 6.6f;
+            if (ceiling - floor < height + 3.5f)
+            {
+                continue;
+            }
+
+            Transform root = new GameObject("StackMesa").transform;
+            root.SetParent(geometryRoot, false);
+            root.position = new Vector3(spot.x, floor, spot.y);
+            GameObject mesa = CreateBlock("StackMesa", root, new Vector3(spot.x, floor + height * 0.5f - 0.3f, spot.y), Quaternion.Euler(0f, (float)random.NextDouble() * 90f, 0f), new Vector3(4.6f, height + 0.6f, 4.6f), slick, CaveLightLayer);
+            mesa.AddComponent<NoClimb>();
+            GameObject stripe = CreateBlock("StackBand", root, new Vector3(spot.x, floor + 1.2f, spot.y), mesa.transform.rotation, new Vector3(4.7f, 0.25f, 4.7f), band, CaveLightLayer);
+            stripe.AddComponent<NoClimb>();
+            AddKeepClear(spot, 3.6f);
+            GroupLootSpots.Add(new Vector3(spot.x, floor + height + 0.6f, spot.y));
         }
     }
 

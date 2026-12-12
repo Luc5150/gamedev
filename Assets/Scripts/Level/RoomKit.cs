@@ -403,6 +403,7 @@ public partial class CavernLayout
         StopIndexB = stopB;
     }
 
+    public int BrokenBridges { get; private set; }
     public int StopIndexA { get; private set; }
     public int StopIndexB { get; private set; }
 
@@ -773,7 +774,18 @@ public partial class CavernLayout
                 float bridgeZ = Range(random, -6f, 6f);
                 Vector2 bridgeA = room.ToWorld(new Vector2(-4.5f, bridgeZ));
                 Vector2 bridgeB = room.ToWorld(new Vector2(9.5f, bridgeZ + Range(random, -1.5f, 1.5f)));
-                Bridges.Add(new CavernBridge { Start = new Vector3(bridgeA.x, room.Floor, bridgeA.y), End = new Vector3(bridgeB.x, room.Floor, bridgeB.y), Width = 1.8f });
+                if (random.Next(2) == 0)
+                {
+                    Vector2 gapA = Vector2.Lerp(bridgeA, bridgeB, 0.36f);
+                    Vector2 gapB = Vector2.Lerp(bridgeA, bridgeB, 0.66f);
+                    Bridges.Add(new CavernBridge { Start = new Vector3(bridgeA.x, room.Floor, bridgeA.y), End = new Vector3(gapA.x, room.Floor, gapA.y), Width = 1.8f });
+                    Bridges.Add(new CavernBridge { Start = new Vector3(gapB.x, room.Floor, gapB.y), End = new Vector3(bridgeB.x, room.Floor, bridgeB.y), Width = 1.8f });
+                    BrokenBridges++;
+                }
+                else
+                {
+                    Bridges.Add(new CavernBridge { Start = new Vector3(bridgeA.x, room.Floor, bridgeA.y), End = new Vector3(bridgeB.x, room.Floor, bridgeB.y), Width = 1.8f });
+                }
                 break;
             case RoomTemplate.BoulderChase:
                 AddPart(room, CavernChamberKind.Chase, CavernShape.Hall, new Vector2(1.5f, 0f), 16.5f, 4.5f, 0f, 5f, 7f, random);

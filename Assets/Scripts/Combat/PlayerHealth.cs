@@ -85,6 +85,11 @@ public class PlayerHealth : NetworkBehaviour
             gameObject.AddComponent<PhantomEye>();
         }
 
+        if (GetComponent<LiftBeam>() == null)
+        {
+            gameObject.AddComponent<LiftBeam>();
+        }
+
         if (GetComponent<PlayerStats>() == null)
         {
             gameObject.AddComponent<PlayerStats>();

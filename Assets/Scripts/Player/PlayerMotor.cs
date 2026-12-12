@@ -119,6 +119,76 @@ public class PlayerMotor : MonoBehaviour
     public bool IsSliding => sliding;
     public float Stamina01 => maxStamina > 0f ? stamina / maxStamina : 0f;
     public bool Tethered => tethered;
+    public bool Flopped => flopped;
+    public bool Gripping => gripping;
+
+    private bool flopped;
+    private bool gripping;
+    private Vector3 gripPoint;
+
+    public void SetFlop(bool on)
+    {
+        if (on == flopped)
+        {
+            return;
+        }
+
+        if (on)
+        {
+            if (!locallyControlled || tethered || IsDown || !controller.enabled || mantling)
+            {
+                return;
+            }
+
+            flopped = true;
+            climbing = false;
+            if (sliding)
+            {
+                EndSlide();
+            }
+
+            if (!knockedDown)
+            {
+                StartKnockdown(-transform.forward);
+            }
+        }
+        else
+        {
+            flopped = false;
+            gripping = false;
+            ForceGetUp();
+        }
+    }
+
+    public void Haul(Vector3 impulse)
+    {
+        flopped = false;
+        gripping = false;
+        externalVelocity += new Vector3(impulse.x, 0f, impulse.z);
+        verticalVelocity = Mathf.Max(verticalVelocity, impulse.y);
+        ForceGetUp();
+    }
+
+    private bool CanGripHere()
+    {
+        Collider[] near = Physics.OverlapSphere(transform.position + Vector3.up * 0.4f, 1.15f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        foreach (Collider other in near)
+        {
+            if (other == controller || other.transform.IsChildOf(transform))
+            {
+                continue;
+            }
+
+            if (other.GetComponentInParent<EnemyHealth>() != null)
+            {
+                continue;
+            }
+
+            return true;
+        }
+
+        return false;
+    }
     public PlayerGear Gear => gear;
     public event System.Action<float> Landed;
 
@@ -342,6 +412,8 @@ public class PlayerMotor : MonoBehaviour
 
     private void ClearKnockdown()
     {
+        flopped = false;
+        gripping = false;
         knockedDown = false;
         gettingUp = false;
         externalVelocity = Vector3.zero;
@@ -353,6 +425,36 @@ public class PlayerMotor : MonoBehaviour
         knockTimer += deltaTime;
         bool grounded = controller.isGrounded;
         float knockSeconds = DevSettings.KnockdownSeconds;
+        if (flopped)
+        {
+            if (state.Jump && knockTimer > 0.3f)
+            {
+                SetFlop(false);
+            }
+            else if (state.Climb && (gripping || CanGripHere()))
+            {
+                if (!gripping)
+                {
+                    gripping = true;
+                    gripPoint = transform.position;
+                    SynthSounds.PlayAt("click", transform.position + Vector3.up, 0.5f, 0.7f, 12f);
+                }
+
+                externalVelocity = Vector3.zero;
+                verticalVelocity = 0f;
+                transform.position = gripPoint;
+                CameraRoll = (Vector3.Dot(knockDirection, transform.right) >= 0f ? -1f : 1f) * 55f;
+                UpdateCamera(deltaTime);
+                return;
+            }
+            else
+            {
+                gripping = false;
+            }
+
+            knockTimer = Mathf.Min(knockTimer, knockSeconds * 0.5f);
+        }
+
         if (!gettingUp && grounded && (knockTimer >= knockSeconds || (state.Jump && knockTimer >= knockSeconds * 0.4f)))
         {
             gettingUp = true;
@@ -837,7 +939,7 @@ public class PlayerMotor : MonoBehaviour
             return false;
         }
 
-        return other.GetComponentInParent<PlayerMotor>() == null && other.GetComponentInParent<EnemyHealth>() == null;
+        return other.GetComponent<NoClimb>() == null && other.GetComponentInParent<PlayerMotor>() == null && other.GetComponentInParent<EnemyHealth>() == null;
     }
 
     private void StartMantle(Vector3 top)
