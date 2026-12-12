@@ -82,9 +82,7 @@ public class PlayerTools : NetworkBehaviour
         }
 
         useAction = new InputAction("UseTool", InputActionType.Button, "<Keyboard>/r");
-        useAction.AddBinding("<Gamepad>/leftShoulder");
         swapAction = new InputAction("SwapTool", InputActionType.Button, "<Keyboard>/t");
-        swapAction.AddBinding("<Gamepad>/dpad/up");
         slotOneAction = new InputAction("ToolSlot1", InputActionType.Button, "<Keyboard>/1");
         slotTwoAction = new InputAction("ToolSlot2", InputActionType.Button, "<Keyboard>/2");
         scrollAction = new InputAction("ToolScroll", InputActionType.PassThrough, "<Mouse>/scroll/y");
@@ -196,13 +194,13 @@ public class PlayerTools : NetworkBehaviour
             {
                 selectedSlot.Value = 1;
             }
-            else if (swapAction.WasPressedThisFrame() || Mathf.Abs(scroll) > 0.1f)
+            else if (swapAction.WasPressedThisFrame() || GamepadInput.ToolSwap || Mathf.Abs(scroll) > 0.1f)
             {
                 selectedSlot.Value = (byte)(1 - selectedSlot.Value);
             }
         }
 
-        bool wantFire = canUse && useAction.IsPressed() && Selected != Element.None;
+        bool wantFire = canUse && (useAction.IsPressed() || GamepadInput.ToolUseHeld) && Selected != Element.None;
         if (wantFire)
         {
             Vector3 direction = aimOrigin.forward;

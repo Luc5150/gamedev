@@ -33,6 +33,10 @@ public class MainMenuRoom : MonoBehaviour
 
     public bool PanelOpen => panel >= 0;
 
+    private static MainMenuRoom liveRoom;
+
+    public static bool AnyPanelOpen => liveRoom != null && liveRoom.PanelOpen;
+
     public static MainMenuRoom Create(NetworkMenu owner)
     {
         GameObject root = new GameObject("MainMenuRoom");
@@ -133,11 +137,24 @@ public class MainMenuRoom : MonoBehaviour
         ResetWalker();
     }
 
+    private void Awake()
+    {
+        liveRoom = this;
+    }
+
+    private void OnDestroy()
+    {
+        if (liveRoom == this)
+        {
+            liveRoom = null;
+        }
+    }
+
     private void Update()
     {
         if (PanelOpen)
         {
-            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+            if ((Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) || GamepadInput.Menu || GamepadInput.Back)
             {
                 ClosePanel();
             }
@@ -147,9 +164,13 @@ public class MainMenuRoom : MonoBehaviour
 
         Keyboard keys = Keyboard.current;
         Mouse mouse = Mouse.current;
-        if (keys != null && keys.escapeKey.wasPressedThisFrame)
+        if ((keys != null && keys.escapeKey.wasPressedThisFrame) || GamepadInput.Menu)
         {
             PlayerInputReader.LockCursor(Cursor.lockState != CursorLockMode.Locked);
+        }
+        else if (GamepadInput.Back && Cursor.lockState != CursorLockMode.Locked)
+        {
+            PlayerInputReader.LockCursor(true);
         }
 
         if (mouse != null && mouse.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked)
@@ -157,14 +178,19 @@ public class MainMenuRoom : MonoBehaviour
             PlayerInputReader.LockCursor(true);
         }
 
-        if (mouse != null && Cursor.lockState == CursorLockMode.Locked)
+        if (Cursor.lockState == CursorLockMode.Locked)
         {
-            Vector2 delta = mouse.delta.ReadValue() * 0.12f;
+            Vector2 delta = mouse != null ? mouse.delta.ReadValue() * 0.12f : Vector2.zero;
+            if (Gamepad.current != null)
+            {
+                delta += GamepadInput.ShapeLook(Gamepad.current.rightStick.ReadValue()) * GamepadInput.LookSpeed * Time.deltaTime;
+            }
+
             yaw += delta.x;
             pitch = Mathf.Clamp(pitch - delta.y, -80f, 80f);
         }
 
-        if (keys != null && keys.pKey.wasPressedThisFrame)
+        if ((keys != null && keys.pKey.wasPressedThisFrame) || GamepadInput.ThirdPerson)
         {
             selfView = !selfView;
         }
@@ -194,7 +220,15 @@ public class MainMenuRoom : MonoBehaviour
             if (keys.dKey.isPressed) move += Vector3.right;
         }
 
-        move = walker.transform.TransformDirection(Vector3.ClampMagnitude(move, 1f)) * (keys != null && keys.leftShiftKey.isPressed ? 7f : 4.5f);
+        bool sprinting = keys != null && keys.leftShiftKey.isPressed;
+        if (Gamepad.current != null && Cursor.lockState == CursorLockMode.Locked)
+        {
+            Vector2 stickMove = Gamepad.current.leftStick.ReadValue();
+            move += new Vector3(stickMove.x, 0f, stickMove.y);
+            sprinting |= GamepadInput.Sprint;
+        }
+
+        move = walker.transform.TransformDirection(Vector3.ClampMagnitude(move, 1f)) * (sprinting ? 7f : 4.5f);
         fallSpeed = walker.isGrounded ? -1f : fallSpeed - 20f * Time.deltaTime;
         walker.Move((move + Vector3.up * fallSpeed) * Time.deltaTime);
         float flat = new Vector2(move.x, move.z).magnitude;

@@ -124,11 +124,8 @@ public class PlayerCarry : NetworkBehaviour
         }
 
         dropAction = new InputAction("Drop", InputActionType.Button, "<Keyboard>/g");
-        dropAction.AddBinding("<Gamepad>/dpad/right");
         liftAction = new InputAction("Lift", InputActionType.Button, "<Keyboard>/x");
-        liftAction.AddBinding("<Gamepad>/dpad/left");
         flopAction = new InputAction("Flop", InputActionType.Button, "<Keyboard>/h");
-        flopAction.AddBinding("<Gamepad>/rightStickPress");
         scrollAction = new InputAction("Slots", InputActionType.PassThrough, "<Mouse>/scroll/y");
         slotActions = new InputAction[ItemCatalog.Slots];
         for (int i = 0; i < slotActions.Length; i++)
@@ -639,7 +636,7 @@ public class PlayerCarry : NetworkBehaviour
             return;
         }
 
-        if (flopAction.WasPressedThisFrame() && !IsTethered && (health == null || !health.IsDown))
+        if ((flopAction.WasPressedThisFrame() || GamepadInput.Flop) && !IsTethered && (health == null || !health.IsDown))
         {
             motor.SetFlop(!motor.Flopped);
         }
@@ -706,9 +703,18 @@ public class PlayerCarry : NetworkBehaviour
                 }
             }
 
-            if (emptyAction.WasPressedThisFrame())
+            if (emptyAction.WasPressedThisFrame() || GamepadInput.EmptyHands)
             {
                 activeSlot.Value = EmptyHanded ? Fists : EmptyHands;
+            }
+
+            if (GamepadInput.SlotNext)
+            {
+                scroll = -1f;
+            }
+            else if (GamepadInput.SlotPrevious)
+            {
+                scroll = 1f;
             }
 
             if (Mathf.Abs(scroll) > 0.1f)
@@ -722,8 +728,8 @@ public class PlayerCarry : NetworkBehaviour
 
         bool attack = input.Current.Attack;
         bool interact = input.Current.Interact;
-        bool drop = dropAction.WasPressedThisFrame();
-        bool lift = liftAction.WasPressedThisFrame();
+        bool drop = dropAction.WasPressedThisFrame() || GamepadInput.Drop;
+        bool lift = liftAction.WasPressedThisFrame() || GamepadInput.Lift;
 
         if (IsCarryingPlayer)
         {
