@@ -29,6 +29,7 @@ public class PlayerCarry : NetworkBehaviour
     private readonly NetworkVariable<byte> tetherKind = new NetworkVariable<byte>(TetherNone);
     private readonly NetworkVariable<ulong> tetherObject = new NetworkVariable<ulong>(Nobody);
     private readonly NetworkVariable<Vector3> tetherOffset = new NetworkVariable<Vector3>(Vector3.zero);
+    private readonly NetworkVariable<ulong> liftPartner = new NetworkVariable<ulong>(Nobody);
 
     private readonly List<int> heldIds = new List<int>();
     private PlayerMotor motor;
@@ -73,6 +74,41 @@ public class PlayerCarry : NetworkBehaviour
     public bool CanAct => (health == null || !health.IsDown) && (!IsTethered || tetherKind.Value == TetherRivetFriend || tetherKind.Value == TetherTeammate) && (motor == null || !motor.IsGhost);
     public bool OnShoulders => tetherKind.Value == TetherTeammate && tetherOffset.Value.y > 1.8f;
     public PlayerMotor Motor => motor;
+    public CarryFeel Feel { get; private set; }
+    public ulong LiftPartnerId => liftPartner.Value;
+    public float ThrowPower => gear != null ? gear.ThrowPower : 1f;
+
+    public int HoldStyle
+    {
+        get
+        {
+            if (health != null && health.IsDown)
+            {
+                return 0;
+            }
+
+            if (liftPartner.Value != Nobody)
+            {
+                return 2;
+            }
+
+            LootItem item = ActiveItem();
+            if (item == null || IsCarryingPlayer || HoldingPart)
+            {
+                return 0;
+            }
+
+            return CarryFeel.TwoHanded(item.Def) ? 2 : 1;
+        }
+    }
+
+    public void ServerSetPartner(ulong partnerId)
+    {
+        if (IsServer && liftPartner.Value != partnerId)
+        {
+            liftPartner.Value = partnerId;
+        }
+    }
 
     private void Awake()
     {
@@ -81,6 +117,12 @@ public class PlayerCarry : NetworkBehaviour
         input = GetComponent<PlayerInputReader>();
         gear = GetComponent<PlayerGear>();
         view = transform.Find("CameraRoot");
+        Feel = GetComponent<CarryFeel>();
+        if (Feel == null)
+        {
+            Feel = gameObject.AddComponent<CarryFeel>();
+        }
+
         dropAction = new InputAction("Drop", InputActionType.Button, "<Keyboard>/g");
         dropAction.AddBinding("<Gamepad>/dpad/right");
         liftAction = new InputAction("Lift", InputActionType.Button, "<Keyboard>/x");
@@ -163,6 +205,12 @@ public class PlayerCarry : NetworkBehaviour
         if (!heldIds.Contains(id))
         {
             heldIds.Add(id);
+            LootItem picked = ItemNet.Instance != null ? ItemNet.Instance.Find(id) : null;
+            if (picked != null && Feel != null)
+            {
+                Feel.Picked(picked.Def.Weight);
+            }
+
             if (IsOwner)
             {
                 activeSlot.Value = (byte)(heldIds.Count - 1);
@@ -235,17 +283,38 @@ public class PlayerCarry : NetworkBehaviour
 
     public void PoseHeld(LootItem item)
     {
-        bool active = item == ActiveItem() && !IsCarryingPlayer && !HoldingPart && (health == null || !health.IsDown);
-        item.SetShown(active);
-        bool firstPerson = IsOwner && view != null && (gear == null || !gear.ThirdPerson);
-        float size = item.Def.Size;
-        if (active && firstPerson)
+        bool usable = !IsCarryingPlayer && !HoldingPart && (health == null || !health.IsDown);
+        PlayerCarry partner = liftPartner.Value != Nobody ? Net.FindSpawned<PlayerCarry>(liftPartner.Value) : null;
+        if (partner != null && usable && OverCapacity && item.Def.Weight > Capacity * 0.5f)
         {
-            item.transform.SetPositionAndRotation(view.TransformPoint(new Vector3(0.36f, -0.36f, 0.5f + size * 0.6f)), view.rotation * Quaternion.Euler(-8f, -15f, 0f));
+            item.SetShown(true);
+            Vector3 mine = transform.position + transform.forward * 0.7f + Vector3.up * 1.2f;
+            Vector3 theirs = partner.transform.position + partner.transform.forward * 0.7f + Vector3.up * 1.2f;
+            Vector3 across = theirs - mine;
+            across.y = 0f;
+            Quaternion facing = across.sqrMagnitude > 0.01f ? Quaternion.LookRotation(across) : transform.rotation;
+            Feel.PoseWorld(item, (mine + theirs) * 0.5f, facing);
             return;
         }
 
-        item.transform.SetPositionAndRotation(transform.TransformPoint(new Vector3(0.42f, 1.15f, 0.45f + size * 0.5f)), transform.rotation);
+        bool helping = partner != null && !OverCapacity;
+        bool active = item == ActiveItem() && usable && !helping;
+        item.SetShown(active);
+        if (!active)
+        {
+            item.transform.SetPositionAndRotation(transform.TransformPoint(new Vector3(0f, 1.2f, 0f)), transform.rotation);
+            return;
+        }
+
+        bool firstPerson = IsOwner && view != null && (gear == null || !gear.ThirdPerson);
+        float heft = Feel.Heft(item.Def.Weight);
+        if (firstPerson)
+        {
+            Feel.Pose(item, view, CarryFeel.ViewHoldPoint(item.Def, heft), CarryFeel.ViewHoldRotation(item.Def), true);
+            return;
+        }
+
+        Feel.Pose(item, transform, CarryFeel.BodyHoldPoint(item.Def, heft), Quaternion.identity, false);
     }
 
     private void OnServerDowned()
@@ -709,7 +778,8 @@ public class PlayerCarry : NetworkBehaviour
         if (drop)
         {
             laserOn = false;
-            net.DropRpc(active.Id, view.position + view.forward * 0.7f + Vector3.down * 0.3f, motor.Velocity * 0.5f, false);
+            float lowered = Feel.Heft(active.Def.Weight);
+            net.DropRpc(active.Id, view.position + view.forward * (0.7f + active.Def.Size * 0.4f) + Vector3.down * (0.3f + 0.5f * lowered), motor.Velocity * 0.5f, false);
             return;
         }
 
@@ -749,9 +819,15 @@ public class PlayerCarry : NetworkBehaviour
         }
 
         float weight = active.Def.Weight;
-        float speed = Mathf.Lerp(16f, 7f, Mathf.Clamp01(weight / 30f)) * (gear != null ? gear.ThrowPower : 1f);
-        Vector3 velocity = view.forward * speed + Vector3.up * 2.5f + motor.Velocity * 0.5f;
-        net.DropRpc(active.Id, view.position + view.forward * 0.8f, velocity, true);
+        float speed = CarryFeel.ThrowSpeed(weight, ThrowPower);
+        Vector3 velocity = view.forward * speed + Vector3.up * CarryFeel.ThrowLift(weight) + motor.Velocity * 0.5f;
+        net.DropRpc(active.Id, view.position + view.forward * (0.8f + active.Def.Size * 0.3f), velocity, true);
+        if (weight >= 8f)
+        {
+            Vector3 back = -view.forward;
+            back.y = 0f;
+            motor.AddImpulse(back.normalized * Mathf.Min(3f, weight * 0.045f), false);
+        }
     }
 
     private void Aim(bool interact, bool lift)

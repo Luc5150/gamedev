@@ -44,7 +44,7 @@ public class PlayerLook : MonoBehaviour
             return;
         }
 
-        Vector2 look = input.Current.Look;
+        Vector2 look = input.Current.Look * (motor != null ? motor.LookScale : 1f);
         bool orbit = gear != null && gear.ThirdPerson && (motor == null || !motor.IsGhost);
         if (orbit != wasOrbiting)
         {
@@ -61,8 +61,8 @@ public class PlayerLook : MonoBehaviour
             transform.Rotate(0f, look.x, 0f, Space.Self);
             pitch = Mathf.Clamp(pitch - look.y, minPitch, maxPitch);
             float lying = motor != null ? motor.KnockLying : 0f;
-            float shownPitch = Mathf.Lerp(pitch, KnockedPitch, lying);
-            float roll = motor != null ? motor.CameraRoll : 0f;
+            float shownPitch = Mathf.Lerp(pitch, KnockedPitch, lying) + (motor != null ? motor.CarryPitch * (1f - lying) : 0f);
+            float roll = motor != null ? motor.CameraRoll + motor.CarryRoll * (1f - lying) : 0f;
             cameraRoot.localRotation = Quaternion.Euler(shownPitch, 0f, roll);
             if (motor != null)
             {

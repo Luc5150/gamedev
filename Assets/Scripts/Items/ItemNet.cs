@@ -444,9 +444,12 @@ public partial class ItemNet : NetworkBehaviour
         return null;
     }
 
+    private readonly HashSet<PlayerCarry> partnered = new HashSet<PlayerCarry>();
+
     private void ServerCheckTeamLifts(float deltaTime)
     {
         loneDrops.Clear();
+        partnered.Clear();
         foreach (LootItem item in items.Values)
         {
             if (item == null || !item.IsHeld)
@@ -461,9 +464,14 @@ public partial class ItemNet : NetworkBehaviour
                 continue;
             }
 
-            if (TeamLifter(holder, holder.transform.position, TeamLiftKeep) != null)
+            PlayerCarry helper = StickyPartner(holder);
+            if (helper != null)
             {
                 item.LoneTimer = 0f;
+                partnered.Add(holder);
+                partnered.Add(helper);
+                holder.ServerSetPartner(helper.NetworkObjectId);
+                helper.ServerSetPartner(holder.NetworkObjectId);
                 continue;
             }
 
@@ -471,6 +479,15 @@ public partial class ItemNet : NetworkBehaviour
             if (item.LoneTimer >= TeamLiftGrace)
             {
                 loneDrops.Add(item);
+            }
+        }
+
+        foreach (PlayerMotor motor in PlayerMotor.All)
+        {
+            PlayerCarry carry = motor != null ? motor.GetComponent<PlayerCarry>() : null;
+            if (carry != null && !partnered.Contains(carry))
+            {
+                carry.ServerSetPartner(ulong.MaxValue);
             }
         }
 
@@ -485,6 +502,36 @@ public partial class ItemNet : NetworkBehaviour
                 ReleasedRpc(item.Id, spot, item.transform.rotation, Vector3.down, false);
             }
         }
+    }
+
+    private PlayerCarry StickyPartner(PlayerCarry holder)
+    {
+        PlayerCarry current = holder.LiftPartnerId != ulong.MaxValue ? Net.FindSpawned<PlayerCarry>(holder.LiftPartnerId) : null;
+        if (current != null && current != holder && current.CanAct && !current.IsCarryingPlayer && !current.OverCapacity && !current.Motor.IsGhost && !partnered.Contains(current) && Vector3.Distance(current.transform.position, holder.transform.position) <= TeamLiftKeep)
+        {
+            return current;
+        }
+
+        foreach (PlayerMotor motor in PlayerMotor.All)
+        {
+            if (motor == null || motor.IsGhost)
+            {
+                continue;
+            }
+
+            PlayerCarry other = motor.GetComponent<PlayerCarry>();
+            if (other == null || other == holder || partnered.Contains(other) || !other.CanAct || other.IsCarryingPlayer || other.OverCapacity)
+            {
+                continue;
+            }
+
+            if (Vector3.Distance(other.transform.position, holder.transform.position) <= TeamLiftKeep)
+            {
+                return other;
+            }
+        }
+
+        return null;
     }
 
     [Rpc(SendTo.Everyone)]
@@ -510,7 +557,12 @@ public partial class ItemNet : NetworkBehaviour
         item.SetPhysical(false, Authority);
         item.transform.SetParent(looseRoot, true);
         holder.LocalAdd(item.Id);
-        SynthSounds.PlayAt("pop", item.transform.position, 0.4f, 1.2f, 12f);
+        float heft = Mathf.Clamp01(item.Def.Weight / 60f);
+        SynthSounds.PlayAt("pop", item.transform.position, 0.4f, Mathf.Lerp(1.2f, 0.6f, heft), 12f);
+        if (item.Def.Weight >= CarryFeel.TwoHandKg)
+        {
+            SynthSounds.PlayAt("heave", item.transform.position, Mathf.Lerp(0.3f, 0.6f, heft), Mathf.Lerp(1.15f, 0.7f, heft), 16f);
+        }
     }
 
     public void ServerDropAll(PlayerCarry carry)
@@ -546,7 +598,8 @@ public partial class ItemNet : NetworkBehaviour
             position = carry.transform.position + Vector3.up * 1.2f + carry.transform.forward * 0.6f;
         }
 
-        velocity = Vector3.ClampMagnitude(velocity, 26f);
+        float allowed = thrown ? CarryFeel.ThrowSpeed(item.Def.Weight, carry.ThrowPower) + 10f : 12f;
+        velocity = Vector3.ClampMagnitude(velocity, Mathf.Min(26f, allowed));
         ReleasedRpc(id, position, item.transform.rotation, velocity, thrown);
     }
 
@@ -562,6 +615,11 @@ public partial class ItemNet : NetworkBehaviour
         PlayerCarry holder = HolderOf(item);
         if (holder != null)
         {
+            if (holder.Feel != null)
+            {
+                holder.Feel.Released(item.Def.Weight, thrown);
+            }
+
             holder.LocalRemove(id);
         }
 
@@ -576,7 +634,7 @@ public partial class ItemNet : NetworkBehaviour
         if (Authority)
         {
             item.Body.linearVelocity = velocity;
-            item.Body.angularVelocity = thrown ? Random.insideUnitSphere * 6f : Vector3.zero;
+            item.Body.angularVelocity = thrown ? Random.insideUnitSphere * (6f / (1f + item.Def.Weight / 8f)) : Vector3.zero;
             item.WasAwake = true;
             if (thrown)
             {
@@ -589,9 +647,18 @@ public partial class ItemNet : NetworkBehaviour
             item.Activate();
         }
 
+        float released = Mathf.Clamp01(item.Def.Weight / 60f);
         if (thrown)
         {
-            SynthSounds.PlayAt("whoosh", position, 0.35f, 1.3f, 14f);
+            SynthSounds.PlayAt("whoosh", position, Mathf.Lerp(0.35f, 0.55f, released), Mathf.Lerp(1.3f, 0.6f, released), 14f);
+            if (item.Def.Weight >= CarryFeel.TwoHandKg)
+            {
+                SynthSounds.PlayAt("heave", position, 0.45f, Mathf.Lerp(1.3f, 0.9f, released), 14f);
+            }
+        }
+        else if (holder != null && item.Def.Weight >= 4f)
+        {
+            SynthSounds.PlayAt("setdown", position, Mathf.Lerp(0.25f, 0.7f, released), Mathf.Lerp(1.4f, 0.7f, released), 16f);
         }
     }
 

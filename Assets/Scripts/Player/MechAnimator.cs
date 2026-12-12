@@ -28,6 +28,7 @@ public class MechAnimator : MonoBehaviour
     private PlayerNetwork network;
     private PlayerHealth health;
     private MechBody mechBody;
+    private PlayerCarry carry;
     private Vector3 lastPosition;
     private float smoothSpeed;
     private float phase;
@@ -42,6 +43,7 @@ public class MechAnimator : MonoBehaviour
         network = GetComponent<PlayerNetwork>();
         health = GetComponent<PlayerHealth>();
         mechBody = GetComponent<MechBody>();
+        carry = GetComponent<PlayerCarry>();
     }
 
     private void Start()
@@ -161,6 +163,29 @@ public class MechAnimator : MonoBehaviour
             armLeft = new Vector3(-30f, 0f, -35f);
             armRight = new Vector3(-30f, 0f, 35f);
             bob = 0f;
+        }
+
+        int holdStyle = carry != null && !lying && !climbing && !Sliding ? carry.HoldStyle : 0;
+        CarryFeel feel = carry != null ? carry.Feel : null;
+        float heft = feel != null ? feel.ActiveHeft : 0f;
+        if (holdStyle == 2)
+        {
+            LootItem held = carry.ActiveItem();
+            float size = held != null ? held.Def.Size : 1f;
+            float reach = CarryFeel.ArmAngle(carry.LiftPartnerId != ulong.MaxValue ? 1f : heft);
+            float spread = CarryFeel.HandSpreadAngle(carry.LiftPartnerId != ulong.MaxValue ? 1.2f : size);
+            float jiggle = wave * 4f * swing;
+            armLeft = new Vector3(-reach + jiggle, 0f, spread);
+            armRight = new Vector3(-reach - jiggle, 0f, -spread);
+        }
+        else if (holdStyle == 1)
+        {
+            armRight = new Vector3(-75f + wave * 6f * swing, 0f, 0f);
+        }
+
+        if (feel != null && !lying)
+        {
+            bob -= 0.04f * feel.Load + 0.12f * feel.BodyHeave;
         }
 
         if (lying)

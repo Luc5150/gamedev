@@ -167,6 +167,21 @@ public class PlayerMotor : MonoBehaviour
         }
     }
 
+    public float LoadAcceleration { get; set; } = 1f;
+    public float CarryPitch { get; set; }
+    public float CarryRoll { get; set; }
+    public float LookScale { get; set; } = 1f;
+
+    public void Tug(Vector3 velocityChange)
+    {
+        if (!locallyControlled || IsGhost || mantling || tethered || climbing || knockedDown || !controller.enabled)
+        {
+            return;
+        }
+
+        externalVelocity += new Vector3(velocityChange.x, 0f, velocityChange.z);
+    }
+
     public void Haul(Vector3 impulse)
     {
         flopped = false;
@@ -723,6 +738,7 @@ public class PlayerMotor : MonoBehaviour
             bool slowingDown = !stopping && targetVelocity.magnitude < horizontalVelocity.magnitude - 0.1f;
             acceleration = stopping || turning || slowingDown ? DevSettings.GroundDeceleration : DevSettings.GroundAcceleration;
             acceleration *= Mathf.Max(1f, Mathf.Max(targetVelocity.magnitude, horizontalVelocity.magnitude) / Mathf.Max(0.1f, runSpeed));
+            acceleration *= stopping || turning || slowingDown ? Mathf.Lerp(1f, LoadAcceleration, 0.6f) : LoadAcceleration;
         }
 
         if (onGround && targetVelocity.sqrMagnitude >= 0.01f)

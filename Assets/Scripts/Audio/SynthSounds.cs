@@ -118,6 +118,8 @@ public static class SynthSounds
             case "clatter": return Make(name, 0.5f, (t, n) => Noise(n) * 0.6f * (Mathf.Sin(t * 120f) > 0.2f ? 1f : 0.2f) * Mathf.Exp(-t * 7f));
             case "company": return Make(name, 0.9f, (t, n) => (Mathf.Sin(t * Mathf.PI * 2f * (t < 0.3f ? 660f : (t < 0.6f ? 880f : 550f))) * 0.3f + Noise(n) * 0.08f) * Envelope(t, 0.9f, 0.01f, 0.1f));
             case "radio": return Make(name, 0.18f, (t, n) => Noise(n) * 0.35f * Envelope(t, 0.18f, 0.01f, 0.05f));
+            case "heave": return Make(name, 0.55f, (t, n) => (Mathf.Sign(Mathf.Sin(t * Mathf.PI * 2f * Mathf.Lerp(48f, 80f, t / 0.55f))) * 0.18f + Mathf.Sin(t * Mathf.PI * 2f * Mathf.Lerp(96f, 150f, t / 0.55f)) * 0.2f + Smooth(n, 0.08f) * 0.12f) * Envelope(t, 0.55f, 0.06f, 0.22f));
+            case "setdown": return Make(name, 0.45f, (t, n) => (Mathf.Sin(t * Mathf.PI * 2f * Mathf.Lerp(70f, 38f, t / 0.45f)) * 0.8f + Noise(n) * 0.35f * Mathf.Exp(-t * 30f)) * Mathf.Exp(-t * 8f));
             default: return null;
         }
     }
