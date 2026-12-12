@@ -312,7 +312,7 @@ MonoBehaviour:
   ShowTopMostFoldoutHeaderGroup: 1
   normalSpeedFraction: 0.5
   alertSpeedFraction: 1
-  fallbackPlayerSpeed: 8
+  huntFraction: 0.95
   stopDistance: 1
   turnSpeed: 720
   knockbackStunTime: 0.6
@@ -361,6 +361,8 @@ MonoBehaviour:
   reach: 1.6
   heightReach: 1.8
   cooldown: 1
+  windUpTime: 0.5
+  recoverTime: 0.45
 --- !u!114 &6682899105632742795
 MonoBehaviour:
   m_ObjectHideFlags: 0
