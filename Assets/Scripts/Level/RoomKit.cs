@@ -7,7 +7,7 @@ public partial class CavernLayout
     public const int RowA = 1;
     public const int RowB = 3;
     public const int MiddleRow = 2;
-    public const float StartFloor = 30f;
+    public const float MaxLegDrop = 13f;
     public const float EndFloor = 0f;
     public const float StationEnd = 9f;
     public const float TollLead = 38f;
@@ -75,25 +75,153 @@ public partial class CavernLayout
         return null;
     }
 
-    private static List<Vector2Int> RouteCells()
+    private static void AddArm(List<Vector2Int> cells, int armRow, int outerRow, bool eastward, System.Random random)
     {
-        List<Vector2Int> cells = new List<Vector2Int>();
-        for (int column = 0; column < GridColumns; column++)
+        int last = GridColumns - 1;
+        int detourStart = -1;
+        int detourLength = 0;
+        if (random.Next(100) < 65)
         {
-            cells.Add(new Vector2Int(column, RowA));
+            detourLength = 1 + random.Next(2);
+            detourStart = 2 + random.Next(Mathf.Max(1, last - 2 - detourLength - 1));
         }
 
+        List<Vector2Int> arm = new List<Vector2Int>();
+        int column = 0;
+        while (column <= last)
+        {
+            if (column == detourStart)
+            {
+                arm.Add(new Vector2Int(column, armRow));
+                for (int c = column; c <= column + detourLength; c++)
+                {
+                    arm.Add(new Vector2Int(c, outerRow));
+                }
+
+                column += detourLength;
+                arm.Add(new Vector2Int(column, armRow));
+                column++;
+                continue;
+            }
+
+            arm.Add(new Vector2Int(column, armRow));
+            column++;
+        }
+
+        if (!eastward)
+        {
+            arm.Reverse();
+        }
+
+        cells.AddRange(arm);
+    }
+
+    private List<Vector2Int> RouteCells(System.Random random)
+    {
+        List<Vector2Int> cells = new List<Vector2Int>();
+        AddArm(cells, RowA, 0, true, random);
         for (int row = RowA + 1; row < RowB; row++)
         {
             cells.Add(new Vector2Int(GridColumns - 1, row));
         }
 
-        for (int column = GridColumns - 1; column >= 0; column--)
+        AddArm(cells, RowB, GridRows - 1, false, random);
+        int ending = random.Next(3);
+        if (ending == 0)
         {
-            cells.Add(new Vector2Int(column, RowB));
+            cells.Add(new Vector2Int(0, MiddleRow));
+        }
+        else if (ending == 2)
+        {
+            cells.Add(new Vector2Int(0, GridRows - 1));
         }
 
+        StationTwoBend = ending == 0 ? -1 : (ending == 2 ? 1 : 0);
         return cells;
+    }
+
+    public int StationTwoBend { get; private set; }
+    public int DomeIndex { get; private set; }
+    public int MergeIndex { get; private set; }
+    public float TotalDrop { get; private set; }
+
+    private float[] RouteFloors(List<Vector2Int> cells, System.Random random)
+    {
+        int count = cells.Count;
+        int legs = count - 1;
+        float[] drops = new float[legs];
+        float[] weights = new float[legs];
+        bool[] free = new bool[legs];
+        TotalDrop = Range(random, 80f, 100f);
+        float remaining = TotalDrop;
+        for (int i = 0; i < legs; i++)
+        {
+            if (i == 0 || i == legs - 1)
+            {
+                drops[i] = 8f;
+                remaining -= drops[i];
+            }
+            else if (i == DomeIndex || i + 1 == DomeIndex)
+            {
+                drops[i] = 1.2f;
+                remaining -= drops[i];
+            }
+            else
+            {
+                free[i] = true;
+                int roll = random.Next(100);
+                weights[i] = roll < 30 ? 0.08f : (roll < 70 ? 1f : 2.6f);
+            }
+        }
+
+        for (int pass = 0; pass < 6 && remaining > 0.01f; pass++)
+        {
+            float sum = 0f;
+            for (int i = 0; i < legs; i++)
+            {
+                if (free[i] && drops[i] < MaxLegDrop)
+                {
+                    sum += weights[i];
+                }
+            }
+
+            if (sum <= 0f)
+            {
+                break;
+            }
+
+            float handed = 0f;
+            for (int i = 0; i < legs; i++)
+            {
+                if (!free[i] || drops[i] >= MaxLegDrop)
+                {
+                    continue;
+                }
+
+                float add = Mathf.Min(remaining * weights[i] / sum, MaxLegDrop - drops[i]);
+                drops[i] += add;
+                handed += add;
+            }
+
+            remaining -= handed;
+            for (int i = 0; i < legs; i++)
+            {
+                if (free[i] && weights[i] < 0.5f)
+                {
+                    weights[i] = Mathf.Max(weights[i], 0.3f);
+                }
+            }
+        }
+
+        float[] floors = new float[count];
+        floors[count - 1] = EndFloor;
+        for (int i = legs - 1; i >= 0; i--)
+        {
+            floors[i] = floors[i + 1] + drops[i];
+        }
+
+        TotalDrop = floors[0] - EndFloor;
+        return floors;
     }
 
     private static int DirectionBetween(Vector2Int from, Vector2Int to)
@@ -122,6 +250,9 @@ public partial class CavernLayout
         grid = new KitRoom[GridColumns, GridRows];
         PlaceRouteRooms(random);
         PlaceSideRooms(random);
+        CountHops();
+        LinkStrandedRooms();
+        CountHops();
 
         foreach (KitRoom room in Rooms)
         {
@@ -134,11 +265,76 @@ public partial class CavernLayout
         SealUnusedDoorways(random);
     }
 
+    private void LinkStrandedRooms()
+    {
+        foreach (KitRoom room in Rooms)
+        {
+            if (room.Hops >= 0)
+            {
+                continue;
+            }
+
+            for (int direction = 0; direction < 4; direction++)
+            {
+                Vector2Int step = Vector2Int.RoundToInt(DirectionVector(direction));
+                KitRoom other = RoomAt(room.Column + step.x, room.Row + step.y);
+                if (other == null || !other.IsRoute || other.Template == RoomTemplate.Station || other.Template == RoomTemplate.Dome)
+                {
+                    continue;
+                }
+
+                room.Doors[direction] = true;
+                other.Doors[(direction + 2) % 4] = true;
+                break;
+            }
+        }
+    }
+
+    private void CountHops()
+    {
+        Queue<KitRoom> queue = new Queue<KitRoom>();
+        foreach (KitRoom room in Rooms)
+        {
+            room.Hops = room.IsRoute || room == CrossRoom ? 0 : -1;
+            if (room.Hops == 0)
+            {
+                queue.Enqueue(room);
+            }
+        }
+
+        while (queue.Count > 0)
+        {
+            KitRoom room = queue.Dequeue();
+            for (int direction = 0; direction < 4; direction++)
+            {
+                if (!room.Doors[direction])
+                {
+                    continue;
+                }
+
+                Vector2Int step = Vector2Int.RoundToInt(DirectionVector(direction));
+                KitRoom other = RoomAt(room.Column + step.x, room.Row + step.y);
+                if (other == null || other.Hops >= 0 || !other.Doors[(direction + 2) % 4])
+                {
+                    continue;
+                }
+
+                other.Hops = room.Hops + 1;
+                queue.Enqueue(other);
+            }
+        }
+    }
+
     private void PlaceRouteRooms(System.Random random)
     {
-        List<Vector2Int> cells = RouteCells();
+        List<Vector2Int> cells = RouteCells(random);
         int last = cells.Count - 1;
-        int top = last / 2;
+        DomeIndex = cells.IndexOf(new Vector2Int(GridColumns - 1, MiddleRow));
+        MergeIndex = cells.LastIndexOf(new Vector2Int(1, RowB));
+        int junctionIndex = cells.IndexOf(new Vector2Int(1, RowA));
+        float[] floors = RouteFloors(cells, random);
+        int stopA = Mathf.Max(junctionIndex + 1, DomeIndex - 4);
+        int stopB = Mathf.Min(MergeIndex - 1, DomeIndex + 4);
         bool[] riftUsed = new bool[2];
 
         for (int i = 0; i < cells.Count; i++)
@@ -151,7 +347,7 @@ public partial class CavernLayout
                 Column = cell.x,
                 Row = cell.y,
                 Center = CellCenter(cell.x, cell.y),
-                Floor = Mathf.Lerp(StartFloor, EndFloor, i / (float)last),
+                Floor = floors[i],
                 RouteIndex = i,
                 Forward = incoming
             };
@@ -160,7 +356,7 @@ public partial class CavernLayout
             {
                 room.Template = RoomTemplate.Station;
             }
-            else if (i == 1 || i == last - 1)
+            else if (i == junctionIndex || i == MergeIndex)
             {
                 room.Template = RoomTemplate.Junction;
             }
@@ -169,16 +365,17 @@ public partial class CavernLayout
                 room.Template = RoomTemplate.Bend;
                 room.LeftTurn = outgoing == (incoming + 1) % 4;
             }
-            else if (i == top)
+            else if (i == DomeIndex)
             {
                 room.Template = RoomTemplate.Dome;
             }
             else
             {
-                int arm = i < top ? 0 : 1;
+                int arm = i < DomeIndex ? 0 : 1;
                 int fromEnd = Mathf.Min(i, last - i);
-                bool stopCell = i == top - 5 || i == top - 4 || i == top + 3 || i == top + 4;
-                if (!riftUsed[arm] && fromEnd >= 3 && !stopCell && random.Next(4) == 0)
+                bool stopCell = Mathf.Abs(i - stopA) <= 1 || Mathf.Abs(i - stopB) <= 1 || Mathf.Abs(i - DomeIndex) <= 1;
+                bool steep = Mathf.Abs(floors[i - 1] - floors[i]) > 4f || Mathf.Abs(floors[i] - floors[i + 1]) > 4f;
+                if (!riftUsed[arm] && fromEnd >= 3 && !stopCell && !steep && random.Next(4) == 0)
                 {
                     riftUsed[arm] = true;
                     room.Template = RoomTemplate.RiftCrossing;
@@ -201,6 +398,17 @@ public partial class CavernLayout
                 room.Doors[outgoing] = true;
             }
         }
+
+        StopIndexA = stopA;
+        StopIndexB = stopB;
+    }
+
+    public int StopIndexA { get; private set; }
+    public int StopIndexB { get; private set; }
+
+    private bool Free(int column, int row)
+    {
+        return RoomAt(column, row) == null && column >= 0 && row >= 0 && column < GridColumns && row < GridRows;
     }
 
     private void AddRoom(KitRoom room)
@@ -268,25 +476,22 @@ public partial class CavernLayout
             int column = columns[i];
             KitRoom south = RoomAt(column, RowA);
             KitRoom north = RoomAt(column, RowB);
+            bool canSouth = south != null && south.Template != RoomTemplate.RiftCrossing;
+            bool canNorth = north != null && north.Template != RoomTemplate.RiftCrossing;
             int roll = random.Next(100);
-            bool toSouth = roll < 40 || roll >= 70;
-            bool toNorth = roll >= 40;
+            bool toSouth = canSouth && (roll < 40 || roll >= 70 || !canNorth);
+            bool toNorth = canNorth && (roll >= 40 || !canSouth);
             RoomTemplate template = TakeTemplate(pool, random, true);
-            if (template == RoomTemplate.BoulderChase && toSouth && toNorth)
+            if (toSouth && toNorth && (template == RoomTemplate.BoulderChase || Mathf.Abs(south.Floor - north.Floor) > 7f))
             {
-                toNorth = false;
-            }
-
-            if (south.Template == RoomTemplate.RiftCrossing)
-            {
-                toSouth = false;
-                toNorth = true;
-            }
-
-            if (north.Template == RoomTemplate.RiftCrossing)
-            {
-                toNorth = false;
-                toSouth = south.Template != RoomTemplate.RiftCrossing;
+                if (random.Next(2) == 0)
+                {
+                    toNorth = false;
+                }
+                else
+                {
+                    toSouth = false;
+                }
             }
 
             if (!toSouth && !toNorth)
@@ -339,10 +544,34 @@ public partial class CavernLayout
 
             a.Doors[0] = true;
             b.Doors[2] = true;
+            bool aLinked = a.Doors[1] || a.Doors[3];
+            if (aLinked && random.Next(100) < 65)
+            {
+                UnlinkArms(b);
+            }
         }
 
         PlaceOuterRow(0, RowA, 1, pool, random);
         PlaceOuterRow(GridRows - 1, RowB, 3, pool, random);
+    }
+
+    private void UnlinkArms(KitRoom room)
+    {
+        foreach (int direction in new[] { 1, 3 })
+        {
+            if (!room.Doors[direction])
+            {
+                continue;
+            }
+
+            Vector2Int step = Vector2Int.RoundToInt(DirectionVector(direction));
+            KitRoom arm = RoomAt(room.Column + step.x, room.Row + step.y);
+            room.Doors[direction] = false;
+            if (arm != null)
+            {
+                arm.Doors[(direction + 2) % 4] = false;
+            }
+        }
     }
 
     private void PlaceOuterRow(int row, int armRow, int doorToArm, List<RoomTemplate> pool, System.Random random)
@@ -353,12 +582,50 @@ public partial class CavernLayout
             columns.Add(column);
         }
 
-        Shuffle(columns, random);
-        int count = 3 + random.Next(2);
         bool[] chosen = new bool[GridColumns];
-        for (int i = 0; i < count; i++)
+        int runs = 1 + random.Next(2);
+        for (int r = 0; r < runs; r++)
         {
-            chosen[columns[i]] = true;
+            int length = 2 + random.Next(3);
+            int first = random.Next(GridColumns - length + 1);
+            for (int c = first; c < first + length; c++)
+            {
+                chosen[c] = true;
+            }
+        }
+
+        for (int c = 0; c < GridColumns; c++)
+        {
+            if (chosen[c] && !Free(c, row))
+            {
+                chosen[c] = false;
+            }
+        }
+
+        int[] armPick = new int[GridColumns];
+        for (int c = 0; c < GridColumns; c++)
+        {
+            armPick[c] = -1;
+        }
+
+        for (int c = 0; c < GridColumns; c++)
+        {
+            if (!chosen[c] || (c > 0 && chosen[c - 1]))
+            {
+                continue;
+            }
+
+            int end = c;
+            while (end + 1 < GridColumns && chosen[end + 1])
+            {
+                end++;
+            }
+
+            int pick = random.Next(2) == 0 ? c : end;
+            for (int k = c; k <= end; k++)
+            {
+                armPick[k] = pick;
+            }
         }
 
         KitRoom previous = null;
@@ -371,7 +638,7 @@ public partial class CavernLayout
             }
 
             KitRoom arm = RoomAt(column, armRow);
-            if (arm == null)
+            if (arm == null || !Free(column, row))
             {
                 previous = null;
                 continue;
@@ -396,7 +663,7 @@ public partial class CavernLayout
             }
 
             bool lastInRun = column == GridColumns - 1 || !chosen[column + 1];
-            bool linkArm = previous == null || lastInRun || random.Next(2) == 0;
+            bool linkArm = armPick[column] == column;
             if (arm.Template == RoomTemplate.RiftCrossing && previous != null)
             {
                 linkArm = false;
@@ -414,7 +681,7 @@ public partial class CavernLayout
                 room.Doors[2] = true;
             }
 
-            if (!room.Doors[doorToArm] && !room.Doors[2])
+            if (!room.Doors[doorToArm] && !room.Doors[2] && lastInRun)
             {
                 room.Doors[doorToArm] = true;
                 arm.Doors[(doorToArm + 2) % 4] = true;
@@ -915,8 +1182,8 @@ public partial class CavernLayout
         StationStopPoint = new Vector3(stop.x, station.Floor, stop.y);
 
         List<float> distances = Cumulative(MainRailPoints);
-        int top = (Route.Count - 1) / 2;
-        int[] stopRooms = { top, Mathf.Min(Route.Count - 3, top + 4), Mathf.Max(2, top - 4) };
+        int top = DomeIndex;
+        int[] stopRooms = { top, StopIndexB, StopIndexA };
         foreach (int index in stopRooms)
         {
             int nearest = NearestIndex(MainRailPoints, Route[index].RailMid);
@@ -951,9 +1218,11 @@ public partial class CavernLayout
         chute.AddRange(JunctionArc(south, false));
         Vector2 crossBottom = CrossRoom.ToWorld(new Vector2(-HalfCell, 0f));
         Vector2 crossTop = CrossRoom.ToWorld(new Vector2(HalfCell, 0f));
+        Vector2 crossSide = new Vector2(-(crossTop - crossBottom).y, (crossTop - crossBottom).x).normalized;
         for (int i = 1; i < 26; i++)
         {
-            chute.Add(Vector2.Lerp(crossBottom, crossTop, i / 26f));
+            float t = i / 26f;
+            chute.Add(Vector2.Lerp(crossBottom, crossTop, t) + crossSide * 9f * Mathf.Sin(Mathf.PI * 2f * t));
         }
 
         chute.AddRange(JunctionArc(north, true));
@@ -993,7 +1262,7 @@ public partial class CavernLayout
         for (int i = anchorA + 1; i < anchorB; i++)
         {
             float t = Mathf.Clamp01((along[i] - along[anchorA]) / Mathf.Max(0.01f, chuteLength));
-            float smooth = t * t * t * (t * (t * 6f - 15f) + 10f);
+            float smooth = Mathf.Lerp(t, t * t * (3f - 2f * t), 0.45f);
             heights[i] = Mathf.Lerp(heights[anchorA], heights[anchorB], smooth);
         }
 
@@ -1005,7 +1274,7 @@ public partial class CavernLayout
 
         ChuteGatePoint = chute3[Mathf.Min(anchorA + 1, chute3.Count - 1)];
         ChuteEndPoint = chute3[anchorB];
-        CavernTunnel chuteTunnel = ProfileTunnel(chute3, RailWidth, RailHeadroom);
+        CavernTunnel chuteTunnel = ProfileTunnel(chute3, RailWidth, RailHeadroom + 3f);
         Tunnels.Add(chuteTunnel);
         CrossLegs.Add(chuteTunnel);
 

@@ -36,7 +36,8 @@ public static class ItemSpawner
                 int count = deep ? batch.DeepHalf : batch.FirstHalf;
                 for (int i = 0; i < count; i++)
                 {
-                    Vector3 point = generator.RandomFloorPoint(deep, random);
+                    bool heavy = batch.Kind != ItemKind.Lure && batch.Kind != ItemKind.Sample;
+                    Vector3 point = generator.RandomFloorPoint(deep, heavy ? 2 : 1, random);
                     float yaw = (float)random.NextDouble() * 360f;
                     int itemId = id++;
                     if (point == Vector3.zero || generator.InTrainCorridor(new Vector2(point.x, point.z), 0.5f))
@@ -65,6 +66,13 @@ public static class ItemSpawner
         int scaffoldId = 1000;
         foreach (Vector3 spot in MiningScaffold.HighSpots)
         {
+            KitRoom room = generator.Layout.RoomContaining(new Vector2(spot.x, spot.z));
+            if (room == null || room.Hops < 1)
+            {
+                scaffoldId++;
+                continue;
+            }
+
             ItemKind kind = scaffoldLoot[(scaffoldId - 1000) % scaffoldLoot.Length];
             net.SpawnLocal(scaffoldId++, kind, spot + Vector3.up * 0.4f, Quaternion.identity, parent);
             if (kind == ItemKind.MoonOre)

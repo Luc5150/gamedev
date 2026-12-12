@@ -52,6 +52,7 @@ public class KitRoom
     public Vector2 Center;
     public float Floor;
     public int RouteIndex = -1;
+    public int Hops = -1;
     public Vector2 RailMid;
     public readonly bool[] Doors = new bool[4];
     public readonly List<CavernChamber> Parts = new List<CavernChamber>();
@@ -287,7 +288,7 @@ public partial class CavernLayout
     public const float Width = 6f * 2f + Cell * GridColumns;
     public const float Depth = 6f * 2f + Cell * GridRows;
     public const float Step = 1.5f;
-    public const float RockTop = 42f;
+    public const float RockTop = 150f;
     public const float BottomLimit = -16f;
     public const float Margin = 6f;
     public const float RiftFloor = -12f;

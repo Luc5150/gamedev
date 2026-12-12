@@ -293,7 +293,7 @@ public partial class TeamTrain
             stopS.Add(mainTrack.NearestS(layout.PassengerPoints[i]));
         }
 
-        float baseMass = 40f + 45f * (level - 1);
+        float baseMass = 55f + 50f * (level - 1);
         Material trim = ElementalPuzzles.Tinted(TrimColor, "Train_Trim");
         Material stripe = ElementalPuzzles.Tinted(new Color(0.95f, 0.75f, 0.15f), "Train_GateStripe");
         Material platform = ElementalPuzzles.Tinted(new Color(0.5f, 0.48f, 0.44f), "Train_Platform");
