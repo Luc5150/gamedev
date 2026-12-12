@@ -186,10 +186,15 @@ public class MechBody : NetworkBehaviour
             localRotation = Quaternion.LookRotation(fall) * Quaternion.Euler(90f, 0f, 0f);
             localPosition = fall * -1f + Vector3.up * 0.45f;
         }
-        else if (!IsOwner && network != null && network.SlidingSynced)
+        else if (IsOwner ? motor != null && motor.IsSliding : network != null && network.SlidingSynced)
         {
-            localRotation = Quaternion.Euler(-60f, 0f, 0f);
-            localPosition = new Vector3(0f, 0f, 0.35f);
+            localRotation = Quaternion.Euler(-35f, 0f, 0f);
+            localPosition = new Vector3(0f, -0.3f, 0.2f);
+        }
+        else if (IsOwner ? motor != null && motor.IsCrouching : network != null && network.CrouchingSynced)
+        {
+            localRotation = Quaternion.Euler(15f, 0f, 0f);
+            localPosition = new Vector3(0f, -0.4f, 0f);
         }
 
         float blend = 1f - Mathf.Exp(-PoseSpeed * Time.deltaTime);

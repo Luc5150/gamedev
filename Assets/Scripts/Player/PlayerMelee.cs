@@ -122,14 +122,14 @@ public class PlayerMelee : NetworkBehaviour
         ShowTier(CurrentTier);
 
         PlayerCarry holding = GetComponent<PlayerCarry>();
-        bool showWeapon = (mech == null || !mech.RightArmMissing) && (holding == null || !holding.HandsBusy);
+        bool showWeapon = (mech == null || !mech.RightArmMissing) && (holding == null || (!holding.HandsBusy && !holding.EmptyHanded));
         if (weaponPivot != null && weaponPivot.gameObject.activeSelf != showWeapon)
         {
             weaponPivot.gameObject.SetActive(showWeapon);
         }
 
         PlayerCarry hands = GetComponent<PlayerCarry>();
-        bool canAttack = IsOwner && input != null && input.enabled && (health == null || !health.IsDown) && ArmReady && (hands == null || (!hands.HandsBusy && !hands.IsTethered));
+        bool canAttack = IsOwner && input != null && input.enabled && (health == null || !health.IsDown) && ArmReady && (hands == null || (!hands.HandsBusy && !hands.IsTethered && !hands.EmptyHanded));
         if (canAttack && input.Current.Attack && cooldownTimer <= 0f)
         {
             cooldownTimer = cooldown;

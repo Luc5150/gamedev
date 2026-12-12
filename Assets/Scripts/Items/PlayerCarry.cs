@@ -41,6 +41,7 @@ public class PlayerCarry : NetworkBehaviour
     private InputAction flopAction;
     private InputAction scrollAction;
     private InputAction[] slotActions;
+    private InputAction emptyAction;
     private float releaseGuard;
     private int wiggles;
     private string prompt;
@@ -59,7 +60,9 @@ public class PlayerCarry : NetworkBehaviour
     public static PlayerCarry Local { get; private set; }
     public List<int> HeldIds => heldIds;
     public const byte Fists = 200;
+    public const byte EmptyHands = 201;
     public bool FistsOut => activeSlot.Value == Fists;
+    public bool EmptyHanded => activeSlot.Value == EmptyHands;
     public int ActiveSlot => Mathf.Clamp(activeSlot.Value, 0, ItemCatalog.Slots - 1);
     public bool IsCarryingPlayer => carrying.Value != Nobody;
     public ulong CarryingId => carrying.Value;
@@ -90,6 +93,9 @@ public class PlayerCarry : NetworkBehaviour
         {
             slotActions[i] = new InputAction("Slot" + (i + 1), InputActionType.Button, "<Keyboard>/" + (i + 1));
         }
+
+        emptyAction = new InputAction("EmptyHands", InputActionType.Button, "<Keyboard>/0");
+        emptyAction.AddBinding("<Keyboard>/backquote");
     }
 
     public override void OnNetworkSpawn()
@@ -126,6 +132,7 @@ public class PlayerCarry : NetworkBehaviour
         liftAction.Dispose();
         flopAction.Dispose();
         scrollAction.Dispose();
+        emptyAction.Dispose();
         foreach (InputAction action in slotActions)
         {
             action.Dispose();
@@ -136,7 +143,7 @@ public class PlayerCarry : NetworkBehaviour
 
     private void SetInput(bool enabled)
     {
-        List<InputAction> actions = new List<InputAction> { dropAction, liftAction, scrollAction, flopAction };
+        List<InputAction> actions = new List<InputAction> { dropAction, liftAction, scrollAction, flopAction, emptyAction };
         actions.AddRange(slotActions);
         foreach (InputAction action in actions)
         {
@@ -166,7 +173,7 @@ public class PlayerCarry : NetworkBehaviour
     public void LocalRemove(int id)
     {
         heldIds.Remove(id);
-        if (IsOwner && activeSlot.Value != Fists && activeSlot.Value >= heldIds.Count && heldIds.Count > 0)
+        if (IsOwner && activeSlot.Value < Fists && activeSlot.Value >= heldIds.Count && heldIds.Count > 0)
         {
             activeSlot.Value = (byte)(heldIds.Count - 1);
         }
@@ -195,7 +202,7 @@ public class PlayerCarry : NetworkBehaviour
 
     public LootItem ActiveItem()
     {
-        if (heldIds.Count == 0 || ItemNet.Instance == null || activeSlot.Value == Fists)
+        if (heldIds.Count == 0 || ItemNet.Instance == null || activeSlot.Value >= Fists)
         {
             return null;
         }
@@ -617,10 +624,17 @@ public class PlayerCarry : NetworkBehaviour
                 }
             }
 
-            if (Mathf.Abs(scroll) > 0.1f && heldIds.Count > 1)
+            if (emptyAction.WasPressedThisFrame())
             {
-                int next = FistsOut ? 0 : (ActiveSlot + (scroll < 0f ? 1 : -1) + heldIds.Count) % heldIds.Count;
-                activeSlot.Value = (byte)next;
+                activeSlot.Value = EmptyHanded ? Fists : EmptyHands;
+            }
+
+            if (Mathf.Abs(scroll) > 0.1f)
+            {
+                int count = heldIds.Count + 2;
+                int current = EmptyHanded ? count - 1 : FistsOut || heldIds.Count == 0 ? count - 2 : ActiveSlot;
+                int next = (current + (scroll < 0f ? 1 : -1) + count) % count;
+                activeSlot.Value = next == count - 1 ? EmptyHands : next == count - 2 ? Fists : (byte)next;
             }
         }
 
@@ -1105,7 +1119,7 @@ public class PlayerCarry : NetworkBehaviour
         float left = width - 20f - ItemCatalog.Slots * (slotWidth + 6f);
         float top = height - 20f - slotHeight;
         float capacity = gear != null ? gear.CarryCapacity : 40f;
-        GUI.Label(new Rect(left, top - 22f, ItemCatalog.Slots * (slotWidth + 6f), 20f), "Carry " + Mathf.RoundToInt(HeldWeight()) + " / " + Mathf.RoundToInt(capacity) + " kg   (1-4 pick, same key again = fists, G drop, click throw)");
+        GUI.Label(new Rect(left, top - 22f, ItemCatalog.Slots * (slotWidth + 6f), 20f), "Carry " + Mathf.RoundToInt(HeldWeight()) + " / " + Mathf.RoundToInt(capacity) + " kg   (1-4 pick, same key again = weapon, 0 = empty hands, G drop, click throw)");
         for (int i = 0; i < ItemCatalog.Slots; i++)
         {
             string text = (i + 1) + "\n";
@@ -1116,13 +1130,22 @@ public class PlayerCarry : NetworkBehaviour
             }
 
             Color previous = GUI.color;
-            if (!FistsOut && i == ActiveSlot && i < heldIds.Count)
+            if (activeSlot.Value < Fists && i == ActiveSlot && i < heldIds.Count)
             {
                 GUI.color = new Color(1f, 0.85f, 0.3f);
             }
 
             GUI.Box(new Rect(left + i * (slotWidth + 6f), top, slotWidth, slotHeight), text, slotStyle);
             GUI.color = previous;
+        }
+
+        string handText = EmptyHanded ? "0\nEmpty hands" : FistsOut || heldIds.Count == 0 ? "Weapon out" : string.Empty;
+        if (!string.IsNullOrEmpty(handText))
+        {
+            Color before = GUI.color;
+            GUI.color = new Color(1f, 0.85f, 0.3f);
+            GUI.Box(new Rect(left - slotWidth - 6f, top, slotWidth, slotHeight), handText, slotStyle);
+            GUI.color = before;
         }
     }
 }

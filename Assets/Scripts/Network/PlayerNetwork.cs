@@ -28,6 +28,7 @@ public class PlayerNetwork : NetworkBehaviour
 
     private readonly NetworkVariable<int> playerIndex = new NetworkVariable<int>(-1);
     private readonly NetworkVariable<bool> sliding = new NetworkVariable<bool>(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    private readonly NetworkVariable<bool> crouching = new NetworkVariable<bool>(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
     private PlayerMotor motor;
     private NetworkTransform networkTransform;
     private Renderer bodyRenderer;
@@ -37,6 +38,7 @@ public class PlayerNetwork : NetworkBehaviour
     public int PlayerIndex => Mathf.Max(0, playerIndex.Value);
     public PlayerMotor Motor => motor;
     public bool SlidingSynced => sliding.Value;
+    public bool CrouchingSynced => crouching.Value;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()
@@ -128,6 +130,11 @@ public class PlayerNetwork : NetworkBehaviour
         if (motor != null && sliding.Value != motor.IsSliding)
         {
             sliding.Value = motor.IsSliding;
+        }
+
+        if (motor != null && crouching.Value != motor.IsCrouching)
+        {
+            crouching.Value = motor.IsCrouching;
         }
     }
 
