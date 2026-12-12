@@ -37,6 +37,31 @@ public class TrainNet : NetworkBehaviour
         Instance = this;
     }
 
+    private float hornServerCooldown;
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void HornRpc()
+    {
+        TeamTrain train = TeamTrain.Current;
+        if (train == null || (TeamTrain.OwnedUpgrades & TeamTrain.UpgradeHorn) == 0 || Time.time < hornServerCooldown)
+        {
+            return;
+        }
+
+        hornServerCooldown = Time.time + 3f;
+        train.ServerHorn();
+        HornSoundRpc();
+    }
+
+    [Rpc(SendTo.Everyone)]
+    private void HornSoundRpc()
+    {
+        if (TeamTrain.Current != null)
+        {
+            TeamTrain.Current.PlayHorn();
+        }
+    }
+
     public override void OnNetworkDespawn()
     {
         if (Instance == this)

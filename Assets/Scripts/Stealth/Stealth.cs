@@ -219,7 +219,7 @@ public static class Stealth
 
     public static bool Visible(PlayerMotor player)
     {
-        return player != null && player.isActiveAndEnabled && !player.IsGhost && !player.IsDown && !player.Tethered;
+        return player != null && player.isActiveAndEnabled && !player.IsGhost && !player.IsDown && !player.Tethered && (TeamTrain.Current == null || !TeamTrain.Current.InHidingCrate(player.transform.position));
     }
 
     public static bool CanSee(Vector3 eye, Vector3 forward, float halfAngle, PlayerMotor player, float perception, Transform self)

@@ -112,7 +112,7 @@ public class ShipShop : MonoBehaviour
         }
 
         float width = 460f;
-        float height = 430f;
+        float height = 640f;
         Rect area = new Rect((Screen.width - width) * 0.5f, (Screen.height - height) * 0.5f, width, height);
         GUI.Box(area, GUIContent.none);
         GUILayout.BeginArea(new Rect(area.x + 14f, area.y + 10f, width - 28f, height - 20f));
@@ -144,6 +144,24 @@ public class ShipShop : MonoBehaviour
         {
             UpgradeRow(net, true, gear.LegsLevel, "Legs: run faster");
             UpgradeRow(net, false, gear.ArmsLevel, "Arms: carry more and throw harder");
+        }
+
+        GUILayout.Space(8f);
+        GUILayout.Label("TRAIN UPGRADES (shared by the whole crew, stay forever)", body);
+        for (int i = 0; i < ShopNet.TrainOffers.Length; i++)
+        {
+            ShopNet.TrainOffer offer = ShopNet.TrainOffers[i];
+            bool owned = (net.TrainUpgrades & offer.Bit) != 0;
+            GUILayout.BeginHorizontal();
+            GUI.enabled = !owned;
+            if (GUILayout.Button(offer.Name + (owned ? "  OWNED" : "  (" + offer.Price + ")"), GUILayout.Width(170f)))
+            {
+                net.BuyTrainUpgradeRpc(i);
+            }
+
+            GUI.enabled = true;
+            GUILayout.Label(offer.Blurb, body);
+            GUILayout.EndHorizontal();
         }
 
         GUILayout.Space(8f);

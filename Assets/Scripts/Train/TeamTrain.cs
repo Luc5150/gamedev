@@ -435,6 +435,7 @@ public partial class TeamTrain : MonoBehaviour
         AnimateParts(deltaTime);
         AnimateBarriers(deltaTime);
         AnimateBufferStop(deltaTime);
+        UpdateUpgrades(deltaTime);
         UpdateStops(deltaTime);
         Physics.SyncTransforms();
 

@@ -90,6 +90,7 @@ public static class SynthSounds
             case "beep": return Make(name, 0.12f, (t, n) => Mathf.Sin(t * Mathf.PI * 2f * 1400f) * 0.5f * Envelope(t, 0.12f, 0.005f, 0.02f));
             case "chirp": return Make(name, 0.25f, (t, n) => Mathf.Sin(t * Mathf.PI * 2f * Mathf.Lerp(900f, 1800f, t / 0.25f)) * 0.4f * Envelope(t, 0.25f, 0.01f, 0.08f));
             case "sparkle": return Make(name, 0.8f, (t, n) => Mathf.Sin(t * Mathf.PI * 2f * (1200f + 600f * Mathf.Sin(t * 30f))) * 0.3f * Mathf.Exp(-t * 3f));
+            case "trainhorn": return Make(name, 1.6f, (t, n) => (Mathf.Sign(Mathf.Sin(t * Mathf.PI * 2f * 185f)) * 0.22f + Mathf.Sign(Mathf.Sin(t * Mathf.PI * 2f * 233f)) * 0.18f + Mathf.Sin(t * Mathf.PI * 2f * 277f) * 0.15f) * Envelope(t, 1.6f, 0.05f, 0.35f));
             case "honk": return Make(name, 0.8f, (t, n) => Mathf.Sign(Mathf.Sin(t * Mathf.PI * 2f * 330f)) * 0.35f * Envelope(t, 0.8f, 0.02f, 0.1f));
             case "hum": return Make(name, 1f, (t, n) => (Mathf.Sin(t * Mathf.PI * 2f * 110f) * 0.4f + Mathf.Sin(t * Mathf.PI * 2f * 220f) * 0.2f));
             case "ring": return Make(name, 3f, (t, n) => Mathf.Sin(t * Mathf.PI * 2f * 3200f) * 0.25f * Mathf.Exp(-t * 0.9f));

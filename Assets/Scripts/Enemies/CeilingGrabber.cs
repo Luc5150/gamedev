@@ -26,6 +26,30 @@ public class CeilingGrabber : NetworkBehaviour
 
     public bool IsSnatcher => snatcher.Value;
 
+    public void ServerScare()
+    {
+        if (!IsServer)
+        {
+            return;
+        }
+
+        if (state.Value == Grabbing)
+        {
+            PlayerCarry carry = Net.FindSpawned<PlayerCarry>(victimId.Value);
+            if (carry != null && carry.TetherKind == PlayerCarry.TetherGrabber)
+            {
+                carry.ServerRelease(Vector3.down * 2f, true);
+            }
+
+            victimId.Value = ulong.MaxValue;
+        }
+
+        state.Value = Hiding;
+        timer = 12f;
+        cooldown = 20f;
+        HideRpc();
+    }
+
     public void ServerMakeSnatcher()
     {
         snatcher.Value = true;
