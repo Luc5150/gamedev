@@ -134,8 +134,8 @@ public static class DevSettings
 
     public static float CaveBrightness
     {
-        get => PlayerPrefs.GetFloat("Dev_CaveBrightness", DefaultCaveBrightness);
-        set => PlayerPrefs.SetFloat("Dev_CaveBrightness", Mathf.Clamp(value, 0.2f, 3f));
+        get => PlayerPrefs.GetFloat("Dev_CaveBrightnessHaze", DefaultCaveBrightness);
+        set => PlayerPrefs.SetFloat("Dev_CaveBrightnessHaze", Mathf.Clamp(value, 0.2f, 3f));
     }
 
     public static bool HideRoof { get; set; }
