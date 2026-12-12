@@ -408,20 +408,6 @@ public partial class CavernLayout
         return min + (float)random.NextDouble() * (max - min);
     }
 
-    private static float DistanceToPolyline(Vector2 point, List<Vector2> line)
-    {
-        float best = float.MaxValue;
-        for (int i = 1; i < line.Count; i++)
-        {
-            Vector2 a = line[i - 1];
-            Vector2 ab = line[i] - a;
-            float t = ab.sqrMagnitude > 0.0001f ? Mathf.Clamp01(Vector2.Dot(point - a, ab) / ab.sqrMagnitude) : 0f;
-            best = Mathf.Min(best, (point - (a + ab * t)).magnitude);
-        }
-
-        return best;
-    }
-
     private bool BridgeBlocksRail(Vector3 start, Vector3 end)
     {
         float length = Vector3.Distance(start, end);

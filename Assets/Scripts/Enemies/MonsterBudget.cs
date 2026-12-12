@@ -8,12 +8,14 @@ public enum MonsterKind
     Meatball,
     Stalker,
     Spider,
-    Brute
+    Brute,
+    Grabber,
+    Snatcher
 }
 
 public class MonsterBudget : MonoBehaviour
 {
-    private const float FirstWake = 35f;
+    private const float FirstWake = 70f;
     private const float NoiseHurry = 0.6f;
 
     private readonly List<MonsterKind> planned = new List<MonsterKind>();
@@ -69,6 +71,8 @@ public class MonsterBudget : MonoBehaviour
             case MonsterKind.Stalker: return DevSettings.Stalkers;
             case MonsterKind.Spider: return DevSettings.Spiders;
             case MonsterKind.Brute: return DevSettings.Brutes;
+            case MonsterKind.Grabber: return DevSettings.Grabbers;
+            case MonsterKind.Snatcher: return 2;
             default: return DevSettings.RedEnemies;
         }
     }
@@ -82,6 +86,8 @@ public class MonsterBudget : MonoBehaviour
             case MonsterKind.Meatball: return 1.4f;
             case MonsterKind.Stalker: return level >= 2 ? 1.2f : 0.5f;
             case MonsterKind.Spider: return 1.1f;
+            case MonsterKind.Grabber: return 0.9f;
+            case MonsterKind.Snatcher: return 0.5f;
             default: return level >= 2 ? 0.6f + 0.25f * level : 0.35f;
         }
     }
@@ -173,10 +179,29 @@ public class MonsterBudget : MonoBehaviour
         return Cost(kind) <= power && had < TypeCap(kind);
     }
 
+    public static int LiveCount()
+    {
+        int count = 0;
+        foreach (EnemyHealth health in FindObjectsByType<EnemyHealth>(FindObjectsSortMode.None))
+        {
+            if (!health.IsDead)
+            {
+                count++;
+            }
+        }
+
+        return count + FindObjectsByType<CeilingGrabber>(FindObjectsSortMode.None).Length;
+    }
+
+    public bool CanSplit()
+    {
+        return LiveCount() < MaxAwake(level) + 2;
+    }
+
     private float Gap()
     {
         float shrink = Mathf.Clamp01((level - 1) / 4f);
-        return Random.Range(Mathf.Lerp(50f, 30f, shrink), Mathf.Lerp(85f, 55f, shrink));
+        return Random.Range(Mathf.Lerp(85f, 55f, shrink), Mathf.Lerp(130f, 90f, shrink));
     }
 
     private void OnNoise(Vector3 position, float radius)

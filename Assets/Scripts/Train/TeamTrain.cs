@@ -602,11 +602,6 @@ public partial class TeamTrain : MonoBehaviour
         return direction > 0 ? position >= ForwardLimit() - 0.05f : position <= BackwardLimit() + 0.05f;
     }
 
-    public bool AtTrackEnd(int direction)
-    {
-        return direction > 0 ? position >= maxPosition - 0.05f : position <= minPosition + 0.05f;
-    }
-
     public void ApplySnapshot(float serverPosition, float serverSpeed, float latency, int route)
     {
         if (route != activeRoute)

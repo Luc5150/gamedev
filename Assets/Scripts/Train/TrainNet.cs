@@ -271,11 +271,6 @@ public partial class TrainNet : NetworkBehaviour
         doorsClosed.Value ^= bit;
     }
 
-    public float DoorTimeLeft(int index)
-    {
-        return index >= 0 && index < doorTimers.Length ? doorTimers[index] : 0f;
-    }
-
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void FlipRpc()
     {

@@ -40,24 +40,6 @@ public class RivetFlight : MonoBehaviour
     private readonly List<Flight> flights = new List<Flight>();
     private readonly List<EnemyFlight> enemyFlights = new List<EnemyFlight>();
 
-    public static bool IsPinned(EnemyChaser chaser)
-    {
-        if (instance == null)
-        {
-            return false;
-        }
-
-        foreach (EnemyFlight flight in instance.enemyFlights)
-        {
-            if (flight.Chaser == chaser)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     public static void LaunchEnemy(EnemyChaser chaser, Vector3 direction, Transform gun)
     {
         if (!Net.IsServer || chaser == null || chaser.Scripted)

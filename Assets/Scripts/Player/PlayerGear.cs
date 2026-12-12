@@ -295,10 +295,10 @@ public class PlayerGear : NetworkBehaviour
         lamp = holder.AddComponent<Light>();
         lamp.type = LightType.Spot;
         lamp.color = LampColor;
-        lamp.range = 36f;
-        lamp.spotAngle = 50f;
-        lamp.innerSpotAngle = 36f;
-        lamp.intensity = 10f;
+        lamp.range = 48f;
+        lamp.spotAngle = 58f;
+        lamp.innerSpotAngle = 30f;
+        lamp.intensity = 90f;
         lamp.shadows = LightShadows.None;
         lamp.renderingLayerMask = -1;
         Stealth.AddMovingLight(holder.transform);
