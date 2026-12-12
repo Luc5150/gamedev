@@ -230,7 +230,6 @@ public class MechBody : NetworkBehaviour
         if (IsOwner && motor != null)
         {
             motor.AddImpulse(Vector3.zero, true);
-            HazardFx.Popup("PANCAKED!", new Color(1f, 0.8f, 0.5f));
         }
     }
 
