@@ -321,28 +321,6 @@ public class EnemyChaser : NetworkBehaviour
         }
     }
 
-    public void Alert(PlayerMotor player)
-    {
-        if (!IsServer || player == null || aiState.Value == StateChase)
-        {
-            return;
-        }
-
-        target = player;
-        SetState(StateNotice, stareTime * 0.6f);
-    }
-
-    public void Investigate(Vector3 point)
-    {
-        if (!IsServer || aiState.Value == StateChase || aiState.Value == StateNotice)
-        {
-            return;
-        }
-
-        interestPoint = point;
-        SetState(StateInvestigate, 12f);
-    }
-
     private PlayerMotor LookForPlayer(float perception)
     {
         Vector3 eye = transform.position + Vector3.up * 1.6f;

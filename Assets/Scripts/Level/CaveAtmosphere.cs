@@ -3,8 +3,8 @@ using UnityEngine;
 
 public class CaveAtmosphere : MonoBehaviour
 {
-    public const float HazeDark = 0.13f;
-    public const float HazeLit = 0.062f;
+    public const float HazeDark = 0.16f;
+    public const float HazeLit = 0.05f;
     public const float ViewLimit = 75f;
     private const int DustCount = 650;
     private const float BoxHalf = 13f;

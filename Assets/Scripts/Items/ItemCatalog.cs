@@ -73,11 +73,6 @@ public static class ItemCatalog
         }
     }
 
-    public static int ElectronicValue(int id)
-    {
-        return 1 + Mathf.Abs(id * 7919) % 4;
-    }
-
     public static int ValueOf(ItemKind kind, int id)
     {
         if (kind == ItemKind.GravityPearl)

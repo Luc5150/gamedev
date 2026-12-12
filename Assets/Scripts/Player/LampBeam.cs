@@ -30,10 +30,10 @@ public class LampBeam : MonoBehaviour
         spill = spillHolder.AddComponent<Light>();
         spill.type = LightType.Spot;
         spill.color = color;
-        spill.range = 9f;
+        spill.range = 12f;
         spill.spotAngle = 110f;
         spill.innerSpotAngle = 45f;
-        spill.intensity = 0.55f;
+        spill.intensity = 3f;
         spill.shadows = LightShadows.None;
         spill.renderingLayerMask = -1;
 

@@ -58,9 +58,8 @@ scene objects to look for.
 ## Unity Tools menu (Editor folder)
 
 - `Tools > Get Latest Update` / `Save Progress` (`GitTools`): pull/commit without git commands.
-- `Tools > Try Test Build` / `Back To Main` (`GitTools`, `TestBuildTools`): switch to the fixed `test` branch and back.
 - `Tools > Build Two Floor Facility` (`ProceduralFacilityBuilder`): rebuilds the game scene, prefabs and network setup.
-- `Tools > Publish To Itch` (`ItchPublisher`), `Tools > Multiplayer Test > ...` (second player builds), `Tools > Fix Pink Materials In Builds` (`ShaderSafety`), run counter tools (`RunCounterMenu`).
+- `Tools > Publish To Itch` (`ItchPublisher`), `Tools > Multiplayer Test > ...` (second player builds), `Tools > Fix Pink Materials In Builds` (`ShaderSafety`).
 
 ## Branches
 

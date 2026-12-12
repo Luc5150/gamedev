@@ -564,6 +564,11 @@ public class FacilityGenerator : MonoBehaviour
             return;
         }
 
+        if (budget != null && !budget.CanSplit())
+        {
+            return;
+        }
+
         GameObject slime = Instantiate(slimePrefab, position, rotation);
         slime.name = "SmallSlime";
         EnemyHealth slimeHealth = slime.GetComponent<EnemyHealth>();
@@ -1924,7 +1929,6 @@ public class FacilityGenerator : MonoBehaviour
         }
 
         budget = MonsterBudget.Begin(this, CurrentLevel);
-        SpawnGrabbers();
     }
 
     private GameObject PrefabFor(MonsterKind kind)
@@ -1942,10 +1946,16 @@ public class FacilityGenerator : MonoBehaviour
 
     public bool SpawnBudgetMonster(MonsterKind kind)
     {
-        GameObject prefab = PrefabFor(kind);
+        GameObject prefab = kind == MonsterKind.Grabber || kind == MonsterKind.Snatcher ? grabberPrefab : PrefabFor(kind);
         if (prefab == null || !spawnNetworked || !HasGenerated)
         {
             return false;
+        }
+
+        List<Vector3> others = LiveMonsterPositions();
+        if (kind == MonsterKind.Grabber || kind == MonsterKind.Snatcher)
+        {
+            return SpawnTrackMonster(kind == MonsterKind.Snatcher, others);
         }
 
         List<int> far = new List<int>();
@@ -1963,6 +1973,17 @@ public class FacilityGenerator : MonoBehaviour
             foreach (PlayerMotor player in PlayerMotor.All)
             {
                 nearest = Mathf.Min(nearest, Vector3.Distance(player.transform.position, spot));
+            }
+
+            float apart = float.MaxValue;
+            foreach (Vector3 other in others)
+            {
+                apart = Mathf.Min(apart, Vector3.Distance(other, spot));
+            }
+
+            if (apart < MonsterSpacing)
+            {
+                continue;
             }
 
             if (nearest >= 45f)
@@ -2009,48 +2030,81 @@ public class FacilityGenerator : MonoBehaviour
         return Layout.Exit != null && Vector2.Distance(point, Layout.Exit.Center) < Layout.Exit.Radius + margin;
     }
 
-    private void SpawnGrabbers()
+    private const float MonsterSpacing = 40f;
+
+    private List<Vector3> LiveMonsterPositions()
     {
-        if (grabberPrefab == null || Layout.RailLegs.Count < 3)
+        List<Vector3> positions = new List<Vector3>();
+        foreach (EnemyHealth health in FindObjectsByType<EnemyHealth>(FindObjectsSortMode.None))
         {
-            return;
+            if (!health.IsDead)
+            {
+                positions.Add(health.transform.position);
+            }
         }
 
-        int count = DevSettings.Grabbers;
-        System.Random random = new System.Random(Layout.Seed ^ 0x6a1b2c3d);
-        int made = 0;
-        for (int attempt = 0; attempt < 60 && made < count; attempt++)
+        foreach (CeilingGrabber grabber in FindObjectsByType<CeilingGrabber>(FindObjectsSortMode.None))
         {
-            int legIndex = 1 + random.Next(Layout.RailLegs.Count - 2);
-            CavernTunnel leg = Layout.RailLegs[legIndex];
-            float s = leg.Length * (0.2f + 0.6f * (float)random.NextDouble());
+            positions.Add(grabber.transform.position);
+        }
+
+        return positions;
+    }
+
+    private bool TrackSpotFree(Vector3 spot, List<Vector3> others)
+    {
+        foreach (PlayerMotor player in PlayerMotor.All)
+        {
+            if (Vector3.Distance(player.transform.position, spot) < 45f)
+            {
+                return false;
+            }
+        }
+
+        foreach (Vector3 other in others)
+        {
+            if (Vector3.Distance(other, spot) < MonsterSpacing)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private bool SpawnTrackMonster(bool snatcher, List<Vector3> others)
+    {
+        if (Layout.RailLegs.Count < 3)
+        {
+            return false;
+        }
+
+        for (int attempt = 0; attempt < 50; attempt++)
+        {
+            CavernTunnel leg = Layout.RailLegs[1 + Random.Range(0, Layout.RailLegs.Count - 2)];
+            if (snatcher && leg.Length < 12f)
+            {
+                continue;
+            }
+
+            float s = leg.Length * (snatcher ? Random.Range(0.25f, 0.75f) : Random.Range(0.2f, 0.8f));
             Vector2 point = leg.PointAt(s);
             if (NearStation(point, 35f))
             {
                 continue;
             }
 
-            float ceiling = Mathf.Min(leg.CeilingAt(s), Layout.SampleCeiling(point));
-            SpawnNetworked(grabberPrefab, new Vector3(point.x, ceiling - 0.2f, point.y), Quaternion.Euler(0f, RandomRange(0f, 360f), 0f), "CeilingGrabber_" + made);
-            made++;
-        }
-
-        int snatchers = 1 + random.Next(2);
-        int placedSnatchers = 0;
-        for (int attempt = 0; attempt < 60 && placedSnatchers < snatchers; attempt++)
-        {
-            int legIndex = 1 + random.Next(Layout.RailLegs.Count - 2);
-            CavernTunnel leg = Layout.RailLegs[legIndex];
-            if (leg.Length < 12f)
+            if (!snatcher)
             {
-                continue;
-            }
+                float ceiling = Mathf.Min(leg.CeilingAt(s), Layout.SampleCeiling(point));
+                Vector3 hang = new Vector3(point.x, ceiling - 0.2f, point.y);
+                if (!TrackSpotFree(hang, others))
+                {
+                    continue;
+                }
 
-            float s = leg.Length * (0.25f + 0.5f * (float)random.NextDouble());
-            Vector2 point = leg.PointAt(s);
-            if (NearStation(point, 35f))
-            {
-                continue;
+                SpawnNetworked(grabberPrefab, hang, Quaternion.Euler(0f, RandomRange(0f, 360f), 0f), "CeilingGrabber_" + networkedSpawns.Count);
+                return true;
             }
 
             Vector2 along = leg.PointAt(Mathf.Min(leg.Length, s + 1f)) - leg.PointAt(Mathf.Max(0f, s - 1f));
@@ -2060,14 +2114,17 @@ public class FacilityGenerator : MonoBehaviour
             }
 
             along.Normalize();
-            Vector2 side = new Vector2(-along.y, along.x) * (random.Next(2) == 0 ? 1f : -1f);
+            Vector2 side = new Vector2(-along.y, along.x) * (Random.value < 0.5f ? 1f : -1f);
             Vector2 wall = point + side * (leg.Width * 0.5f - 0.15f);
-            float floor = leg.FloorAt(s);
+            Vector3 position = new Vector3(wall.x, leg.FloorAt(s) + 3.1f, wall.y);
+            if (!TrackSpotFree(position, others))
+            {
+                continue;
+            }
+
             Vector3 toTrack = new Vector3(-side.x, 0f, -side.y);
-            Quaternion facing = Quaternion.FromToRotation(Vector3.down, toTrack);
-            Vector3 position = new Vector3(wall.x, floor + 3.1f, wall.y);
-            GameObject spawned = Instantiate(grabberPrefab, position, facing);
-            spawned.name = "TrainSnatcher_" + placedSnatchers;
+            GameObject spawned = Instantiate(grabberPrefab, position, Quaternion.FromToRotation(Vector3.down, toTrack));
+            spawned.name = "TrainSnatcher_" + networkedSpawns.Count;
             CeilingGrabber grabber = spawned.GetComponent<CeilingGrabber>();
             if (grabber != null)
             {
@@ -2077,8 +2134,10 @@ public class FacilityGenerator : MonoBehaviour
             NetworkObject networkObject = spawned.GetComponent<NetworkObject>();
             networkObject.Spawn(true);
             networkedSpawns.Add(networkObject);
-            placedSnatchers++;
+            return true;
         }
+
+        return false;
     }
 
     private GameObject SpawnNetworked(GameObject prefab, Vector3 position, Quaternion rotation, string objectName)
