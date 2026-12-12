@@ -25,10 +25,21 @@ public class EyePilot : MonoBehaviour
     private float idleSwing;
     private bool built;
     private bool shown = true;
+    private Transform pupil;
+    private Vector3 pupilScale;
+    private Transform focusTarget;
+    private float focusTimer;
+    private float focusAmount;
 
     public Transform Gaze => gaze;
     public bool HasInterest => hasPoint;
     public Vector3 Interest => lookPoint;
+
+    public void Focus(Transform target, float seconds)
+    {
+        focusTarget = target;
+        focusTimer = seconds;
+    }
 
     private void Awake()
     {
@@ -109,6 +120,11 @@ public class EyePilot : MonoBehaviour
         holder.transform.localScale = new Vector3(1f / Mathf.Max(0.01f, scale.x), 1f / Mathf.Max(0.01f, scale.y), 1f / Mathf.Max(0.01f, scale.z));
         holder.transform.localPosition = new Vector3(0f, 0.25f, 0f);
         root = BuildEyeball(holder.transform, "Eyeball", white, iris, pupil, true, limb, out gaze, out lid);
+        this.pupil = gaze.Find("Pupil");
+        if (this.pupil != null)
+        {
+            pupilScale = this.pupil.localScale;
+        }
         bool owner = health != null && health.IsOwner;
         foreach (Renderer renderer in holder.GetComponentsInChildren<Renderer>(true))
         {
@@ -141,10 +157,24 @@ public class EyePilot : MonoBehaviour
 
         float deltaTime = Time.deltaTime;
         pickTimer -= deltaTime;
-        if (pickTimer <= 0f)
+        if (focusTimer > 0f && focusTarget != null)
         {
+            focusTimer -= deltaTime;
+            lookPoint = focusTarget.position;
+            hasPoint = true;
+        }
+        else if (pickTimer <= 0f)
+        {
+            focusTimer = 0f;
             pickTimer = PickInterval;
             hasPoint = PickInterest(out lookPoint);
+        }
+
+        focusAmount = Mathf.MoveTowards(focusAmount, focusTimer > 0f ? 1f : 0f, deltaTime * 5f);
+        if (pupil != null)
+        {
+            float squeeze = Mathf.Lerp(1f, 0.55f, focusAmount);
+            pupil.localScale = new Vector3(pupilScale.x * squeeze, pupilScale.y * squeeze, pupilScale.z);
         }
 
         Vector3 forward = mech.forward;

@@ -1,0 +1,167 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+public class CaveAtmosphere : MonoBehaviour
+{
+    public const float HazeDark = 0.1f;
+    public const float HazeLit = 0.052f;
+    private const int DustCount = 650;
+    private const float BoxHalf = 13f;
+    private const float BoxHalfHeight = 6f;
+    private const float LightRefresh = 0.5f;
+    private static readonly Color DustColor = new Color(1f, 0.94f, 0.82f, 1f);
+
+    private FacilityGenerator generator;
+    private ParticleSystem dust;
+    private ParticleSystem.Particle[] particles;
+    private Material dustMaterial;
+    private readonly List<Light> nearLights = new List<Light>();
+    private float lightTimer;
+    private float density = HazeDark;
+
+    public static float TargetDensity(float brightness, bool lampOn)
+    {
+        float thin = Mathf.Lerp(1f, Mathf.Max(0.3f, brightness), 0.7f);
+        return (lampOn ? HazeLit : HazeDark) / thin;
+    }
+
+    public static CaveAtmosphere Create(Transform parent, FacilityGenerator owner)
+    {
+        GameObject holder = new GameObject("CaveAtmosphere");
+        holder.transform.SetParent(parent, false);
+        CaveAtmosphere atmosphere = holder.AddComponent<CaveAtmosphere>();
+        atmosphere.generator = owner;
+        atmosphere.BuildDust();
+        return atmosphere;
+    }
+
+    private void BuildDust()
+    {
+        GameObject holder = new GameObject("MoonDust");
+        holder.transform.SetParent(transform, false);
+        dust = holder.AddComponent<ParticleSystem>();
+        dust.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        ParticleSystem.MainModule main = dust.main;
+        main.loop = true;
+        main.playOnAwake = false;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(40f, 80f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0.02f, 0.12f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.025f, 0.065f);
+        main.startColor = new Color(1f, 1f, 1f, 0.02f);
+        main.maxParticles = DustCount + 50;
+        main.gravityModifier = 0f;
+        ParticleSystem.EmissionModule emission = dust.emission;
+        emission.rateOverTime = 12f;
+        ParticleSystem.ShapeModule shape = dust.shape;
+        shape.shapeType = ParticleSystemShapeType.Box;
+        shape.scale = new Vector3(BoxHalf * 2f, BoxHalfHeight * 2f, BoxHalf * 2f);
+        ParticleSystem.NoiseModule noise = dust.noise;
+        noise.enabled = true;
+        noise.strength = 0.12f;
+        noise.frequency = 0.2f;
+        noise.scrollSpeed = 0.08f;
+        noise.quality = ParticleSystemNoiseQuality.Low;
+        ParticleSystemRenderer renderer = holder.GetComponent<ParticleSystemRenderer>();
+        dustMaterial = HazeKit.Make("MoonDust", DustColor, true, false, HazeKit.SoftDot());
+        renderer.sharedMaterial = dustMaterial;
+        renderer.renderMode = ParticleSystemRenderMode.Billboard;
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        renderer.maxParticleSize = 0.05f;
+        particles = new ParticleSystem.Particle[DustCount + 50];
+        Camera view = Camera.main;
+        if (view != null)
+        {
+            holder.transform.position = view.transform.position;
+        }
+
+        dust.Play();
+        dust.Emit(DustCount);
+    }
+
+    private void LateUpdate()
+    {
+        if (generator == null || !generator.HasGenerated)
+        {
+            return;
+        }
+
+        float brightness = DevSettings.CaveBrightness;
+        bool lampOn = PlayerGear.Local != null && PlayerGear.Local.LampOn;
+        float target = TargetDensity(brightness, lampOn);
+        density = Mathf.MoveTowards(density, target, Time.deltaTime * 0.08f);
+        float drift = 1f + 0.1f * Mathf.Sin(Time.time * 0.11f) + 0.08f * (Mathf.PerlinNoise(Time.time * 0.05f, 3.7f) - 0.5f);
+        RenderSettings.fogDensity = density * drift;
+
+        Camera view = Camera.main;
+        if (dust == null || view == null)
+        {
+            return;
+        }
+
+        Vector3 center = view.transform.position;
+        dust.transform.position = center;
+        lightTimer -= Time.deltaTime;
+        if (lightTimer <= 0f)
+        {
+            lightTimer = LightRefresh;
+            RefreshNearLights(center);
+        }
+
+        IReadOnlyList<Light> lamps = HazeKit.Lamps;
+        int count = dust.GetParticles(particles);
+        for (int i = 0; i < count; i++)
+        {
+            Vector3 position = particles[i].position;
+            Vector3 offset = position - center;
+            if (offset.x > BoxHalf) position.x -= BoxHalf * 2f;
+            else if (offset.x < -BoxHalf) position.x += BoxHalf * 2f;
+            if (offset.z > BoxHalf) position.z -= BoxHalf * 2f;
+            else if (offset.z < -BoxHalf) position.z += BoxHalf * 2f;
+            if (offset.y > BoxHalfHeight) position.y -= BoxHalfHeight * 2f;
+            else if (offset.y < -BoxHalfHeight) position.y += BoxHalfHeight * 2f;
+            particles[i].position = position;
+
+            float light = 0f;
+            for (int l = 0; l < lamps.Count; l++)
+            {
+                light += HazeKit.SpotLight(lamps[l], position) * 0.07f;
+            }
+
+            for (int l = 0; l < nearLights.Count; l++)
+            {
+                light += HazeKit.SpotLight(nearLights[l], position) * 0.12f;
+            }
+
+            float alpha = Mathf.Clamp(0.012f + light, 0f, 0.8f);
+            Color tint = DustColor;
+            tint.a = alpha;
+            particles[i].startColor = tint;
+        }
+
+        dust.SetParticles(particles, count);
+    }
+
+    private void RefreshNearLights(Vector3 center)
+    {
+        nearLights.Clear();
+        IReadOnlyList<Light> lights = generator.CaveLights;
+        for (int i = 0; i < lights.Count; i++)
+        {
+            Light light = lights[i];
+            if (light != null && (light.transform.position - center).sqrMagnitude < (light.range + BoxHalf) * (light.range + BoxHalf))
+            {
+                nearLights.Add(light);
+            }
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (dustMaterial != null)
+        {
+            Destroy(dustMaterial);
+        }
+    }
+}
