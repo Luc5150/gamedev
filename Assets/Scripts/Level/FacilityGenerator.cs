@@ -73,6 +73,8 @@ public class FacilityGenerator : MonoBehaviour
     private readonly List<string> enemySpotNames = new List<string>();
     private readonly List<Pose> elementSpots = new List<Pose>();
     private readonly List<Vector3> keepClear = new List<Vector3>();
+    private readonly List<Vector2> scaffoldFootprint = new List<Vector2>();
+    private Transform doorRoot;
     private readonly List<Light> caveLights = new List<Light>();
     private readonly List<float> caveLightBase = new List<float>();
     private readonly List<Material> runMaterials = new List<Material>();
@@ -218,6 +220,16 @@ public class FacilityGenerator : MonoBehaviour
         PlaceFlags();
         ReserveTrainCorridor();
         ReserveRifts();
+        ReserveScaffold();
+        doorRoot = new GameObject("CaveDoors").transform;
+        doorRoot.SetParent(transform, false);
+        List<Vector4> doorSpots = CaveDoor.PickSpots(Layout);
+        foreach (Vector4 door in doorSpots)
+        {
+            AddKeepClear(new Vector2(door.x, door.z), 3f);
+        }
+
+        CaveDoor.Build(Layout, doorSpots, geometryRoot, doorRoot);
         ReserveSpots();
         CollectRoamPoints();
         BuildBridges();
@@ -314,7 +326,7 @@ public class FacilityGenerator : MonoBehaviour
             HazardNet.Instance.ClearRun();
         }
 
-        foreach (Transform root in new[] { geometryRoot, surfaceRoot, markersRoot, itemsRoot })
+        foreach (Transform root in new[] { geometryRoot, surfaceRoot, markersRoot, itemsRoot, doorRoot })
         {
             if (root != null)
             {
@@ -888,6 +900,29 @@ public class FacilityGenerator : MonoBehaviour
         copy.MarkAsCopy();
     }
 
+    private void ReserveScaffold()
+    {
+        scaffoldFootprint.Clear();
+        MiningScaffold.Footprint(Layout, scaffoldFootprint);
+        foreach (Vector2 point in scaffoldFootprint)
+        {
+            AddKeepClear(point, 1.4f);
+        }
+    }
+
+    private bool NearScaffold(Vector2 point, float radius)
+    {
+        foreach (Vector2 other in scaffoldFootprint)
+        {
+            if ((other - point).sqrMagnitude < radius * radius)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private void ReserveSpots()
     {
         foreach (CavernChamber chamber in Layout.Chambers)
@@ -1243,23 +1278,7 @@ public class FacilityGenerator : MonoBehaviour
 
     public bool InTrainCorridor(Vector2 point, float margin)
     {
-        foreach (CavernTunnel leg in Layout.RailLegs)
-        {
-            if (leg.DistanceTo(point, out _) < CavernLayout.RailWidth * 0.5f + margin)
-            {
-                return true;
-            }
-        }
-
-        foreach (CavernTunnel leg in Layout.CrossLegs)
-        {
-            if (leg.DistanceTo(point, out _) < CavernLayout.RailWidth * 0.5f + margin)
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return Layout.InTrainCorridor(point, margin);
     }
 
     private void TryAddElementSpot(CavernChamber chamber, int index)
@@ -1688,7 +1707,7 @@ public class FacilityGenerator : MonoBehaviour
                 Vector2 spot = chamber.Center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * distance;
                 float ceiling = Layout.SampleCeiling(spot);
                 float length = RandomRange(1.5f, 3.5f);
-                if (ceiling - length - chamber.Floor < 5f || DistanceToBridges(spot) < 3f || InTrainCorridor(spot, 2f))
+                if (ceiling - length - chamber.Floor < 5f || DistanceToBridges(spot) < 3f || InTrainCorridor(spot, 2f) || NearScaffold(spot, 3f))
                 {
                     continue;
                 }

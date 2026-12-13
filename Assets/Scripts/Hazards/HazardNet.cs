@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 
-public class HazardNet : NetworkBehaviour
+public partial class HazardNet : NetworkBehaviour
 {
     public const string LevelsKey = "Stats_LevelsPlayed";
     public const string PlaytimeKey = "Stats_PlaytimeSeconds";
@@ -74,10 +74,12 @@ public class HazardNet : NetworkBehaviour
     public override void OnNetworkSpawn()
     {
         Instance = this;
+        ListenForDoors();
     }
 
     public override void OnNetworkDespawn()
     {
+        StopListeningForDoors();
         if (Instance == this)
         {
             Instance = null;
@@ -107,6 +109,7 @@ public class HazardNet : NetworkBehaviour
     public void ClearRun()
     {
         ClearWebs();
+        ResetCaveDoors();
         if (effectsRoot != null)
         {
             Destroy(effectsRoot.gameObject);
@@ -1011,7 +1014,7 @@ public class HazardNet : NetworkBehaviour
             for (int i = 0; i < explosive + mystery; i++)
             {
                 Vector3 point = generator.RandomFloorPoint(deep, random);
-                if (point == Vector3.zero || generator.InTrainCorridor(new Vector2(point.x, point.z), 1f) || generator.NearStart(point, 18f))
+                if (point == Vector3.zero || generator.InTrainCorridor(new Vector2(point.x, point.z), 1f) || generator.NearStart(point, 18f) || CaveDoor.NearDoor(point, 4f))
                 {
                     continue;
                 }
@@ -1023,7 +1026,7 @@ public class HazardNet : NetworkBehaviour
         List<CavernTunnel> candidates = new List<CavernTunnel>();
         foreach (CavernTunnel tunnel in layout.Tunnels)
         {
-            if (!tunnel.Cliff && !tunnel.Rift && !tunnel.Rail && tunnel.Length > 16f && tunnel.Headroom >= 4f)
+            if (!tunnel.Cliff && !tunnel.Rift && !tunnel.Rail && tunnel.Length > 16f && tunnel.Headroom >= 4f && !CaveDoor.HasDoor(tunnel))
             {
                 candidates.Add(tunnel);
             }

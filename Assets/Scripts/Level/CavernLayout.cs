@@ -11,7 +11,8 @@ public enum CavernChamberKind
     Boulders,
     Geode,
     Columns,
-    Chase
+    Chase,
+    Mine
 }
 
 public enum CavernShape
@@ -39,7 +40,10 @@ public enum RoomTemplate
     BoulderChase,
     Junction,
     CrossTunnel,
-    Passage
+    Passage,
+    MineWorks,
+    ScaffoldShaft,
+    MineGallery
 }
 
 public class KitRoom
@@ -386,7 +390,7 @@ public partial class CavernLayout
         List<CavernChamber> options = new List<CavernChamber>();
         foreach (CavernChamber chamber in Chambers)
         {
-            if (chamber != Mouth && chamber != Exit && chamber != Midpoint && !chamber.OpenSky && chamber.Kind != CavernChamberKind.Geode)
+            if (chamber != Mouth && chamber != Exit && chamber != Midpoint && !chamber.OpenSky && chamber.Kind != CavernChamberKind.Geode && chamber.Kind != CavernChamberKind.Mine)
             {
                 options.Add(chamber);
             }
@@ -621,6 +625,22 @@ public partial class CavernLayout
         }
 
         return Ceiling[x, z] + (Ceiling[x + 1, z] - Ceiling[x, z]) * tx + (Ceiling[x + 1, z + 1] - Ceiling[x + 1, z]) * tz;
+    }
+
+    public bool InTrainCorridor(Vector2 point, float margin)
+    {
+        foreach (List<CavernTunnel> group in new[] { RailLegs, CrossLegs })
+        {
+            foreach (CavernTunnel leg in group)
+            {
+                if (leg.DistanceTo(point, out _) < RailWidth * 0.5f + margin)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     public bool IsOpenAt(Vector2 point)
