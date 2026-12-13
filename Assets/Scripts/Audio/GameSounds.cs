@@ -66,7 +66,7 @@ public static class GameSounds
 
     public static AudioSource AddLoop(GameObject owner, string name)
     {
-        AudioClip clip = Clip(name);
+        AudioClip clip = Seamless(name);
         if (clip == null || owner == null)
         {
             return null;
@@ -78,6 +78,42 @@ public static class GameSounds
         source.volume = 0f;
         source.Play();
         return source;
+    }
+
+    private static AudioClip Seamless(string name)
+    {
+        string key = name + "_Loop";
+        if (clips.TryGetValue(key, out AudioClip looped))
+        {
+            return looped;
+        }
+
+        AudioClip clip = Clip(name);
+        looped = clip;
+        int channels = clip != null ? clip.channels : 1;
+        int frames = clip != null ? clip.samples : 0;
+        int fade = Mathf.Min(frames / 4, clip != null ? clip.frequency / 4 : 0);
+        float[] data = new float[frames * channels];
+        if (fade > 0 && clip.GetData(data, 0))
+        {
+            int length = frames - fade;
+            float[] output = new float[length * channels];
+            System.Array.Copy(data, 0, output, 0, output.Length);
+            for (int i = 0; i < fade; i++)
+            {
+                float t = i / (float)fade;
+                for (int c = 0; c < channels; c++)
+                {
+                    output[i * channels + c] = data[i * channels + c] * t + data[(length + i) * channels + c] * (1f - t);
+                }
+            }
+
+            looped = AudioClip.Create(key, length, channels, clip.frequency, false);
+            looped.SetData(output, 0);
+        }
+
+        clips[key] = looped;
+        return looped;
     }
 
     private static void Configure(AudioSource source, AudioClip clip)

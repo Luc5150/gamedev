@@ -36,7 +36,7 @@ public class CarryFeel : MonoBehaviour
 
     public static bool TwoHanded(ItemDef def)
     {
-        return def.Weight >= TwoHandKg || def.Size >= 0.7f;
+        return !def.UseInHand && (def.Weight >= TwoHandKg || def.Size >= 0.7f);
     }
 
     public static float ArmAngle(float heft)
@@ -69,6 +69,11 @@ public class CarryFeel : MonoBehaviour
 
     public static Vector3 ViewHoldPoint(ItemDef def, float heft)
     {
+        if (def.LowGrip)
+        {
+            return new Vector3(0.55f, -0.62f, 1.05f);
+        }
+
         if (!TwoHanded(def))
         {
             return new Vector3(0.36f, -0.36f, 0.5f + def.Size * 0.6f);
@@ -77,10 +82,39 @@ public class CarryFeel : MonoBehaviour
         return new Vector3(0f, -0.42f - 0.12f * heft - def.Size * 0.15f, 0.55f + def.Size * 0.55f);
     }
 
+    public static Quaternion BodyHoldRotation(ItemDef def)
+    {
+        return def.LowGrip ? Quaternion.Euler(10f, 0f, -35f) : Quaternion.identity;
+    }
+
     public static Quaternion ViewHoldRotation(ItemDef def)
     {
+        if (def.LowGrip)
+        {
+            return Quaternion.Euler(20f, -15f, -62f);
+        }
+
         return TwoHanded(def) ? Quaternion.Euler(-4f, 0f, 0f) : Quaternion.Euler(-8f, -15f, 0f);
     }
+
+    public static float PushScale(float mass)
+    {
+        return Mathf.Clamp01(29f / (25f + mass));
+    }
+
+    public static PhysicsMaterial Surface(float weight)
+    {
+        int heavy = Mathf.Clamp(Mathf.RoundToInt(weight / 15f), 0, 6);
+        if (surfaces[heavy] == null)
+        {
+            float grip = Mathf.Lerp(0.5f, 1.1f, heavy / 6f);
+            surfaces[heavy] = new PhysicsMaterial("LootGrip" + heavy) { staticFriction = grip, dynamicFriction = grip, bounciness = 0f, bounceCombine = PhysicsMaterialCombine.Minimum, frictionCombine = PhysicsMaterialCombine.Maximum };
+        }
+
+        return surfaces[heavy];
+    }
+
+    private static readonly PhysicsMaterial[] surfaces = new PhysicsMaterial[7];
 
     public static float ThrowSpeed(float weight, float power)
     {

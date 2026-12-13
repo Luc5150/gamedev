@@ -313,7 +313,7 @@ public class PlayerCarry : NetworkBehaviour
             return;
         }
 
-        Feel.Pose(item, transform, CarryFeel.BodyHoldPoint(item.Def, heft), Quaternion.identity, false);
+        Feel.Pose(item, transform, CarryFeel.BodyHoldPoint(item.Def, heft), CarryFeel.BodyHoldRotation(item.Def), false);
     }
 
     private void OnServerDowned()
@@ -438,7 +438,7 @@ public class PlayerCarry : NetworkBehaviour
         }
 
         motor.MoveTethered(target, tetherKind.Value == TetherGrabber ? 4f : 22f);
-        if (input != null && input.enabled && input.Current.Jump && tetherKind.Value != TetherSpider && tetherKind.Value != TetherRivetFriend && tetherKind.Value != TetherStalker)
+        if (input != null && input.enabled && input.Current.Jump && tetherKind.Value != TetherRivetFriend && tetherKind.Value != TetherStalker)
         {
             wiggles++;
             SynthSounds.PlayAt("thud", transform.position + Vector3.up, 0.25f, 1.6f, 10f);
@@ -479,6 +479,14 @@ public class PlayerCarry : NetworkBehaviour
             if (wigglesServer >= 9)
             {
                 ServerRelease(transform.forward * -3f + Vector3.up * 5f, false);
+            }
+        }
+        else if (tetherKind.Value == TetherSpider)
+        {
+            wigglesServer++;
+            if (wigglesServer >= 10)
+            {
+                ServerRelease(transform.forward * -2f + Vector3.up * 3f, false);
             }
         }
         else if (tetherKind.Value == TetherGrabber)
@@ -685,7 +693,7 @@ public class PlayerCarry : NetworkBehaviour
 
         if (IsTethered)
         {
-            prompt = tetherKind.Value == TetherRivetFlight ? "RIVETED!" : tetherKind.Value == TetherStalker ? "Something is dragging you away... your team can hit it" : tetherKind.Value == TetherRivetFriend ? "Riveted to your teammate until the level ends!" : tetherKind.Value == TetherRivetWall ? "Riveted to the wall! Mash Space" : tetherKind.Value == TetherRivetEnemy ? "Riveted to a monster! Mash Space" : tetherKind.Value == TetherSpider ? "A spider has you! Your team can hit it to make it drop you" : tetherKind.Value == TetherSlime ? "ABSORBED by a slime! Mash Space, or a teammate holds E on you" : tetherKind.Value == TetherWeb ? "Webbed to the wall! Mash Space, or a teammate holds E on you" : "Mash Space to wriggle free";
+            prompt = tetherKind.Value == TetherRivetFlight ? "RIVETED!" : tetherKind.Value == TetherStalker ? "Something is dragging you away... your team can hit it" : tetherKind.Value == TetherRivetFriend ? "Riveted to your teammate until the level ends!" : tetherKind.Value == TetherRivetWall ? "Riveted to the wall! Mash Space" : tetherKind.Value == TetherRivetEnemy ? "Riveted to a monster! Mash Space" : tetherKind.Value == TetherSpider ? "A spider has you! Mash Space, or your team hits it" : tetherKind.Value == TetherSlime ? "ABSORBED by a slime! Mash Space, or a teammate holds E on you" : tetherKind.Value == TetherWeb ? "Webbed to the wall! Mash Space, or a teammate holds E on you" : "Mash Space to wriggle free";
             return;
         }
 

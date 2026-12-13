@@ -1784,7 +1784,12 @@ public class FacilityGenerator : MonoBehaviour
         Prims.Box(root.transform, "Housing", new Vector3(0f, 0.1f, 0f), new Vector3(1.5f, 0.1f, 0.28f), housing);
         GameObject tube = Prims.Box(root.transform, "Tube", new Vector3(0f, 0f, 0f), new Vector3(1.35f, 0.08f, 0.1f), bulb);
         Prims.SetLayers(root.transform, CaveLightLayer);
-        AddLight(lamp + Vector3.down * 0.3f, color, 10f, flicker ? 0.75f : 1.05f);
+        float drop = hang - floor;
+        Light down = AddLight(lamp + Vector3.down * 0.3f, color, drop + 7f, drop * drop * (flicker ? 0.28f : 0.4f));
+        down.type = LightType.Spot;
+        down.spotAngle = 125f;
+        down.innerSpotAngle = 70f;
+        down.transform.rotation = Quaternion.LookRotation(Vector3.down, Vector3.forward);
         if (flicker)
         {
             FlickerLight flickering = caveLights[caveLights.Count - 1].gameObject.AddComponent<FlickerLight>();
@@ -1794,7 +1799,7 @@ public class FacilityGenerator : MonoBehaviour
         Stealth.AddBrightSpot(new Vector3(spot.x, floor, spot.y), 7f);
     }
 
-    private void AddLight(Vector3 position, Color color, float range, float intensity)
+    private Light AddLight(Vector3 position, Color color, float range, float intensity)
     {
         GameObject holder = new GameObject("CaveLight");
         holder.transform.SetParent(geometryRoot, false);
@@ -1808,6 +1813,7 @@ public class FacilityGenerator : MonoBehaviour
         Prims.LightLayers(light);
         caveLights.Add(light);
         caveLightBase.Add(intensity);
+        return light;
     }
 
     private bool savedFog;
@@ -1946,6 +1952,18 @@ public class FacilityGenerator : MonoBehaviour
             case MonsterKind.Brute: return brutePrefab;
             default: return enemyPrefab;
         }
+    }
+
+    public bool SpawnDevMonster(MonsterKind kind, Vector3 position, Quaternion facing)
+    {
+        GameObject prefab = PrefabFor(kind);
+        if (prefab == null || !spawnNetworked || !HasGenerated || !NavMesh.SamplePosition(position, out NavMeshHit spot, 12f, NavMesh.AllAreas))
+        {
+            Debug.LogWarning("Could not summon a " + kind + " here.");
+            return false;
+        }
+
+        return SpawnNetworked(prefab, spot.position, facing, kind + "_Dev") != null;
     }
 
     public bool SpawnBudgetMonster(MonsterKind kind)

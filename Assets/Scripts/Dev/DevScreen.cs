@@ -2,6 +2,8 @@ using UnityEngine;
 
 public static class DevScreen
 {
+    private static int summonKind;
+
     public static void DrawControls()
     {
         GUILayout.Label("DEV SETTINGS");
@@ -75,6 +77,16 @@ public static class DevScreen
         if (GUILayout.Button("Spawn a rivet gun 9 m in front of me (during a run)") && HazardNet.Instance != null)
         {
             HazardNet.Instance.DevRivetGunRpc();
+        }
+
+        if (GUILayout.Button("Summon a " + (MonsterKind)summonKind + " 10 m in front of me (during a run)") && HazardNet.Instance != null)
+        {
+            HazardNet.Instance.DevSummonRpc((byte)summonKind);
+        }
+
+        if (GUILayout.Button("Next monster to summon"))
+        {
+            summonKind = (summonKind + 1) % ((int)MonsterKind.Brute + 1);
         }
 
         if (GUILayout.Button("Make the stalker strike me (during a run)") && HazardNet.Instance != null)

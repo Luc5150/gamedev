@@ -69,7 +69,8 @@ public class LootItem : MonoBehaviour
 
         Body = gameObject.AddComponent<Rigidbody>();
         Body.mass = Mathf.Max(0.5f, Def.Weight);
-        Body.angularDamping = 0.5f;
+        Body.angularDamping = Mathf.Lerp(0.5f, 3f, Mathf.Clamp01(Def.Weight / 60f));
+        box.sharedMaterial = CarryFeel.Surface(Def.Weight);
         if (authority)
         {
             Body.interpolation = RigidbodyInterpolation.Interpolate;

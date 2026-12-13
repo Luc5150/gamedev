@@ -19,6 +19,7 @@ public class PlayerGear : NetworkBehaviour
     private Camera thirdPersonCamera;
     private Transform mechRoot;
     private Light lamp;
+    private Vector3 lampHead;
     private Renderer lampHousing;
     private Material lampOnMaterial;
     private Material lampOffMaterial;
@@ -160,9 +161,10 @@ public class PlayerGear : NetworkBehaviour
             OwnerTick();
         }
 
-        if (lamp != null && !IsOwner)
+        if (lamp != null)
         {
-            lamp.transform.localRotation = Quaternion.Euler(pitch.Value + 8f, 0f, 0f);
+            lamp.transform.localPosition = IsOwner && !thirdPerson ? lampHead + new Vector3(0f, 0.1f, -1.3f) : lampHead;
+            lamp.transform.localRotation = Quaternion.Euler((IsOwner ? OwnerPitch() : pitch.Value) + 8f, 0f, 0f);
         }
     }
 
@@ -194,6 +196,12 @@ public class PlayerGear : NetworkBehaviour
                 pitch.Value = rounded;
             }
         }
+    }
+
+    private float OwnerPitch()
+    {
+        float current = cameraRoot != null ? cameraRoot.localEulerAngles.x : pitch.Value;
+        return current > 180f ? current - 360f : current;
     }
 
     private void LateUpdate()
@@ -288,10 +296,12 @@ public class PlayerGear : NetworkBehaviour
             return;
         }
 
-        Transform parent = IsOwner && cameraRoot != null ? cameraRoot : mechRoot != null ? mechRoot : transform;
+        Transform pilotPart = mechRoot != null ? mechRoot.Find("Pilot") : null;
+        Vector3 top = pilotPart != null ? pilotPart.localPosition + new Vector3(0f, 0.2f, 0.08f) : new Vector3(0f, 2.1f, 0.1f);
+        lampHead = top + new Vector3(0f, 0.02f, 0.2f);
         GameObject holder = new GameObject("HeadLamp");
-        holder.transform.SetParent(parent, false);
-        holder.transform.localPosition = IsOwner ? new Vector3(0f, 0.25f, -1.2f) : new Vector3(0f, 2.05f, 0.25f);
+        holder.transform.SetParent(mechRoot != null ? mechRoot : transform, false);
+        holder.transform.localPosition = lampHead;
         lamp = holder.AddComponent<Light>();
         lamp.type = LightType.Spot;
         lamp.color = LampColor;
@@ -308,14 +318,33 @@ public class PlayerGear : NetworkBehaviour
         {
             lampOnMaterial = RuntimeMaterials.Glow(LampColor, "HeadLampOn", 2.5f);
             lampOffMaterial = RuntimeMaterials.Lit(new Color(0.3f, 0.3f, 0.3f), "HeadLampOff");
-            Transform pilot = mechRoot.Find("Pilot");
-            Vector3 top = pilot != null ? pilot.localPosition + new Vector3(0f, 0.2f, 0.08f) : new Vector3(0f, 2.1f, 0.1f);
             GameObject band = Prims.Box(mechRoot, "HelmetBand", top + new Vector3(0f, -0.04f, -0.06f), new Vector3(0.3f, 0.06f, 0.26f), RuntimeMaterials.Lit(new Color(0.85f, 0.7f, 0.15f), "HelmetYellow"));
             band.GetComponent<Renderer>().shadowCastingMode = IsOwner ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
             GameObject housing = Prims.Box(mechRoot, "HelmetLamp", top + new Vector3(0f, 0.02f, 0.1f), new Vector3(0.12f, 0.1f, 0.06f), lampOnMaterial);
             lampHousing = housing.GetComponent<Renderer>();
             lampHousing.shadowCastingMode = IsOwner ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
+            BuildShoulderLight();
         }
+    }
+
+    private void BuildShoulderLight()
+    {
+        Vector3 shoulder = new Vector3(0.4f, 1.62f, 0.3f);
+        GameObject housing = Prims.Box(mechRoot, "ShoulderLamp", shoulder, new Vector3(0.07f, 0.05f, 0.04f), RuntimeMaterials.Glow(new Color(0.8f, 0.9f, 1f), "ShoulderLampGlow", 0.5f));
+        housing.GetComponent<Renderer>().shadowCastingMode = IsOwner ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
+        GameObject holder = new GameObject("ShoulderLight");
+        holder.transform.SetParent(mechRoot, false);
+        holder.transform.localPosition = shoulder + new Vector3(0f, 0f, 0.08f);
+        holder.transform.localRotation = Quaternion.Euler(25f, 0f, 0f);
+        Light glow = holder.AddComponent<Light>();
+        glow.type = LightType.Spot;
+        glow.color = new Color(0.8f, 0.9f, 1f);
+        glow.range = 7f;
+        glow.spotAngle = 100f;
+        glow.innerSpotAngle = 50f;
+        glow.intensity = 3f;
+        glow.shadows = LightShadows.None;
+        Prims.LightLayers(glow, ~Prims.ViewLayer);
     }
 
     private void OnLampChanged(bool previous, bool current)

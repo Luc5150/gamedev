@@ -36,6 +36,7 @@ public struct ItemDef
     public bool Loot;
     public bool ThrowToUse;
     public bool UseInHand;
+    public bool LowGrip;
 }
 
 public static class ItemCatalog
@@ -67,8 +68,8 @@ public static class ItemCatalog
             case ItemKind.FossilSkull: return new ItemDef { Name = "Giant fossil skull", Value = 70, Weight = 70f, Size = 1.3f, Loot = true };
             case ItemKind.AncientEngine: return new ItemDef { Name = "Ancient engine", Value = 95, Weight = 95f, Size = 1.4f, Loot = true };
             case ItemKind.TrainPart: return new ItemDef { Name = "Spare drive gear", Value = 0, Weight = 10f, Size = 0.7f };
-            case ItemKind.BigHammer: return new ItemDef { Name = "Big Hammer", Value = 0, Weight = 4f, Size = 0.8f, UseInHand = true };
-            case ItemKind.HammerStick: return new ItemDef { Name = "Hammer stick (the rest shattered)", Value = 0, Weight = 0.5f, Size = 0.6f };
+            case ItemKind.BigHammer: return new ItemDef { Name = "Big Hammer", Value = 0, Weight = 4f, Size = 0.8f, UseInHand = true, LowGrip = true };
+            case ItemKind.HammerStick: return new ItemDef { Name = "Hammer stick", Value = 0, Weight = 0.5f, Size = 0.6f, LowGrip = true };
             default: return new ItemDef { Name = "Thing", Value = 0, Weight = 1f, Size = 0.3f };
         }
     }

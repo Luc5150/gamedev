@@ -17,13 +17,13 @@ public partial class ShopNet : NetworkBehaviour
 
     public static readonly Offer[] Items =
     {
-        new Offer { Name = "Flare", Blurb = "Throw it: lights an area and pulls monster attention", Kind = ItemKind.Flare, Price = 2 },
-        new Offer { Name = "Noise decoy", Blurb = "Throw it: beeps loudly for 15 s, monsters go check it", Kind = ItemKind.Decoy, Price = 3 },
-        new Offer { Name = "Laser pointer", Blurb = "Click to toggle: point at stuff, monsters look at the dot", Kind = ItemKind.LaserPointer, Price = 3 },
-        new Offer { Name = "Megaphone", Blurb = "Click to HONK. Your voice is louder while you hold it", Kind = ItemKind.Megaphone, Price = 4 },
-        new Offer { Name = "Dynamite", Blurb = "Throw it: 4 s fuse. Blasts rubble open, or caves a tunnel shut", Kind = ItemKind.Dynamite, Price = 3 },
-        new Offer { Name = "Knockback gun", Blurb = "Click: shoves whatever you aim at. Totally reliable. Probably", Kind = ItemKind.KnockbackGun, Price = 4 },
-        new Offer { Name = "BIG HAMMER", Blurb = "Click: BONK. Pancakes teammates with a mighty clang. On monsters it does... nothing, and shatters", Kind = ItemKind.BigHammer, Price = 15 }
+        new Offer { Name = "Flare", Blurb = "Throw it. Very bright. Very noticeable", Kind = ItemKind.Flare, Price = 2 },
+        new Offer { Name = "Noise decoy", Blurb = "Throw it. It beeps for a while", Kind = ItemKind.Decoy, Price = 3 },
+        new Offer { Name = "Laser pointer", Blurb = "Click to toggle. A small red dot", Kind = ItemKind.LaserPointer, Price = 3 },
+        new Offer { Name = "Megaphone", Blurb = "Click to HONK. Makes you louder", Kind = ItemKind.Megaphone, Price = 4 },
+        new Offer { Name = "Dynamite", Blurb = "Throw it. Short fuse. Changes the scenery", Kind = ItemKind.Dynamite, Price = 3 },
+        new Offer { Name = "Knockback gun", Blurb = "Click to shove whatever you aim at", Kind = ItemKind.KnockbackGun, Price = 4 },
+        new Offer { Name = "BIG HAMMER", Blurb = "Click: BONK. Heavy, loud, built for one job", Kind = ItemKind.BigHammer, Price = 15 }
     };
 
     public static readonly int[] UpgradePrices = { 5, 8, 12 };
@@ -40,9 +40,9 @@ public partial class ShopNet : NetworkBehaviour
 
     public static readonly TrainOffer[] TrainOffers =
     {
-        new TrainOffer { Name = "Loud horn", Blurb = "Press J on the train: HONK. Scares grabbers back into the ceiling, but every monster hears it", Bit = TeamTrain.UpgradeHorn, Price = 4 },
+        new TrainOffer { Name = "Loud horn", Blurb = "Press J on the train: HONK. Very loud", Bit = TeamTrain.UpgradeHorn, Price = 4 },
         new TrainOffer { Name = "Floodlights", Blurb = "Big lamps on the front and back of the train", Bit = TeamTrain.UpgradeFloodlights, Price = 5 },
-        new TrainOffer { Name = "Hiding crate", Blurb = "A crate on the passenger car. Climb in and monsters can't see you", Bit = TeamTrain.UpgradeHidingCrate, Price = 6 },
+        new TrainOffer { Name = "Hiding crate", Blurb = "A crate on the passenger car. Room for one", Bit = TeamTrain.UpgradeHidingCrate, Price = 6 },
         new TrainOffer { Name = "Bunting", Blurb = "Party flags on the locomotive. Pure style", Bit = TeamTrain.UpgradeBunting, Price = 1 },
         new TrainOffer { Name = "Rubber duck", Blurb = "A giant duck on the locomotive roof", Bit = TeamTrain.UpgradeDuck, Price = 1 },
         new TrainOffer { Name = "Potted plant", Blurb = "Makes the passenger car feel like home", Bit = TeamTrain.UpgradePlant, Price = 1 }

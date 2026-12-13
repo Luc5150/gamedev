@@ -772,7 +772,11 @@ public partial class ItemNet : NetworkBehaviour
         }
 
         bool heavy = item.Def.Weight >= 20f;
-        GameSounds.PlayAt(heavy ? GameSounds.TrainLever : GameSounds.GrappleHook, item.transform.position, 0.3f + 0.6f * loudness, heavy ? 0.7f : 1.3f);
+        GameSounds.PlayAt(heavy ? GameSounds.TrainLever : GameSounds.GrappleHook, item.transform.position, 0.3f + 0.6f * loudness, Mathf.Lerp(1.4f, 0.55f, Mathf.Clamp01(item.Def.Weight / 70f)));
+        if (heavy)
+        {
+            SynthSounds.PlayAt("thud", item.transform.position, 0.4f + 0.6f * loudness, 0.6f, 25f);
+        }
     }
 
     [Rpc(SendTo.Everyone, Delivery = RpcDelivery.Unreliable)]
@@ -1068,7 +1072,7 @@ public partial class ItemNet : NetworkBehaviour
                 Rigidbody body = hit.rigidbody;
                 if (body != null && !body.isKinematic)
                 {
-                    body.AddForceAtPosition(direction * 14f, hit.point, ForceMode.VelocityChange);
+                    body.AddForceAtPosition(direction * 14f * Mathf.Max(0.35f, CarryFeel.PushScale(body.mass)), hit.point, ForceMode.VelocityChange);
                     break;
                 }
 

@@ -14,13 +14,13 @@ public partial class ShopNet
 
     public static readonly StationOffer[] StationOffers =
     {
-        new StationOffer { Name = "Flare", Blurb = "Lights an area and pulls monster attention", Kind = ItemKind.Flare, Price = 10 },
-        new StationOffer { Name = "Noise decoy", Blurb = "Beeps for 15 s, monsters go check it", Kind = ItemKind.Decoy, Price = 15 },
-        new StationOffer { Name = "Dynamite", Blurb = "Blasts rubble and boulders open, or caves a tunnel shut", Kind = ItemKind.Dynamite, Price = 18 },
-        new StationOffer { Name = "Laser pointer", Blurb = "Point at stuff. Monsters stare at the dot", Kind = ItemKind.LaserPointer, Price = 15 },
-        new StationOffer { Name = "Megaphone", Blurb = "HONK, and your voice carries further", Kind = ItemKind.Megaphone, Price = 20 },
-        new StationOffer { Name = "Knockback gun", Blurb = "Shoves whatever you aim at. Third shot backfires", Kind = ItemKind.KnockbackGun, Price = 25 },
-        new StationOffer { Name = "BIG HAMMER", Blurb = "Pancakes teammates with a clang. Useless on monsters (it shatters)", Kind = ItemKind.BigHammer, Price = 120 },
+        new StationOffer { Name = "Flare", Blurb = "Very bright. Very noticeable", Kind = ItemKind.Flare, Price = 10 },
+        new StationOffer { Name = "Noise decoy", Blurb = "It beeps for a while", Kind = ItemKind.Decoy, Price = 15 },
+        new StationOffer { Name = "Dynamite", Blurb = "Short fuse. Changes the scenery", Kind = ItemKind.Dynamite, Price = 18 },
+        new StationOffer { Name = "Laser pointer", Blurb = "A small red dot", Kind = ItemKind.LaserPointer, Price = 15 },
+        new StationOffer { Name = "Megaphone", Blurb = "HONK. Makes you louder", Kind = ItemKind.Megaphone, Price = 20 },
+        new StationOffer { Name = "Knockback gun", Blurb = "Shoves whatever you aim at", Kind = ItemKind.KnockbackGun, Price = 25 },
+        new StationOffer { Name = "BIG HAMMER", Blurb = "BONK. Heavy, loud, built for one job", Kind = ItemKind.BigHammer, Price = 120 },
         new StationOffer { Name = "Mech repair", Blurb = "Bolts your broken arms and legs back on", Repair = true, Price = 30 }
     };
 

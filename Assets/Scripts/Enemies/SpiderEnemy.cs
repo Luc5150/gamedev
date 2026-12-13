@@ -18,6 +18,7 @@ public class SpiderEnemy : NetworkBehaviour, IEnemyGoal
     }
 
     public const float DenRadius = 9f;
+    public const float LeashRadius = 30f;
 
     private static readonly List<SpiderEnemy> all = new List<SpiderEnemy>();
 
@@ -297,7 +298,7 @@ public class SpiderEnemy : NetworkBehaviour, IEnemyGoal
                 if (mode == Mode.Guard && scavengeTimer <= 0f && ItemNet.Instance != null)
                 {
                     scavengeTimer = Random.Range(40f, 70f);
-                    targetItem = ItemNet.Instance.ServerFindLooseLoot(den, 45f);
+                    targetItem = ItemNet.Instance.ServerFindLooseLoot(den, LeashRadius - 5f);
                     if (targetItem != null && !InDen(targetItem.transform.position))
                     {
                         mode = Mode.Scavenge;
@@ -310,7 +311,7 @@ public class SpiderEnemy : NetworkBehaviour, IEnemyGoal
                 if (mode == Mode.Guard && roamTimer <= 0f)
                 {
                     roamTimer = Random.Range(20f, 40f);
-                    if (EnemyRoam.TryPick(den, 25f, out roamPoint))
+                    if (EnemyRoam.TryPick(den, 12f, out roamPoint, LeashRadius - 5f) && Vector3.Distance(roamPoint, den) < LeashRadius)
                     {
                         mode = Mode.Roam;
                         timer = 35f;
@@ -409,7 +410,7 @@ public class SpiderEnemy : NetworkBehaviour, IEnemyGoal
 
                 return false;
             case Mode.Rush:
-                if (victim == null || victimCarry == null || !Stealth.Visible(victim) || victimCarry.IsTethered || timer <= 0f)
+                if (victim == null || victimCarry == null || !Stealth.Visible(victim) || victimCarry.IsTethered || timer <= 0f || Vector3.Distance(transform.position, den) > LeashRadius)
                 {
                     victim = null;
                     mode = Mode.Return;
@@ -434,6 +435,7 @@ public class SpiderEnemy : NetworkBehaviour, IEnemyGoal
                     victim = null;
                     victimCarry = null;
                     mode = Mode.Return;
+                    kidnapCooldown = 15f;
                     return false;
                 }
 

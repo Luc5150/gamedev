@@ -18,7 +18,7 @@ public static class EnemyRoam
         points.Add(point);
     }
 
-    public static bool TryPick(Vector3 from, float minDistance, out Vector3 point)
+    public static bool TryPick(Vector3 from, float minDistance, out Vector3 point, float maxDistance = float.MaxValue)
     {
         point = from;
         if (points.Count == 0)
@@ -31,7 +31,7 @@ public static class EnemyRoam
             Vector3 candidate = points[Random.Range(0, points.Count)];
             Vector3 offset = candidate - from;
             offset.y = 0f;
-            if (offset.magnitude < minDistance && attempt < 7)
+            if ((offset.magnitude < minDistance || offset.magnitude > maxDistance) && attempt < 7)
             {
                 continue;
             }

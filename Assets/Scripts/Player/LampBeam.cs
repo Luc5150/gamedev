@@ -96,6 +96,7 @@ public class LampBeam : MonoBehaviour
         bool inRun = FacilityGenerator.Instance != null && FacilityGenerator.Instance.HasGenerated;
         bool seen = gear == null || !gear.IsOwner || gear.ThirdPerson;
         beam.enabled = on && inRun && seen;
+        beam.shadowCastingMode = ShadowCastingMode.Off;
     }
 
     private void OnDestroy()

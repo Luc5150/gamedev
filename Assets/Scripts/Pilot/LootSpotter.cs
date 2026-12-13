@@ -3,7 +3,7 @@ using UnityEngine;
 public class LootSpotter : MonoBehaviour
 {
     private const float CheckInterval = 0.1f;
-    private const float Reach = 16f;
+    private const float Reach = 28f;
     private const float Dwell = 0.3f;
     private const float Cooldown = 6f;
 

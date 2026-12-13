@@ -449,7 +449,7 @@ public class MechBody : NetworkBehaviour
         if (body != null && !body.isKinematic)
         {
             Vector3 push = new Vector3(hit.moveDirection.x, 0f, hit.moveDirection.z) * Mathf.Max(1.5f, velocity.magnitude);
-            body.AddForceAtPosition(push * 0.6f, hit.point, ForceMode.VelocityChange);
+            body.AddForceAtPosition(push * 0.6f * CarryFeel.PushScale(body.mass), hit.point, ForceMode.VelocityChange);
             return;
         }
 

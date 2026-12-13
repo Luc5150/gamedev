@@ -76,6 +76,16 @@ public class PlayerMelee : NetworkBehaviour
             if (weaponPivot != null)
             {
                 Prims.SetLayers(weaponPivot, Prims.ViewLayer);
+                weaponPivot.localPosition = new Vector3(0.55f, -0.5f, 0.5f);
+                restAngles = new Vector3(-30f, 12f, 0f);
+            }
+
+            for (int i = 0; tierVisuals != null && i < tierVisuals.Length; i++)
+            {
+                if (tierVisuals[i] != null)
+                {
+                    tierVisuals[i].transform.localScale = Vector3.one * (i == 0 ? 0.55f : 0.5f);
+                }
             }
         }
     }

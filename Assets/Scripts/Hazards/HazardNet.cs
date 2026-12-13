@@ -899,6 +899,21 @@ public class HazardNet : NetworkBehaviour
         SpawnRivetGunRpc(spot, Quaternion.LookRotation(-forward));
     }
 
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void DevSummonRpc(byte kind, RpcParams rpcParams = default)
+    {
+        PlayerCarry carry = ItemNet.CarryOf(rpcParams.Receive.SenderClientId);
+        if (carry == null || FacilityGenerator.Instance == null)
+        {
+            return;
+        }
+
+        Vector3 forward = carry.transform.forward;
+        forward.y = 0f;
+        forward = forward.sqrMagnitude > 0.01f ? forward.normalized : Vector3.forward;
+        FacilityGenerator.Instance.SpawnDevMonster((MonsterKind)kind, carry.transform.position + forward * 10f, Quaternion.LookRotation(-forward));
+    }
+
     [Rpc(SendTo.Everyone)]
     private void SpawnRivetGunRpc(Vector3 at, Quaternion facing)
     {
