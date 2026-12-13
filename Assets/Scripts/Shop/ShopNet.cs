@@ -74,6 +74,7 @@ public partial class ShopNet : NetworkBehaviour
             credits.Value = PlayerPrefs.GetInt(CreditsKey, 0);
             freeUpgrades.Value = PlayerPrefs.GetInt(TokensKey, 0);
             trainUpgrades.Value = PlayerPrefs.GetInt(TrainKey, 0);
+            locoParts.Value = Mathf.Clamp(PlayerPrefs.GetInt(LocoPartsKey, 0), 0, TeamTrain.LocoPartsNeeded);
             NetworkManager.OnClientConnectedCallback += OnClientConnected;
         }
     }
@@ -173,6 +174,7 @@ public partial class ShopNet : NetworkBehaviour
         PlayerPrefs.SetInt(CreditsKey, credits.Value);
         PlayerPrefs.SetInt(TokensKey, freeUpgrades.Value);
         PlayerPrefs.SetInt(TrainKey, trainUpgrades.Value);
+        PlayerPrefs.SetInt(LocoPartsKey, locoParts.Value);
         PlayerPrefs.Save();
     }
 

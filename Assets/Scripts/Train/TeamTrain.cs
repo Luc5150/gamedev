@@ -106,7 +106,8 @@ public partial class TeamTrain : MonoBehaviour
     public int StowedOre => stowedOre;
     public int TotalOre { get => totalOre; set { totalOre = value; } }
     public Transform CargoCar => cars[CargoIndex];
-    public bool Running => TrainNet.Instance != null && TrainNet.Instance.IsSpawned ? TrainNet.Instance.Running : localRunning;
+    public bool Running => DriveOn || (handcar && PumpSpeed > PumpMoving);
+    private bool DriveOn => TrainNet.Instance != null && TrainNet.Instance.IsSpawned ? TrainNet.Instance.Running : localRunning;
     public int Direction => TrainNet.Instance != null && TrainNet.Instance.IsSpawned ? TrainNet.Instance.Direction : localDirection;
     private float TopSpeed => TrainNet.Instance != null && TrainNet.Instance.IsSpawned ? TrainNet.Instance.TopSpeed : TrainSettings.TopSpeed;
     private float Acceleration => Mathf.Max(0.05f, TrainNet.Instance != null && TrainNet.Instance.IsSpawned ? TrainNet.Instance.Acceleration : TrainSettings.Acceleration);
@@ -145,6 +146,7 @@ public partial class TeamTrain : MonoBehaviour
         if (TrainNet.Instance != null)
         {
             TrainNet.Instance.ServerResetForRun();
+            TrainNet.Instance.ServerSetHandcar(train.handcar);
         }
 
         return train;
@@ -172,6 +174,7 @@ public partial class TeamTrain : MonoBehaviour
     {
         layout = cavern;
         track = rail;
+        handcar = Networked && !Net.IsServer ? TrainNet.Instance.Handcar : DecideHandcar();
         SetupRoutes(known);
         position = minPosition;
         speed = 0f;
@@ -188,8 +191,8 @@ public partial class TeamTrain : MonoBehaviour
 
     private Transform BuildCar(int index)
     {
-        string[] names = { "CargoCar", "PassengerCar", "Locomotive" };
-        Color[] colors = { CargoColor, PassengerColor, LocoColor };
+        string[] names = { "CargoCar", "PassengerCar", handcar ? "Handcar" : "Locomotive" };
+        Color[] colors = { CargoColor, PassengerColor, handcar ? HandcarColor : LocoColor };
         GameObject car = new GameObject(names[index]);
         car.transform.SetParent(transform, false);
         Rigidbody body = car.AddComponent<Rigidbody>();
@@ -234,6 +237,10 @@ public partial class TeamTrain : MonoBehaviour
         {
             BuildPassenger(t, trim);
         }
+        else if (handcar)
+        {
+            BuildHandcar(t, paint, trim);
+        }
         else
         {
             BuildLoco(t, paint, trim);
@@ -258,6 +265,7 @@ public partial class TeamTrain : MonoBehaviour
 
         Part(t, "BayWall", new Vector3(0f, (wallBottom + wallTop) * 0.5f, BayFront + 0.075f), new Vector3(CarWidth - 0.3f, wallHeight, 0.15f), paint, true);
         Part(t, "BaySign", new Vector3(0f, wallTop + 0.18f, BayFront + 0.075f), new Vector3(1.6f, 0.3f, 0.06f), ElementalPuzzles.Tinted(new Color(0.95f, 0.75f, 0.15f), "Train_GateStripe"), false);
+        BuildGravityFloor(t, wallTop, bayLength);
 
         rampPivot = new GameObject("RampHinge").transform;
         rampPivot.SetParent(t, false);
@@ -445,6 +453,12 @@ public partial class TeamTrain : MonoBehaviour
                 stowedMass = ItemNet.Instance.CargoMass(out stowedOre);
             }
         }
+        if (IsAuthority && ItemNet.Instance != null)
+        {
+            ItemNet.Instance.ServerGravityFloor(deltaTime);
+        }
+
+        UpdateHandcar(deltaTime);
         AnimateParts(deltaTime);
         AnimateBarriers(deltaTime);
         AnimateBufferStop(deltaTime);
@@ -537,11 +551,14 @@ public partial class TeamTrain : MonoBehaviour
     private void Simulate(float deltaTime)
     {
         int direction = Direction;
-        bool running = Running && !EventHoldsTrain();
-        bool plunging = running && OnPlunge(direction);
-        bool throttleFast = FastThrottle;
-        float cruise = TopSpeed * (throttleFast ? FastFactor : 1f);
-        bool fast = plunging || Mathf.Abs(speed) > cruise + 0.1f;
+        bool drive = Running;
+        bool chute = OnPlunge(direction) && (drive || (handcar && Mathf.Abs(speed) > 0.3f));
+        bool running = (drive || chute) && !EventHoldsTrain();
+        bool plunging = running && chute;
+        bool throttleFast = FastThrottle && !handcar;
+        bool pumped = handcar && !DriveOn;
+        float cruise = pumped ? Mathf.Min(PumpSpeed, TopSpeed) : TopSpeed * (throttleFast ? FastFactor : 1f);
+        bool fast = plunging || (!pumped && Mathf.Abs(speed) > cruise + 0.1f);
         float top = Mathf.Min(plunging ? PlungeSpeed : cruise, EventSpeedCap());
         float acceleration = fast ? PlungeAcceleration : Acceleration;
         float target = running ? direction * top : 0f;
@@ -554,6 +571,20 @@ public partial class TeamTrain : MonoBehaviour
         float backLimit = BackwardLimit();
         float brakeLimit = ForwardLimit(true);
         float brakeBackLimit = BackwardLimit(true);
+        if (!plunging)
+        {
+            float hold = PassengerHoldLimit(direction);
+            if (direction > 0)
+            {
+                limit = Mathf.Min(limit, hold);
+                brakeLimit = Mathf.Min(brakeLimit, hold);
+            }
+            else
+            {
+                backLimit = Mathf.Max(backLimit, hold);
+                brakeBackLimit = Mathf.Max(brakeBackLimit, hold);
+            }
+        }
         float remaining = direction > 0 ? brakeLimit - position : position - brakeBackLimit;
         float stopping = speed * speed / (2f * Mathf.Max(acceleration, Acceleration * (throttleFast ? FastBrakeFactor : 1f)));
         if (running && !plunging && speed * direction > 0f && remaining <= stopping + 0.05f)
@@ -586,6 +617,7 @@ public partial class TeamTrain : MonoBehaviour
 
         if (IsAuthority && running && Mathf.Abs(speed) < 0.01f && AtEnd(direction))
         {
+            ServerStopPump();
             if (Networked)
             {
                 TrainNet.Instance.ServerArrived();
@@ -847,6 +879,21 @@ public partial class TeamTrain : MonoBehaviour
             closest = null;
         }
 
+        float pumpDistance = float.MaxValue;
+        int pumpEnd = -1;
+        if (handcar && !GuideConsole.IsOpen)
+        {
+            pumpEnd = NearestPumpEnd(local.transform.position, out pumpDistance);
+        }
+
+        if (pumpEnd >= 0 && pumpDistance < closestDistance && pumpDistance < GuideConsole.PlayerDistance)
+        {
+            closest = null;
+            LeverDistance = Mathf.Min(LeverDistance, pumpDistance);
+            HandlePump(local, input, carry, pumpEnd);
+            return;
+        }
+
         bool running = Running;
         int direction = Direction;
         foreach (Lever lever in levers)
@@ -857,7 +904,7 @@ public partial class TeamTrain : MonoBehaviour
             {
                 if (lever.Throttle)
                 {
-                    text = FastThrottle ? "SPEED: FAST (cargo may fly out!)   Normal speed [E]" : "SPEED: NORMAL   Go fast [E]";
+                    text = FastThrottle ? "SPEED: FAST (cargo piled above the walls may fly out!)   Normal speed [E]" : "SPEED: NORMAL   Go fast [E]";
                     color = FastThrottle ? new Color(1f, 0.45f, 0.3f) : new Color(1f, 0.8f, 0.35f);
                 }
                 else if (lever.RouteSwitch)
@@ -877,9 +924,14 @@ public partial class TeamTrain : MonoBehaviour
                     text = eventText;
                     color = new Color(1f, 0.6f, 0.3f);
                 }
+                else if (PassengerHoldActive())
+                {
+                    text = "STOPPING FOR A PASSENGER";
+                    color = new Color(1f, 0.8f, 0.35f);
+                }
                 else if (running)
                 {
-                    text = "STOP TRAIN [E]";
+                    text = handcar ? "BRAKE [E]" : "STOP TRAIN [E]";
                     color = StopColor;
                 }
                 else if (AtEnd(direction))
@@ -907,6 +959,11 @@ public partial class TeamTrain : MonoBehaviour
                     }
 
                     color = new Color(1f, 0.8f, 0.35f);
+                }
+                else if (handcar)
+                {
+                    text = "PUMP THE HANDLE TO MOVE";
+                    color = GoColor;
                 }
                 else
                 {
@@ -937,6 +994,10 @@ public partial class TeamTrain : MonoBehaviour
             {
                 RequestFlip();
             }
+            else if (handcar)
+            {
+                RequestBrake();
+            }
             else
             {
                 RequestToggle();
@@ -960,6 +1021,7 @@ public partial class TeamTrain : MonoBehaviour
         if (!Net.IsActive && !localRunning && Mathf.Abs(speed) < 0.05f)
         {
             localDirection = -localDirection;
+            pumpSpeed = 0f;
         }
     }
 
@@ -1096,7 +1158,7 @@ public partial class TeamTrain : MonoBehaviour
         if (noiseTimer <= 0f)
         {
             noiseTimer = 1f;
-            Stealth.MakeNoise(cars[LocoCar].position, 14f);
+            Stealth.MakeNoise(cars[LocoCar].position, handcar ? 9f : 14f);
         }
     }
 

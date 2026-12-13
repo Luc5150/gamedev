@@ -110,6 +110,26 @@ public static class DevScreen
             DevSettings.TrainEventMode = (DevSettings.TrainEventMode + 1) % eventNames.Length;
         }
 
+        string[] driveNames = { "Train: handcar until " + TeamTrain.LocoPartsNeeded + " parts, then locomotive", "Train: always the pump handcar", "Train: always the locomotive" };
+        if (GUILayout.Button(driveNames[DevSettings.TrainDriveMode] + " (host, next level)"))
+        {
+            DevSettings.TrainDriveMode = (DevSettings.TrainDriveMode + 1) % driveNames.Length;
+        }
+
+        if (ShopNet.Instance != null)
+        {
+            GUILayout.Label("Locomotive parts: " + ShopNet.Instance.LocoParts + " / " + TeamTrain.LocoPartsNeeded);
+            if (GUILayout.Button("Give one locomotive part (host)"))
+            {
+                ShopNet.Instance.DevSetLocoPartsRpc(ShopNet.Instance.LocoParts + 1);
+            }
+
+            if (GUILayout.Button("Reset locomotive parts to 0 (host)"))
+            {
+                ShopNet.Instance.DevSetLocoPartsRpc(0);
+            }
+        }
+
         if (GUILayout.Button("Run collision audit (train path + stuck loot, this level)"))
         {
             CollisionAudit.Run();

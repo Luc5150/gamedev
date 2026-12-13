@@ -7,6 +7,38 @@ public partial class ItemNet
     private const float CargoGrip = 2f;
     private const float HopThreshold = 1.4f;
     private const float MaxCargoAccel = 14f;
+    private const float HeldCrashShare = 0.15f;
+    private const float GravityFloorPull = 9.81f;
+    private const float GravityFloorDamping = 2.5f;
+
+    public void ServerGravityFloor(float deltaTime)
+    {
+        TeamTrain train = TeamTrain.Current;
+        if (!Authority || train == null || train.CargoCar == null)
+        {
+            return;
+        }
+
+        Vector3 up = train.CargoCar.up;
+        float damp = Mathf.Exp(-GravityFloorDamping * deltaTime);
+        foreach (LootItem item in items.Values)
+        {
+            if (item == null || !item.InCargo || item.IsHeld || item.Stowed || item.Body.isKinematic)
+            {
+                continue;
+            }
+
+            if (!train.InGravityField(item.Body.worldCenterOfMass))
+            {
+                continue;
+            }
+
+            Vector3 velocity = item.Body.linearVelocity;
+            Vector3 vertical = Vector3.Project(velocity, up);
+            item.Body.linearVelocity = (velocity - vertical) * damp + vertical - up * GravityFloorPull * deltaTime;
+            item.Body.angularVelocity *= damp;
+        }
+    }
 
     public int ServerSpillCargo(Vector3 acceleration, float deltaTime, float trainSpeed, float rattleSpeed)
     {
@@ -26,9 +58,15 @@ public partial class ItemNet
 
         int moved = 0;
         Vector3 push = strength > 0.001f ? -flat / strength : Vector3.zero;
+        TeamTrain train = TeamTrain.Current;
         foreach (LootItem item in items.Values)
         {
             if (item == null || !item.InCargo || item.IsHeld || item.Stowed || item.Body.isKinematic)
+            {
+                continue;
+            }
+
+            if (train != null && train.InGravityField(item.Body.worldCenterOfMass))
             {
                 continue;
             }
@@ -73,10 +111,18 @@ public partial class ItemNet
             return;
         }
 
+        TeamTrain train = TeamTrain.Current;
         foreach (LootItem item in items.Values)
         {
             if (item == null || !item.InCargo || item.IsHeld || item.Stowed || item.Body.isKinematic)
             {
+                continue;
+            }
+
+            if (train != null && train.InGravityField(item.Body.worldCenterOfMass))
+            {
+                item.Body.linearVelocity += velocityChange * HeldCrashShare;
+                item.Body.WakeUp();
                 continue;
             }
 

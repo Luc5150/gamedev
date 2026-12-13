@@ -11,6 +11,8 @@ public partial class TeamTrain
     private const float PlungeAcceleration = 9f;
     private const int MaxSeats = 6;
     private const int VipBonus = 20;
+    private const float PassengerDwellSeconds = 1.5f;
+    private const float PassengerGiveUpSeconds = 8f;
 
     private static readonly Color TicketPaper = new Color(0.96f, 0.9f, 0.74f);
     private static readonly Color TicketStub = new Color(0.86f, 0.74f, 0.52f);
@@ -39,6 +41,10 @@ public partial class TeamTrain
         public Vector3 Spot;
         public Transform Figure;
         public bool Boarded;
+        public float S;
+        public float BoardedAt = -100f;
+        public float HeldFor;
+        public bool Skipped;
     }
 
     private TrainTrack mainTrack;
@@ -427,7 +433,7 @@ public partial class TeamTrain
             GameObject deck = Part(transform, "PassengerPlatform", new Vector3(spot.x, (deckTop + deckBottom) * 0.5f, spot.z), new Vector3(2.2f, deckTop - deckBottom, 7f), platform, true);
             deck.transform.rotation = Quaternion.LookRotation(new Vector3(mainTrack.TangentAt(s).x, 0f, mainTrack.TangentAt(s).z));
             ApplyLayers(deck.transform, FacilityGenerator.CaveLightLayer);
-            Passenger passenger = new Passenger { Spot = spot + Vector3.up * 0.6f };
+            Passenger passenger = new Passenger { Spot = spot + Vector3.up * 0.6f, S = s };
             passenger.Figure = BuildPassengerFigure(transform, seed + i * 17);
             passenger.Figure.position = passenger.Spot;
             passenger.Figure.rotation = Quaternion.LookRotation(-right);
@@ -668,36 +674,115 @@ public partial class TeamTrain
 
     private void BuildNet()
     {
-        Material rope = ElementalPuzzles.Tinted(new Color(0.85f, 0.78f, 0.55f), "Train_Net");
         for (int c = 0; c < CarCount; c++)
         {
-            Transform car = cars[c];
-            float half = CarLength * 0.5f;
-            float height = c == LocoCar ? 3.7f : FloorTop + 1.9f;
-            for (int i = 0; i < 5; i++)
-            {
-                float x = -CarWidth * 0.5f + CarWidth * i / 4f;
-                float y = height - Mathf.Abs(x) * 0.35f;
-                netPieces.Add(Part(car, "NetRope", new Vector3(x, y, 0f), new Vector3(0.05f, 0.05f, CarLength + 0.2f), rope, false));
-            }
-
-            for (float z = -half + 0.3f; z <= half - 0.2f; z += 0.9f)
-            {
-                GameObject cross = Part(car, "NetRope", new Vector3(0f, height - 0.25f, z), new Vector3(CarWidth + 0.2f, 0.05f, 0.05f), rope, false);
-                netPieces.Add(cross);
-            }
-
-            foreach (float side in new[] { -1f, 1f })
-            {
-                netPieces.Add(Part(car, "NetSide", new Vector3(side * (CarWidth * 0.5f + 0.05f), (FloorTop + height) * 0.5f, 0f), new Vector3(0.04f, height - FloorTop, CarLength), rope, false));
-            }
+            BuildNetFor(c);
         }
+    }
 
-        foreach (GameObject piece in netPieces)
+    private void BuildNetFor(int c)
+    {
+        Material rope = ElementalPuzzles.Tinted(new Color(0.85f, 0.78f, 0.55f), "Train_Net");
+        int first = netPieces.Count;
+        Transform car = cars[c];
+        float half = CarLength * 0.5f;
+        float height = c == LocoCar ? (handcar ? FloorTop + 2.4f : 3.7f) : FloorTop + 1.9f;
+        for (int i = 0; i < 5; i++)
         {
-            piece.GetComponent<Renderer>().renderingLayerMask = FacilityGenerator.CaveLightLayer;
-            piece.SetActive(false);
+            float x = -CarWidth * 0.5f + CarWidth * i / 4f;
+            float y = height - Mathf.Abs(x) * 0.35f;
+            netPieces.Add(Part(car, "NetRope", new Vector3(x, y, 0f), new Vector3(0.05f, 0.05f, CarLength + 0.2f), rope, false));
         }
+
+        for (float z = -half + 0.3f; z <= half - 0.2f; z += 0.9f)
+        {
+            GameObject cross = Part(car, "NetRope", new Vector3(0f, height - 0.25f, z), new Vector3(CarWidth + 0.2f, 0.05f, 0.05f), rope, false);
+            netPieces.Add(cross);
+        }
+
+        foreach (float side in new[] { -1f, 1f })
+        {
+            netPieces.Add(Part(car, "NetSide", new Vector3(side * (CarWidth * 0.5f + 0.05f), (FloorTop + height) * 0.5f, 0f), new Vector3(0.04f, height - FloorTop, CarLength), rope, false));
+        }
+
+        for (int i = first; i < netPieces.Count; i++)
+        {
+            netPieces[i].GetComponent<Renderer>().renderingLayerMask = FacilityGenerator.CaveLightLayer;
+            netPieces[i].SetActive(netShown);
+        }
+    }
+
+    private bool HoldsFor(Passenger passenger)
+    {
+        if (passenger.Skipped)
+        {
+            return false;
+        }
+
+        return !passenger.Boarded || Time.time - passenger.BoardedAt < PassengerDwellSeconds;
+    }
+
+    private static float RawPassengerStop(Passenger passenger)
+    {
+        return passenger.S - (CarLength + CarGap) - CarLength * 0.5f;
+    }
+
+    private float PassengerStopPosition(Passenger passenger)
+    {
+        return Mathf.Clamp(RawPassengerStop(passenger), minPosition, maxPosition);
+    }
+
+    private float PassengerHoldLimit(int direction)
+    {
+        float limit = direction > 0 ? float.MaxValue : float.MinValue;
+        if (activeRoute != 0)
+        {
+            return limit;
+        }
+
+        foreach (Passenger passenger in passengers)
+        {
+            if (!HoldsFor(passenger))
+            {
+                continue;
+            }
+
+            float raw = RawPassengerStop(passenger);
+            if (raw < minPosition || raw > maxPosition)
+            {
+                continue;
+            }
+
+            float stop = PassengerStopPosition(passenger);
+            if (direction > 0 && position <= stop + 0.5f)
+            {
+                limit = Mathf.Min(limit, stop);
+            }
+            else if (direction < 0 && position >= stop - 0.5f)
+            {
+                limit = Mathf.Max(limit, stop);
+            }
+        }
+
+        return limit;
+    }
+
+    private bool PassengerHoldActive()
+    {
+        if (activeRoute != 0 || Mathf.Abs(speed) > 0.05f)
+        {
+            return false;
+        }
+
+        foreach (Passenger passenger in passengers)
+        {
+            if (HoldsFor(passenger) && Mathf.Abs(position - PassengerStopPosition(passenger)) < 0.6f)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void UpdateStops(float deltaTime)
@@ -729,8 +814,16 @@ public partial class TeamTrain
                 passenger.Figure.gameObject.SetActive(!boarded);
                 if (boarded)
                 {
+                    passenger.BoardedAt = Time.time;
                     SynthSounds.PlayAt("chirp", passenger.Spot + Vector3.up, 0.8f, 1f, 30f);
                 }
+            }
+
+            bool waiting = !boarded && !passenger.Skipped && activeRoute == 0 && Mathf.Abs(speed) < 0.05f && Mathf.Abs(position - PassengerStopPosition(passenger)) < 0.6f;
+            passenger.HeldFor = waiting ? passenger.HeldFor + deltaTime : 0f;
+            if (passenger.HeldFor > PassengerGiveUpSeconds)
+            {
+                passenger.Skipped = true;
             }
 
             if (!boarded)
@@ -839,6 +932,8 @@ public partial class TeamTrain
             ItemNet.Instance.ServerSellCargo();
         }
 
+        ServerAwardTrainPart();
+
         if (Networked)
         {
             TrainNet.Instance.ServerOpenStation(Mathf.RoundToInt(stowedMass), earned);
@@ -878,7 +973,7 @@ public partial class TeamTrain
 
     private void TryNet()
     {
-        if (NetOn || !Running || !OnPlunge(Direction))
+        if (NetOn || !(Running || Mathf.Abs(speed) > 0.3f) || !OnPlunge(Direction))
         {
             return;
         }
