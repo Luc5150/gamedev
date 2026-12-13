@@ -22,7 +22,7 @@ public class ScreenPrompt : MonoBehaviour
             instance = holder.AddComponent<ScreenPrompt>();
         }
 
-        text = message;
+        text = PadPrompts.Translate(message);
         color = tint;
         shownFrame = Time.frameCount;
     }

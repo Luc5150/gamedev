@@ -10,6 +10,7 @@ public partial class TeamTrain
     public const int UpgradeBunting = 8;
     public const int UpgradeDuck = 16;
     public const int UpgradePlant = 32;
+    public const int UpgradeLamp = 64;
 
     private const float HornRange = 30f;
     private int builtUpgrades = -1;
@@ -70,7 +71,7 @@ public partial class TeamTrain
             return;
         }
 
-        Vector3 at = cars[LocoCar].TransformPoint(new Vector3(0f, FloorTop + 2.6f, CarLength * 0.5f));
+        Vector3 at = cars[LocoCar].TransformPoint(new Vector3(0f, FloorTop + (handcar ? 1.2f : 2.6f), CarLength * 0.5f));
         SynthSounds.PlayAt("trainhorn", at, 1f, 1f, 120f);
     }
 
@@ -118,15 +119,23 @@ public partial class TeamTrain
         {
             Material brass = RuntimeMaterials.Lit(new Color(0.85f, 0.68f, 0.25f), "Train_Horn");
             GameObject horn = Group(loco, "Horn");
-            Prims.Tube(horn.transform, "HornPipeL", new Vector3(-0.35f, FloorTop + 2.55f, half - 0.6f), new Vector3(0.22f, 0.35f, 0.22f), brass);
-            Prims.Tube(horn.transform, "HornPipeR", new Vector3(0.35f, FloorTop + 2.6f, half - 0.6f), new Vector3(0.18f, 0.45f, 0.18f), brass);
+            if (handcar)
+            {
+                Prims.Tube(horn.transform, "HornPipeL", new Vector3(-1.35f, FloorTop + 0.35f, half - 0.25f), new Vector3(0.2f, 0.35f, 0.2f), brass);
+                Prims.Tube(horn.transform, "HornPipeR", new Vector3(1.35f, FloorTop + 0.4f, half - 0.25f), new Vector3(0.16f, 0.4f, 0.16f), brass);
+            }
+            else
+            {
+                Prims.Tube(horn.transform, "HornPipeL", new Vector3(-0.35f, FloorTop + 2.55f, half - 0.6f), new Vector3(0.22f, 0.35f, 0.22f), brass);
+                Prims.Tube(horn.transform, "HornPipeR", new Vector3(0.35f, FloorTop + 2.6f, half - 0.6f), new Vector3(0.18f, 0.45f, 0.18f), brass);
+            }
         }
 
         if ((owned & UpgradeFloodlights) != 0)
         {
             Material lamp = RuntimeMaterials.Glow(new Color(1f, 0.95f, 0.8f), "Train_Flood", 2.5f);
             GameObject lights = Group(loco, "Floodlights");
-            Floodlight(lights.transform, new Vector3(0f, FloorTop + 2.2f, half + 0.05f), Vector3.forward, lamp);
+            Floodlight(lights.transform, new Vector3(0f, FloorTop + (handcar ? 0.75f : 2.2f), half + 0.05f), Vector3.forward, lamp);
             GameObject rear = Group(cargo, "RearFloodlight");
             Floodlight(rear.transform, new Vector3(0f, FloorTop + 1.6f, -half - 0.05f), Vector3.back, lamp);
         }
@@ -152,7 +161,8 @@ public partial class TeamTrain
             {
                 float z = Mathf.Lerp(-half + 0.4f, half - 0.4f, i / 8f);
                 Material flag = RuntimeMaterials.Lit(colors[i % colors.Length], "Train_Flag" + (i % colors.Length));
-                GameObject piece = Part(bunting.transform, "Flag", new Vector3(CarWidth * 0.5f + 0.02f, FloorTop + 2.1f - Mathf.Sin(i / 8f * Mathf.PI) * 0.25f, z), new Vector3(0.02f, 0.3f, 0.3f), flag, false);
+                float flagY = handcar ? FloorTop - 0.2f : FloorTop + 2.1f - Mathf.Sin(i / 8f * Mathf.PI) * 0.25f;
+                GameObject piece = Part(bunting.transform, "Flag", new Vector3(CarWidth * 0.5f + 0.02f, flagY, z), new Vector3(0.02f, 0.3f, 0.3f), flag, false);
                 piece.transform.localRotation = Quaternion.Euler(45f, 0f, 0f);
             }
         }
@@ -162,9 +172,10 @@ public partial class TeamTrain
             Material yellow = RuntimeMaterials.Lit(new Color(1f, 0.85f, 0.15f), "Train_Duck");
             Material beak = RuntimeMaterials.Lit(new Color(1f, 0.5f, 0.1f), "Train_DuckBeak");
             GameObject duck = Group(loco, "RubberDuck");
-            Prims.Ball(duck.transform, "DuckBody", new Vector3(0.8f, FloorTop + 2.75f, half - 1.2f), new Vector3(0.5f, 0.38f, 0.62f), yellow);
-            Prims.Ball(duck.transform, "DuckHead", new Vector3(0.8f, FloorTop + 3.08f, half - 1f), Vector3.one * 0.3f, yellow);
-            Prims.Box(duck.transform, "DuckBeak", new Vector3(0.8f, FloorTop + 3.05f, half - 0.82f), new Vector3(0.14f, 0.06f, 0.14f), beak);
+            Vector3 seat = handcar ? new Vector3(-0.8f, -2.55f, -5.45f) : Vector3.zero;
+            Prims.Ball(duck.transform, "DuckBody", seat + new Vector3(0.8f, FloorTop + 2.75f, half - 1.2f), new Vector3(0.5f, 0.38f, 0.62f), yellow);
+            Prims.Ball(duck.transform, "DuckHead", seat + new Vector3(0.8f, FloorTop + 3.08f, half - 1f), Vector3.one * 0.3f, yellow);
+            Prims.Box(duck.transform, "DuckBeak", seat + new Vector3(0.8f, FloorTop + 3.05f, half - 0.82f), new Vector3(0.14f, 0.06f, 0.14f), beak);
         }
 
         if ((owned & UpgradePlant) != 0)

@@ -56,6 +56,11 @@ public class CarryFeel : MonoBehaviour
 
     public static Vector3 BodyHoldPoint(ItemDef def, float heft)
     {
+        if (def.LowGrip)
+        {
+            return LowGripPoint(new Vector3(0.5f, 1.15f, 0.7f), BodyHoldRotation(def), def);
+        }
+
         if (!TwoHanded(def))
         {
             return new Vector3(0.56f, 1.25f, 0.84f + def.Size * 0.3f);
@@ -67,11 +72,17 @@ public class CarryFeel : MonoBehaviour
         return new Vector3(0f, y, z);
     }
 
+    private static Vector3 LowGripPoint(Vector3 hand, Quaternion rotation, ItemDef def)
+    {
+        Vector3 grip = new Vector3(0.02f, -(def.Size * 0.35f + 0.04f), -0.04f);
+        return hand - rotation * grip;
+    }
+
     public static Vector3 ViewHoldPoint(ItemDef def, float heft)
     {
         if (def.LowGrip)
         {
-            return new Vector3(0.55f, -0.62f, 1.05f);
+            return LowGripPoint(new Vector3(0.5f, -0.6f, 0.6f), ViewHoldRotation(def), def);
         }
 
         if (!TwoHanded(def))
@@ -84,14 +95,14 @@ public class CarryFeel : MonoBehaviour
 
     public static Quaternion BodyHoldRotation(ItemDef def)
     {
-        return def.LowGrip ? Quaternion.Euler(10f, 0f, -35f) : Quaternion.identity;
+        return def.LowGrip ? Quaternion.Euler(30f, 0f, -20f) : Quaternion.identity;
     }
 
     public static Quaternion ViewHoldRotation(ItemDef def)
     {
         if (def.LowGrip)
         {
-            return Quaternion.Euler(20f, -15f, -62f);
+            return Quaternion.Euler(55f, -10f, -20f);
         }
 
         return TwoHanded(def) ? Quaternion.Euler(-4f, 0f, 0f) : Quaternion.Euler(-8f, -15f, 0f);

@@ -315,6 +315,7 @@ public class MainMenuRoom : MonoBehaviour
             GUILayout.Label("JOIN ROOM", title);
             GUILayout.Label("Type a friend's join code, or a local address:", body);
             menu.JoinAddress = GUILayout.TextField(menu.JoinAddress, 40, GUILayout.Height(28f));
+            menu.JoinAddress = JoinCodePad.Draw(menu.JoinAddress, 40);
             if (GUILayout.Button("Join", GUILayout.Height(36f)))
             {
                 menu.StartJoin();

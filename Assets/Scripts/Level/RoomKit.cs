@@ -265,6 +265,97 @@ public partial class CavernLayout
         BuildRoutePoints();
         ConnectDoorways(random);
         SealUnusedDoorways(random);
+        PlanDoorLandings(new System.Random(Seed ^ 0x5A17D00B));
+    }
+
+    public readonly List<CavernTunnel> DoorTunnels = new List<CavernTunnel>();
+    public readonly List<float> DoorAlong = new List<float>();
+
+    private const float DoorLanding = 4.6f;
+    private const float DoorMaxSlope = 0.5f;
+
+    private float ChamberGap(Vector2 point)
+    {
+        float gap = float.MaxValue;
+        foreach (CavernChamber chamber in Chambers)
+        {
+            gap = Mathf.Min(gap, (point - chamber.Center).magnitude - chamber.RadiusAt(point));
+        }
+
+        return gap;
+    }
+
+    private bool DoorPointClear(CavernTunnel tunnel, float s)
+    {
+        Vector2 point = tunnel.PointAt(s);
+        return ChamberGap(point) >= MouthDepth + 1.6f && !InTrainCorridor(point, 5f);
+    }
+
+    private void PlanDoorLandings(System.Random random)
+    {
+        DoorTunnels.Clear();
+        DoorAlong.Clear();
+        List<CavernTunnel> order = new List<CavernTunnel>(Tunnels);
+        Shuffle(order, random);
+        foreach (CavernTunnel tunnel in order)
+        {
+            bool startSide = random.Next(2) == 0;
+            if (tunnel.Rail || tunnel.Rift || tunnel.Cliff || tunnel.Profile != null || tunnel == RavineBypass || tunnel.Width > 6.5f || tunnel.Length < 10f || tunnel.Headroom < CaveDoorLimits.OpeningHeight + 0.5f)
+            {
+                continue;
+            }
+
+            float fromStart = -1f;
+            for (float s = 1f; s < tunnel.Length - 1f; s += 0.5f)
+            {
+                if (DoorPointClear(tunnel, s) && DoorPointClear(tunnel, s + 1.5f))
+                {
+                    fromStart = s + 0.5f;
+                    break;
+                }
+            }
+
+            float fromEnd = -1f;
+            for (float s = tunnel.Length - 1f; s > 1f; s -= 0.5f)
+            {
+                if (DoorPointClear(tunnel, s) && DoorPointClear(tunnel, s - 1.5f))
+                {
+                    fromEnd = s - 0.5f;
+                    break;
+                }
+            }
+
+            float rise = Mathf.Abs(tunnel.FloorTo - tunnel.FloorFrom);
+            bool flat = rise < 0.05f;
+            bool startOk = fromStart > 0f && (flat || (tunnel.RampEnd - Mathf.Max(tunnel.RampStart, fromStart + DoorLanding) > 0.5f && rise / (tunnel.RampEnd - Mathf.Max(tunnel.RampStart, fromStart + DoorLanding)) <= DoorMaxSlope));
+            bool endOk = fromEnd > 0f && (flat || (Mathf.Min(tunnel.RampEnd, fromEnd - DoorLanding) - tunnel.RampStart > 0.5f && rise / (Mathf.Min(tunnel.RampEnd, fromEnd - DoorLanding) - tunnel.RampStart) <= DoorMaxSlope));
+            if (startOk && endOk)
+            {
+                endOk = !startSide;
+                startOk = startSide;
+            }
+
+            if (startOk)
+            {
+                if (!flat)
+                {
+                    tunnel.RampStart = Mathf.Max(tunnel.RampStart, fromStart + DoorLanding);
+                }
+
+                DoorTunnels.Add(tunnel);
+                DoorAlong.Add(fromStart);
+            }
+            else if (endOk)
+            {
+                if (!flat)
+                {
+                    tunnel.RampEnd = Mathf.Min(tunnel.RampEnd, fromEnd - DoorLanding);
+                }
+
+                DoorTunnels.Add(tunnel);
+                DoorAlong.Add(fromEnd);
+            }
+        }
     }
 
     private void LinkStrandedRooms()
@@ -559,13 +650,56 @@ public partial class CavernLayout
             room.Forward = random.Next(4);
         }
 
+        PlaceScaffoldRooms(side, random);
         MergeSideCaves(side, random);
         LinkMaze(side, random);
     }
 
     private static bool CanMerge(KitRoom room)
     {
-        return room != null && !room.IsRoute && room.Template != RoomTemplate.BoulderChase && room.Template != RoomTemplate.AbyssRoom && room.Template != RoomTemplate.Geode && room.Template != RoomTemplate.CrossTunnel;
+        return room != null && !room.IsRoute && room.Template != RoomTemplate.BoulderChase && room.Template != RoomTemplate.AbyssRoom && room.Template != RoomTemplate.Geode && room.Template != RoomTemplate.CrossTunnel && !ScaffoldPlans.IsPlanned(room.Template);
+    }
+
+    private void PlaceScaffoldRooms(List<KitRoom> side, System.Random random)
+    {
+        List<KitRoom> options = new List<KitRoom>();
+        foreach (KitRoom room in side)
+        {
+            if (room.Template != RoomTemplate.BoulderChase && room.Template != RoomTemplate.AbyssRoom && room.Template != RoomTemplate.Geode)
+            {
+                options.Add(room);
+            }
+        }
+
+        Shuffle(options, random);
+        int wanted = Mathf.Min(options.Count, 3 + random.Next(2));
+        int first = random.Next(ScaffoldPlans.All.Length);
+        List<KitRoom> picked = new List<KitRoom>();
+        foreach (KitRoom room in options)
+        {
+            if (picked.Count >= wanted)
+            {
+                break;
+            }
+
+            bool crowded = false;
+            foreach (KitRoom other in picked)
+            {
+                if (Mathf.Abs(other.Column - room.Column) + Mathf.Abs(other.Row - room.Row) < 2)
+                {
+                    crowded = true;
+                    break;
+                }
+            }
+
+            if (crowded)
+            {
+                continue;
+            }
+
+            room.Template = ScaffoldPlans.All[(first + picked.Count) % ScaffoldPlans.All.Length];
+            picked.Add(room);
+        }
     }
 
     private void MergeSideCaves(List<KitRoom> side, System.Random random)
@@ -1028,6 +1162,15 @@ public partial class CavernLayout
                     Bridges.Add(new CavernBridge { Start = new Vector3(bridgeA.x, room.Floor, bridgeA.y), End = new Vector3(bridgeB.x, room.Floor, bridgeB.y), Width = 1.8f });
                 }
                 break;
+            case RoomTemplate.MineWorks:
+                AddPart(room, CavernChamberKind.Mine, CavernShape.Hall, Vector2.zero, 18.5f, 14f, 0f, 9f, Range(random, 17f, 19f), random);
+                break;
+            case RoomTemplate.ScaffoldShaft:
+                AddPart(room, CavernChamberKind.Mine, CavernShape.Hall, Vector2.zero, 15.5f, 15.5f, 0f, 9f, Range(random, 24f, 26f), random);
+                break;
+            case RoomTemplate.MineGallery:
+                AddPart(room, CavernChamberKind.Mine, CavernShape.Hall, Vector2.zero, 19f, 13.5f, 0f, 7.5f, Range(random, 14f, 16f), random);
+                break;
             case RoomTemplate.BoulderChase:
                 AddPart(room, CavernChamberKind.Chase, CavernShape.Hall, new Vector2(1.5f, 0f), 16.5f, 4.5f, 0f, 5f, 7f, random);
                 break;
@@ -1334,6 +1477,11 @@ public partial class CavernLayout
         Vector2 end = DoorAnchor(b, a.Center);
         Vector2 across = new Vector2(-(end - start).y, (end - start).x).normalized;
         float bend = wide ? Range(random, -1f, 1f) : Range(random, -3f, 3f);
+        if (ScaffoldPlans.IsPlanned(a.Template) || ScaffoldPlans.IsPlanned(b.Template))
+        {
+            bend = 0f;
+        }
+
         const int samples = 16;
         float total = 0f;
         for (int i = 0; i <= samples; i++)

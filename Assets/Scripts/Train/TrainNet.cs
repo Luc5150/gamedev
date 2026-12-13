@@ -245,6 +245,12 @@ public partial class TrainNet : NetworkBehaviour
             return;
         }
 
+        if (train.IsHandcar && !running.Value)
+        {
+            train.ServerStopPump();
+            return;
+        }
+
         bool next = !running.Value;
         if (next && (train.AtEnd(direction.Value) || train.EventHoldsTrain()))
         {
@@ -281,6 +287,7 @@ public partial class TrainNet : NetworkBehaviour
         }
 
         direction.Value = -direction.Value;
+        train.ServerStopPump();
     }
 
     [Rpc(SendTo.NotServer, Delivery = RpcDelivery.Unreliable)]

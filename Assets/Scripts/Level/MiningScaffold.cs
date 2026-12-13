@@ -3,10 +3,9 @@ using UnityEngine;
 
 public static class MiningScaffold
 {
-    private const float WalkWidth = 1.8f;
+    private const float WalkWidth = ScaffoldPlans.WalkWidth;
     private const float PlankThickness = 0.2f;
     private const float RailHeight = 1.05f;
-    private const float RampAngle = 27f;
 
     private static readonly List<Vector3> highSpots = new List<Vector3>();
     private static Material plank;
@@ -24,205 +23,184 @@ public static class MiningScaffold
         frame = RuntimeMaterials.Lit(new Color(0.85f, 0.62f, 0.12f), "ScaffoldFrame");
         ladderMaterial = RuntimeMaterials.Lit(new Color(0.3f, 0.3f, 0.32f), "ScaffoldLadder");
 
-        foreach (CavernChamber chamber in layout.Chambers)
+        foreach (KitRoom room in layout.Rooms)
         {
-            if (chamber.OpenSky || chamber.Kind == CavernChamberKind.Geode || chamber.LowGravity)
+            if (!ScaffoldPlans.IsPlanned(room.Template))
             {
                 continue;
             }
 
-            Transform holder = new GameObject("Scaffold_" + chamber.Id).transform;
+            Transform holder = new GameObject("Scaffold_" + room.Template + "_" + room.Column + "_" + room.Row).transform;
             holder.SetParent(root, false);
-            float walkHeight = WallWalk(generator, chamber, random, holder);
-            if (walkHeight > 0f && chamber.Radius >= 12.5f && random.Next(3) != 0)
+            foreach (ScaffoldPiece piece in ScaffoldPlans.For(room.Template))
             {
-                Catwalk(generator, chamber, random, holder, walkHeight);
-            }
+                if (TouchesTrack(generator, room, piece))
+                {
+                    continue;
+                }
 
-            if (random.Next(2) == 0)
-            {
-                Tower(generator, chamber, random, holder);
+                BuildPiece(holder, room, piece);
             }
         }
     }
 
-    private static float Ceiling(CavernChamber chamber, Vector2 point)
+    public static void Footprint(CavernLayout layout, List<Vector2> points)
     {
-        float distance = (point - chamber.Center).magnitude;
-        return chamber.CeilingAt(distance, chamber.RadiusAt(point), CavernLayout.RockTop);
-    }
-
-    private static float WallWalk(FacilityGenerator generator, CavernChamber chamber, System.Random random, Transform holder)
-    {
-        float startAngle = (float)random.NextDouble() * Mathf.PI * 2f;
-        float sweep = Mathf.Lerp(1.4f, 2.4f, (float)random.NextDouble());
-        float lowestCeiling = float.MaxValue;
-        const int probes = 10;
-        for (int i = 0; i <= probes; i++)
+        List<Vector2> local = new List<Vector2>();
+        foreach (KitRoom room in layout.Rooms)
         {
-            float angle = startAngle + sweep * i / probes;
-            Vector2 point = WallPoint(chamber, angle, 0.84f);
-            lowestCeiling = Mathf.Min(lowestCeiling, Ceiling(chamber, point));
-        }
-
-        float height = Mathf.Min(4.2f, lowestCeiling - chamber.Floor - 2.9f);
-        if (height < 2.4f)
-        {
-            return 0f;
-        }
-
-        Vector3 previous = Vector3.zero;
-        bool hasPrevious = false;
-        int segments = Mathf.Max(3, Mathf.CeilToInt(sweep * chamber.Radius * 0.84f / 2f));
-        Vector3 firstPoint = Vector3.zero;
-        Vector3 firstTangent = Vector3.zero;
-        bool placedAny = false;
-        for (int i = 0; i <= segments; i++)
-        {
-            float angle = startAngle + sweep * i / segments;
-            Vector2 flat = WallPoint(chamber, angle, 0.84f);
-            Vector3 point = new Vector3(flat.x, chamber.Floor + height, flat.y);
-            if (generator.InTrainCorridor(flat, 2f))
+            if (!ScaffoldPlans.IsPlanned(room.Template))
             {
-                hasPrevious = false;
                 continue;
             }
 
-            if (hasPrevious)
+            foreach (ScaffoldPiece piece in ScaffoldPlans.For(room.Template))
             {
-                Vector3 inward = new Vector3(chamber.Center.x, point.y, chamber.Center.y) - (point + previous) * 0.5f;
-                Plank(holder, previous, point, inward.normalized, true, false);
-                if (!placedAny)
+                if (piece.Kind == ScaffoldPieceKind.HighSpot)
                 {
-                    firstPoint = previous;
-                    firstTangent = (point - previous).normalized;
+                    continue;
                 }
 
-                placedAny = true;
-                if (i % 2 == 0)
+                local.Clear();
+                ScaffoldPlans.Footprint(piece, local);
+                foreach (Vector2 point in local)
                 {
-                    Post(holder, new Vector3(point.x, chamber.Floor, point.z), height);
+                    points.Add(room.ToWorld(point));
                 }
             }
-
-            previous = point;
-            hasPrevious = true;
-        }
-
-        if (!placedAny)
-        {
-            return 0f;
-        }
-
-        Vector3 toCenter = new Vector3(chamber.Center.x - firstPoint.x, 0f, chamber.Center.y - firstPoint.z).normalized;
-        Vector3 rampOut = (toCenter - firstTangent * 0.6f).normalized;
-        if (!RampHitsTrack(generator, firstPoint, rampOut, height))
-        {
-            Ramp(holder, firstPoint, rampOut, height);
-        }
-        else if (!RampHitsTrack(generator, firstPoint, -firstTangent, height))
-        {
-            Ramp(holder, firstPoint, -firstTangent, height);
-        }
-        else
-        {
-            Vector3 ladderTop = firstPoint + toCenter * (WalkWidth * 0.5f + 0.15f);
-            if (!generator.InTrainCorridor(new Vector2(ladderTop.x, ladderTop.z), 1.5f))
-            {
-                Ladder(holder, ladderTop, -toCenter, height, chamber.Floor);
-            }
-        }
-        Vector3 spot = previous + Vector3.up * 0.4f;
-        highSpots.Add(spot);
-        return height;
-    }
-
-    private static void Catwalk(FacilityGenerator generator, CavernChamber chamber, System.Random random, Transform holder, float height)
-    {
-        float angle = (float)random.NextDouble() * Mathf.PI;
-        Vector2 a = WallPoint(chamber, angle, 0.8f);
-        Vector2 b = WallPoint(chamber, angle + Mathf.PI, 0.8f);
-        float middleCeiling = Ceiling(chamber, chamber.Center);
-        float bridgeHeight = Mathf.Min(height + 1.5f, middleCeiling - chamber.Floor - 3f);
-        bridgeHeight = Mathf.Max(bridgeHeight, height);
-        if (generator.InTrainCorridor(a, 2f) || generator.InTrainCorridor(b, 2f))
-        {
-            return;
-        }
-
-        for (int i = 0; i <= 16; i++)
-        {
-            Vector2 point = Vector2.Lerp(a, b, i / 16f);
-            if (generator.TrainFloorNear(point, 1.5f, out float trackFloor) && chamber.Floor + bridgeHeight < trackFloor + 5.2f)
-            {
-                return;
-            }
-
-            if (Ceiling(chamber, point) - chamber.Floor - bridgeHeight < 2.8f)
-            {
-                return;
-            }
-        }
-
-        Vector3 start = new Vector3(a.x, chamber.Floor + bridgeHeight, a.y);
-        Vector3 end = new Vector3(b.x, chamber.Floor + bridgeHeight, b.y);
-        Plank(holder, start, end, Vector3.zero, true, true);
-        Vector3 middle = (start + end) * 0.5f;
-        highSpots.Add(middle + Vector3.up * 0.4f);
-        for (int side = 0; side < 2; side++)
-        {
-            Vector3 end2 = side == 0 ? start : end;
-            Vector3 toCenter = (middle - end2).normalized;
-            Post(holder, new Vector3(end2.x, chamber.Floor, end2.z), bridgeHeight);
-            Ladder(holder, end2 - toCenter * 0.2f, toCenter, bridgeHeight, chamber.Floor);
         }
     }
 
-    private static void Tower(FacilityGenerator generator, CavernChamber chamber, System.Random random, Transform holder)
+    private static bool TouchesTrack(FacilityGenerator generator, KitRoom room, ScaffoldPiece piece)
     {
-        float angle = (float)random.NextDouble() * Mathf.PI * 2f;
-        Vector2 flat = chamber.Center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * chamber.InnerRadius * 0.55f;
-        if (generator.InTrainCorridor(flat, 3f))
+        List<Vector2> local = new List<Vector2>();
+        ScaffoldPlans.Footprint(piece, local);
+        foreach (Vector2 point in local)
         {
-            return;
+            if (generator.InTrainCorridor(room.ToWorld(point), 1.5f))
+            {
+                return true;
+            }
         }
 
-        float height = Mathf.Min(5.5f, Ceiling(chamber, flat) - chamber.Floor - 3f);
-        if (height < 2.5f)
-        {
-            return;
-        }
+        return false;
+    }
 
-        Vector3 basePoint = new Vector3(flat.x, chamber.Floor, flat.y);
-        const float half = 1.3f;
+    private static Vector3 World(KitRoom room, Vector3 local)
+    {
+        Vector2 flat = room.ToWorld(new Vector2(local.x, local.z));
+        return new Vector3(flat.x, room.Floor + local.y, flat.y);
+    }
+
+    private static Vector3 WorldDirection(KitRoom room, float x, float z)
+    {
+        Vector2 flat = CavernLayout.Turn(new Vector2(x, z), room.Forward);
+        return new Vector3(flat.x, 0f, flat.y);
+    }
+
+    private static void BuildPiece(Transform holder, KitRoom room, ScaffoldPiece piece)
+    {
+        switch (piece.Kind)
+        {
+            case ScaffoldPieceKind.Walk:
+                Plank(holder, World(room, piece.A), World(room, piece.B));
+                break;
+            case ScaffoldPieceKind.Stair:
+                Stair(holder, World(room, piece.A), World(room, piece.B));
+                break;
+            case ScaffoldPieceKind.Deck:
+                Deck(holder, room, piece);
+                break;
+            case ScaffoldPieceKind.Ladder:
+                Vector3 bottom = World(room, piece.A);
+                Ladder(holder, bottom, WorldDirection(room, piece.B.x, piece.B.z), piece.B.y - piece.A.y);
+                break;
+            case ScaffoldPieceKind.Rail:
+                Rail(holder, World(room, piece.A), World(room, piece.B));
+                break;
+            case ScaffoldPieceKind.Post:
+                Vector3 top = World(room, piece.A);
+                Post(holder, new Vector3(top.x, room.Floor, top.z), piece.A.y);
+                break;
+            case ScaffoldPieceKind.HighSpot:
+                highSpots.Add(World(room, piece.A) + Vector3.up * 0.4f);
+                break;
+        }
+    }
+
+    private static void Deck(Transform holder, KitRoom room, ScaffoldPiece piece)
+    {
+        Vector3 center = World(room, piece.A);
+        Quaternion facing = Quaternion.LookRotation(WorldDirection(room, 0f, 1f));
+        GameObject deck = Prims.Box(holder, "ScaffoldDeck", Vector3.zero, new Vector3(piece.Size.x, PlankThickness, piece.Size.y), plank, true);
+        deck.transform.SetPositionAndRotation(center - Vector3.up * PlankThickness * 0.5f, facing);
         for (int x = -1; x <= 1; x += 2)
         {
             for (int z = -1; z <= 1; z += 2)
             {
-                Post(holder, basePoint + new Vector3(x * half, 0f, z * half), height);
+                Vector3 corner = World(room, piece.A + new Vector3(x * (piece.Size.x * 0.5f - 0.1f), 0f, z * (piece.Size.y * 0.5f - 0.1f)));
+                Post(holder, new Vector3(corner.x, room.Floor, corner.z), piece.A.y);
             }
         }
+    }
 
-        GameObject deck = Prims.Box(holder, "TowerDeck", Vector3.zero, new Vector3(half * 2f + 0.4f, PlankThickness, half * 2f + 0.4f), plank, true);
-        deck.transform.position = basePoint + Vector3.up * (height - PlankThickness * 0.5f);
-        for (int brace = 1; brace < Mathf.FloorToInt(height / 1.6f) + 1; brace++)
+    private static void Rail(Transform holder, Vector3 from, Vector3 to)
+    {
+        Vector3 along = to - from;
+        float length = along.magnitude;
+        if (length < 0.05f)
         {
-            GameObject ring = Prims.Box(holder, "TowerBrace", Vector3.zero, new Vector3(half * 2f, 0.08f, 0.08f), frame);
-            ring.transform.position = basePoint + new Vector3(0f, brace * 1.6f, half);
+            return;
         }
 
-        Vector3 face = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
-        Ladder(holder, basePoint + face * (half + 0.15f) + Vector3.up * height, -face, height, chamber.Floor);
-        highSpots.Add(basePoint + Vector3.up * (height + 0.4f));
+        Quaternion facing = Quaternion.LookRotation(along / length);
+        Vector3 middle = (from + to) * 0.5f;
+        GameObject rail = Prims.Box(holder, "Railing", Vector3.zero, new Vector3(0.06f, 0.06f, length + 0.06f), frame, true);
+        rail.transform.SetPositionAndRotation(middle + Vector3.up * RailHeight, facing);
+        GameObject mid = Prims.Box(holder, "RailMid", Vector3.zero, new Vector3(0.04f, 0.04f, length), frame);
+        mid.transform.SetPositionAndRotation(middle + Vector3.up * RailHeight * 0.5f, facing);
+        foreach (Vector3 end in new[] { from, to })
+        {
+            GameObject guard = Prims.Box(holder, "RailGuard", Vector3.zero, new Vector3(0.06f, RailHeight, 0.06f), frame, true);
+            guard.transform.position = end + Vector3.up * RailHeight * 0.5f;
+        }
+
+        GameObject blocker = Prims.Box(holder, "RailBlock", Vector3.zero, new Vector3(0.1f, RailHeight, length), null, true);
+        blocker.transform.SetPositionAndRotation(middle + Vector3.up * RailHeight * 0.5f, facing);
+        blocker.GetComponent<Renderer>().enabled = false;
     }
 
-    private static Vector2 WallPoint(CavernChamber chamber, float angle, float fraction)
+    private static void Stair(Transform holder, Vector3 bottom, Vector3 top)
     {
-        float radius = chamber.RadiusAtAngle(angle) * fraction;
-        return chamber.Center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius;
+        Vector3 slope = top - bottom;
+        float length = slope.magnitude;
+        if (length < 0.1f)
+        {
+            return;
+        }
+
+        slope /= length;
+        GameObject ramp = Prims.Box(holder, "ScaffoldStairs", Vector3.zero, new Vector3(WalkWidth, PlankThickness, length + 0.2f), plank, true);
+        ramp.transform.SetPositionAndRotation((top + bottom) * 0.5f - Vector3.up * PlankThickness * 0.5f, Quaternion.LookRotation(slope));
+        int steps = Mathf.FloorToInt(length / 0.45f);
+        for (int i = 1; i < steps; i++)
+        {
+            GameObject step = Prims.Box(holder, "StairStep", Vector3.zero, new Vector3(WalkWidth, 0.06f, 0.08f), frame);
+            step.transform.SetPositionAndRotation(Vector3.Lerp(bottom, top, i / (float)steps), Quaternion.LookRotation(slope));
+        }
+
+        if (top.y - bottom.y > 1f)
+        {
+            Vector3 flat = new Vector3(slope.x, 0f, slope.z).normalized;
+            Vector3 right = Vector3.Cross(Vector3.up, flat);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Post(holder, new Vector3(top.x, bottom.y, top.z) + right * side * (WalkWidth * 0.5f - 0.1f) - flat * 0.1f, top.y - bottom.y);
+            }
+        }
     }
 
-    private static void Plank(Transform holder, Vector3 from, Vector3 to, Vector3 inward, bool rails, bool bothSides)
+    private static void Plank(Transform holder, Vector3 from, Vector3 to)
     {
         Vector3 along = to - from;
         float length = along.magnitude;
@@ -234,28 +212,6 @@ public static class MiningScaffold
         Quaternion facing = Quaternion.LookRotation(along / length);
         GameObject deck = Prims.Box(holder, "Walkway", Vector3.zero, new Vector3(WalkWidth, PlankThickness, length + 0.3f), plank, true);
         deck.transform.SetPositionAndRotation((from + to) * 0.5f - Vector3.up * PlankThickness * 0.5f, facing);
-        if (!rails)
-        {
-            return;
-        }
-
-        Vector3 right = facing * Vector3.right;
-        for (int side = -1; side <= 1; side += 2)
-        {
-            if (!bothSides && Vector3.Dot(right * side, inward) <= 0f)
-            {
-                continue;
-            }
-
-            Vector3 offset = right * side * (WalkWidth * 0.5f - 0.05f);
-            GameObject rail = Prims.Box(holder, "Railing", Vector3.zero, new Vector3(0.06f, 0.06f, length + 0.3f), frame, true);
-            rail.transform.SetPositionAndRotation((from + to) * 0.5f + offset + Vector3.up * RailHeight, facing);
-            GameObject guard = Prims.Box(holder, "RailGuard", Vector3.zero, new Vector3(0.05f, RailHeight, 0.05f), frame, true);
-            guard.transform.position = from + offset + Vector3.up * RailHeight * 0.5f;
-            GameObject collider = Prims.Box(holder, "RailBlock", Vector3.zero, new Vector3(0.1f, RailHeight, length + 0.3f), null, true);
-            collider.transform.SetPositionAndRotation((from + to) * 0.5f + offset + Vector3.up * RailHeight * 0.5f, facing);
-            collider.GetComponent<Renderer>().enabled = false;
-        }
     }
 
     private static void Post(Transform holder, Vector3 bottom, float height)
@@ -264,61 +220,15 @@ public static class MiningScaffold
         post.transform.position = bottom + Vector3.up * (height * 0.5f - PlankThickness);
     }
 
-    private static bool RampHitsTrack(FacilityGenerator generator, Vector3 top, Vector3 outward, float height)
-    {
-        outward.y = 0f;
-        if (outward.sqrMagnitude < 0.01f)
-        {
-            return true;
-        }
-
-        outward.Normalize();
-        float run = height / Mathf.Tan(RampAngle * Mathf.Deg2Rad);
-        for (int i = 0; i <= 8; i++)
-        {
-            Vector3 p = top + outward * (run * i / 8f);
-            if (generator.InTrainCorridor(new Vector2(p.x, p.z), 1.5f))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static void Ramp(Transform holder, Vector3 top, Vector3 outward, float height)
-    {
-        outward.y = 0f;
-        if (outward.sqrMagnitude < 0.01f)
-        {
-            return;
-        }
-
-        outward.Normalize();
-        float run = height / Mathf.Tan(RampAngle * Mathf.Deg2Rad);
-        float length = Mathf.Sqrt(run * run + height * height);
-        Vector3 bottom = top + outward * run - Vector3.up * height;
-        Vector3 slope = (bottom - top).normalized;
-        GameObject ramp = Prims.Box(holder, "ScaffoldStairs", Vector3.zero, new Vector3(WalkWidth, PlankThickness, length + 0.2f), plank, true);
-        ramp.transform.SetPositionAndRotation((top + bottom) * 0.5f - Vector3.up * PlankThickness * 0.5f, Quaternion.LookRotation(slope));
-        int steps = Mathf.FloorToInt(length / 0.45f);
-        for (int i = 1; i < steps; i++)
-        {
-            GameObject step = Prims.Box(holder, "StairStep", Vector3.zero, new Vector3(WalkWidth, 0.06f, 0.08f), frame);
-            step.transform.SetPositionAndRotation(Vector3.Lerp(top, bottom, i / (float)steps), Quaternion.LookRotation(slope));
-        }
-    }
-
-    private static void Ladder(Transform holder, Vector3 top, Vector3 facing, float height, float floor)
+    private static void Ladder(Transform holder, Vector3 bottom, Vector3 facing, float height)
     {
         facing.y = 0f;
-        if (facing.sqrMagnitude < 0.01f)
+        if (facing.sqrMagnitude < 0.01f || height < 0.5f)
         {
             return;
         }
 
         facing.Normalize();
-        Vector3 bottom = new Vector3(top.x, floor, top.z);
         GameObject board = Prims.Box(holder, "ScaffoldLadder", Vector3.zero, new Vector3(0.9f, height + 0.6f, 0.1f), ladderMaterial, true);
         board.transform.SetPositionAndRotation(bottom + Vector3.up * (height + 0.6f) * 0.5f, Quaternion.LookRotation(facing));
         board.AddComponent<Ladder>();

@@ -45,6 +45,7 @@ public partial class ShopNet : NetworkBehaviour
         new TrainOffer { Name = "Hiding crate", Blurb = "A crate on the passenger car. Room for one", Bit = TeamTrain.UpgradeHidingCrate, Price = 6 },
         new TrainOffer { Name = "Bunting", Blurb = "Party flags on the locomotive. Pure style", Bit = TeamTrain.UpgradeBunting, Price = 1 },
         new TrainOffer { Name = "Rubber duck", Blurb = "A giant duck on the locomotive roof", Bit = TeamTrain.UpgradeDuck, Price = 1 },
+        new TrainOffer { Name = "Brighter head lamp", Blurb = "Everyone's head lamp shines stronger and farther", Bit = TeamTrain.UpgradeLamp, Price = 5 },
         new TrainOffer { Name = "Potted plant", Blurb = "Makes the passenger car feel like home", Bit = TeamTrain.UpgradePlant, Price = 1 }
     };
 
@@ -73,6 +74,7 @@ public partial class ShopNet : NetworkBehaviour
             credits.Value = PlayerPrefs.GetInt(CreditsKey, 0);
             freeUpgrades.Value = PlayerPrefs.GetInt(TokensKey, 0);
             trainUpgrades.Value = PlayerPrefs.GetInt(TrainKey, 0);
+            locoParts.Value = Mathf.Clamp(PlayerPrefs.GetInt(LocoPartsKey, 0), 0, TeamTrain.LocoPartsNeeded);
             NetworkManager.OnClientConnectedCallback += OnClientConnected;
         }
     }
@@ -172,6 +174,7 @@ public partial class ShopNet : NetworkBehaviour
         PlayerPrefs.SetInt(CreditsKey, credits.Value);
         PlayerPrefs.SetInt(TokensKey, freeUpgrades.Value);
         PlayerPrefs.SetInt(TrainKey, trainUpgrades.Value);
+        PlayerPrefs.SetInt(LocoPartsKey, locoParts.Value);
         PlayerPrefs.Save();
     }
 

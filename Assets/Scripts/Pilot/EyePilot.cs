@@ -60,8 +60,8 @@ public class EyePilot : MonoBehaviour
         GameObject pivot = new GameObject("Gaze");
         pivot.transform.SetParent(t, false);
         gazePivot = pivot.transform;
-        Prims.Ball(gazePivot, "Iris", new Vector3(0f, 0f, EyeSize * 0.42f), new Vector3(EyeSize * 0.5f, EyeSize * 0.5f, EyeSize * 0.14f), iris);
-        Prims.Ball(gazePivot, "Pupil", new Vector3(0f, 0f, EyeSize * 0.47f), new Vector3(EyeSize * 0.24f, EyeSize * 0.24f, EyeSize * 0.08f), pupil);
+        Prims.Ball(gazePivot, "Iris", new Vector3(0f, 0f, EyeSize * 0.36f), new Vector3(EyeSize * 0.62f, EyeSize * 0.62f, EyeSize * 0.2f), iris);
+        Prims.Ball(gazePivot, "Pupil", new Vector3(0f, 0f, EyeSize * 0.45f), new Vector3(EyeSize * 0.3f, EyeSize * 0.3f, EyeSize * 0.12f), pupil);
         GameObject lidObject = Prims.Ball(t, "Eyelid", Vector3.zero, new Vector3(EyeSize * 1.04f, EyeSize * 0.02f, EyeSize * 1.04f), white);
         lidObject.SetActive(false);
         eyelid = lidObject.transform;

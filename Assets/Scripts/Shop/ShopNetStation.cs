@@ -10,6 +10,7 @@ public partial class ShopNet
         public ItemKind Kind;
         public int Price;
         public bool Repair;
+        public bool Lamp;
     }
 
     public static readonly StationOffer[] StationOffers =
@@ -21,6 +22,7 @@ public partial class ShopNet
         new StationOffer { Name = "Megaphone", Blurb = "HONK. Makes you louder", Kind = ItemKind.Megaphone, Price = 20 },
         new StationOffer { Name = "Knockback gun", Blurb = "Shoves whatever you aim at", Kind = ItemKind.KnockbackGun, Price = 25 },
         new StationOffer { Name = "BIG HAMMER", Blurb = "BONK. Heavy, loud, built for one job", Kind = ItemKind.BigHammer, Price = 120 },
+        new StationOffer { Name = "Brighter head lamp", Blurb = "Everyone's head lamp shines stronger, for good", Lamp = true, Price = 40 },
         new StationOffer { Name = "Mech repair", Blurb = "Bolts your broken arms and legs back on", Repair = true, Price = 30 }
     };
 
@@ -36,9 +38,23 @@ public partial class ShopNet
         }
 
         StationOffer offer = StationOffers[index];
+        if (offer.Lamp && (trainUpgrades.Value & TeamTrain.UpgradeLamp) != 0)
+        {
+            StationResultRpc("You already have the brighter lamp", reply);
+            return;
+        }
+
         if (!infinite.Value && !MissionState.Instance.SpendScore(offer.Price))
         {
             StationResultRpc("Not enough cargo money (" + MissionState.Instance.Score + ")", reply);
+            return;
+        }
+
+        if (offer.Lamp)
+        {
+            trainUpgrades.Value |= TeamTrain.UpgradeLamp;
+            Save();
+            StationResultRpc("Brighter head lamps for everyone!", reply);
             return;
         }
 

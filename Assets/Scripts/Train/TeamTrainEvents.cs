@@ -196,7 +196,7 @@ public partial class TeamTrain
         int stage = EventStage;
         if (eventKind == TrainEventKind.LostPart && stage == 1)
         {
-            text = "BROKEN DOWN: BRING THE SPARE DRIVE GEAR (ORANGE BEACON) TO THE LOCOMOTIVE";
+            text = "BROKEN DOWN: BRING THE SPARE DRIVE GEAR (ORANGE BEACON) TO THE " + (handcar ? "HANDCAR" : "LOCOMOTIVE");
         }
         else if (eventKind == TrainEventKind.Ravine && stage == 1)
         {
@@ -702,7 +702,7 @@ public partial class TeamTrain
             SetRunning(false);
             Crash(speed);
             speed = 0f;
-            Company("CLANG. That was your drive gear. A spare is stored in a supply cave: follow the orange beacon and bring it to the locomotive.");
+            Company("CLANG. That was your drive gear. A spare is stored in a supply cave: follow the orange beacon and bring it to the " + (handcar ? "handcar." : "locomotive."));
             return;
         }
 
