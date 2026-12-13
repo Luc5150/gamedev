@@ -114,6 +114,6 @@ public class PlayerRevive : NetworkBehaviour
         }
 
         string text = progress > 0f ? "Reviving... " + Mathf.RoundToInt(progress / reviveTime * 100f) + "%" : "Hold E to revive your teammate";
-        GUI.Label(line, text, style);
+        GUI.Label(line, PadPrompts.Translate(text), style);
     }
 }

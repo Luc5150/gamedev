@@ -247,8 +247,12 @@ public class PhantomEye : MonoBehaviour
         if (target != null)
         {
             Transform rider = target.transform;
-            perch = rider.position + rider.right * 0.62f + Vector3.up * 2.05f;
-            facing = rider.forward;
+            Transform riderMech = rider.Find("Mech");
+            Transform riderPilot = riderMech != null ? riderMech.Find("Pilot") : null;
+            Transform frame = riderMech != null ? riderMech : rider;
+            Vector3 head = riderPilot != null ? riderPilot.position : rider.position + Vector3.up * 1.9f;
+            perch = head + frame.right * 0.48f + Vector3.up * 0.12f;
+            facing = frame.forward;
         }
         else
         {
@@ -271,7 +275,7 @@ public class PhantomEye : MonoBehaviour
         }
         else
         {
-            ghost.position = Vector3.Lerp(ghost.position, wanted, Mathf.Min(1f, Time.deltaTime * 14f));
+            ghost.position = wanted;
         }
 
         Vector3 lookDirection = facing;

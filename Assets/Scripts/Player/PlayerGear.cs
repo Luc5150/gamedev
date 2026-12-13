@@ -32,6 +32,11 @@ public class PlayerGear : NetworkBehaviour
     private InputAction viewAction;
 
     public static PlayerGear Local { get; private set; }
+    private const float BaseLampIntensity = 70f;
+    private const float BaseLampRange = 32f;
+    private const float UpgradedLampIntensity = 140f;
+    private const float UpgradedLampRange = 48f;
+
     public bool LampOn => lampOn.Value;
     public int LegsLevel => legsLevel.Value;
     public int ArmsLevel => armsLevel.Value;
@@ -48,7 +53,7 @@ public class PlayerGear : NetworkBehaviour
         cameraRoot = transform.Find("CameraRoot");
         mechRoot = transform.Find("Mech");
         firstPersonCamera = cameraRoot != null ? cameraRoot.GetComponent<Camera>() : null;
-        lampAction = new InputAction("Lamp", InputActionType.Button, "<Keyboard>/l");
+        lampAction = new InputAction("Lamp", InputActionType.Button, "<Keyboard>/t");
         viewAction = new InputAction("View", InputActionType.Button, "<Keyboard>/p");
         viewAction.AddBinding("<Keyboard>/f5");
     }
@@ -165,6 +170,9 @@ public class PlayerGear : NetworkBehaviour
         {
             lamp.transform.localPosition = IsOwner && !thirdPerson ? lampHead + new Vector3(0f, 0.1f, -1.3f) : lampHead;
             lamp.transform.localRotation = Quaternion.Euler((IsOwner ? OwnerPitch() : pitch.Value) + 8f, 0f, 0f);
+            bool upgraded = ShopNet.Instance != null && (ShopNet.Instance.TrainUpgrades & TeamTrain.UpgradeLamp) != 0;
+            lamp.intensity = upgraded ? UpgradedLampIntensity : BaseLampIntensity;
+            lamp.range = upgraded ? UpgradedLampRange : BaseLampRange;
         }
     }
 
@@ -305,10 +313,10 @@ public class PlayerGear : NetworkBehaviour
         lamp = holder.AddComponent<Light>();
         lamp.type = LightType.Spot;
         lamp.color = LampColor;
-        lamp.range = 48f;
+        lamp.range = BaseLampRange;
         lamp.spotAngle = 58f;
         lamp.innerSpotAngle = 30f;
-        lamp.intensity = 140f;
+        lamp.intensity = BaseLampIntensity;
         lamp.shadows = LightShadows.None;
         Prims.LightLayers(lamp, ~Prims.ViewLayer);
         Stealth.AddMovingLight(holder.transform);

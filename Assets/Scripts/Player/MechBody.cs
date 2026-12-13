@@ -298,7 +298,7 @@ public class MechBody : NetworkBehaviour
             ReattachRpc(nearSide);
         }
 
-        if (((Keyboard.current != null && Keyboard.current.tKey.wasPressedThisFrame) || GamepadInput.Scavenge) && (health == null || !health.IsDown))
+        if (((Keyboard.current != null && Keyboard.current.yKey.wasPressedThisFrame) || GamepadInput.Scavenge) && (health == null || !health.IsDown))
         {
             MechBody donor = FindDonor(out int donorSide);
             if (donor != null)
@@ -902,16 +902,16 @@ public class MechBody : NetworkBehaviour
         GUIStyle style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 18 };
         if (nearSide >= 0)
         {
-            GUI.Label(new Rect(width * 0.5f - 200f, height * 0.70f, 400f, 30f), "Press E to snap your " + LimbName(nearSide) + " back on", style);
+            GUI.Label(new Rect(width * 0.5f - 200f, height * 0.70f, 400f, 30f), PadPrompts.Translate("Press E to snap your " + LimbName(nearSide) + " back on"), style);
         }
         else if (donor != null)
         {
-            GUI.Label(new Rect(width * 0.5f - 250f, height * 0.70f, 500f, 30f), "Press T to take your downed teammate's " + LimbName(FindDonorSide()), style);
+            GUI.Label(new Rect(width * 0.5f - 250f, height * 0.70f, 500f, 30f), PadPrompts.Translate("Press Y to take your downed teammate's " + LimbName(FindDonorSide())), style);
         }
 
         if (knocked)
         {
-            GUI.Label(new Rect(width * 0.5f - 200f, height * 0.77f, 400f, 30f), "Knocked over! Press Space to get up", style);
+            GUI.Label(new Rect(width * 0.5f - 200f, height * 0.77f, 400f, 30f), PadPrompts.Translate("Knocked over! Press Space to get up"), style);
         }
     }
 }

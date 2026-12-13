@@ -97,14 +97,19 @@ public class HazardFx : MonoBehaviour
 
         if (popupStyle == null)
         {
-            popupStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 26, fontStyle = FontStyle.Bold };
+            popupStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.UpperCenter, fontSize = 26, fontStyle = FontStyle.Bold, wordWrap = true };
         }
 
+        float boxWidth = Screen.width * 0.8f;
+        float boxLeft = (Screen.width - boxWidth) * 0.5f;
+        float boxTop = Screen.height * 0.22f;
         for (int i = 0; i < popups.Count; i++)
         {
             PopupEntry popup = popups[i];
             popupStyle.normal.textColor = new Color(popup.Color.r, popup.Color.g, popup.Color.b, Mathf.Clamp01(popup.Timer));
-            GUI.Label(new Rect(0f, Screen.height * 0.22f + i * 34f, Screen.width, 34f), popup.Text, popupStyle);
+            float height = popupStyle.CalcHeight(new GUIContent(PadPrompts.Translate(popup.Text)), boxWidth);
+            GUI.Label(new Rect(boxLeft, boxTop, boxWidth, height), PadPrompts.Translate(popup.Text), popupStyle);
+            boxTop += height + 6f;
         }
     }
 }

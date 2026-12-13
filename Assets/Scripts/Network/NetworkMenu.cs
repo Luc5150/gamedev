@@ -414,6 +414,7 @@ public class NetworkMenu : MonoBehaviour
         GUILayout.Space(14f);
         GUILayout.Label("Join a friend: type their join code (or an address)");
         joinAddress = GUILayout.TextField(joinAddress, 40);
+        joinAddress = JoinCodePad.Draw(joinAddress, 40);
         if (GUILayout.Button("Join", GUILayout.Height(34f)))
         {
             Join();

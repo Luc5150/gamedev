@@ -45,6 +45,7 @@ public partial class ShopNet : NetworkBehaviour
         new TrainOffer { Name = "Hiding crate", Blurb = "A crate on the passenger car. Room for one", Bit = TeamTrain.UpgradeHidingCrate, Price = 6 },
         new TrainOffer { Name = "Bunting", Blurb = "Party flags on the locomotive. Pure style", Bit = TeamTrain.UpgradeBunting, Price = 1 },
         new TrainOffer { Name = "Rubber duck", Blurb = "A giant duck on the locomotive roof", Bit = TeamTrain.UpgradeDuck, Price = 1 },
+        new TrainOffer { Name = "Brighter head lamp", Blurb = "Everyone's head lamp shines stronger and farther", Bit = TeamTrain.UpgradeLamp, Price = 5 },
         new TrainOffer { Name = "Potted plant", Blurb = "Makes the passenger car feel like home", Bit = TeamTrain.UpgradePlant, Price = 1 }
     };
 

@@ -69,9 +69,7 @@ public class PlayerHud : MonoBehaviour
 
         if (health.IsDown)
         {
-            Color downColor = flashColor;
-            downColor.a = 0.6f;
-            flash.color = downColor;
+            flash.color = Color.clear;
             return;
         }
 
@@ -121,7 +119,7 @@ public class PlayerHud : MonoBehaviour
 
         shownScore = score;
         downShown = IsDown;
-        scoreText.text = downShown ? "You are down. A teammate can hold E next to you,\nor carry you onto a toll booth pad." : string.Empty;
+        scoreText.text = downShown ? PadPrompts.Translate("You are down. A teammate can hold E next to you, or carry you onto a toll booth pad.") : string.Empty;
     }
 
     private void RefreshStamina()
@@ -225,6 +223,8 @@ public class PlayerHud : MonoBehaviour
         scoreText.fontSize = 40;
         scoreText.fontStyle = FontStyle.Bold;
         scoreText.alignment = TextAnchor.UpperRight;
+        scoreText.horizontalOverflow = HorizontalWrapMode.Wrap;
+        scoreText.verticalOverflow = VerticalWrapMode.Overflow;
         scoreText.color = Color.white;
         scoreText.raycastTarget = false;
         Outline outline = textObject.AddComponent<Outline>();

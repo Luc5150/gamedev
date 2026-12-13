@@ -1225,7 +1225,7 @@ public class PlayerCarry : NetworkBehaviour
             slotStyle = new GUIStyle(GUI.skin.box) { alignment = TextAnchor.MiddleCenter, fontSize = 12, wordWrap = true };
         }
 
-        string line = denyTimer > 0f ? denyText : prompt;
+        string line = PadPrompts.Translate(denyTimer > 0f ? denyText : prompt);
         if (!string.IsNullOrEmpty(line))
         {
             float textWidth = Mathf.Min(600f, promptStyle.CalcSize(new GUIContent(line)).x + 24f);
