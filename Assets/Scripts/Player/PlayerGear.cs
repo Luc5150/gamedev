@@ -347,10 +347,10 @@ public class PlayerGear : NetworkBehaviour
         Light glow = holder.AddComponent<Light>();
         glow.type = LightType.Spot;
         glow.color = new Color(0.8f, 0.9f, 1f);
-        glow.range = 5f;
-        glow.spotAngle = 70f;
-        glow.innerSpotAngle = 30f;
-        glow.intensity = 1.1f;
+        glow.range = 7f;
+        glow.spotAngle = 100f;
+        glow.innerSpotAngle = 50f;
+        glow.intensity = 3f;
         glow.shadows = LightShadows.None;
         Prims.LightLayers(glow, ~Prims.ViewLayer);
     }

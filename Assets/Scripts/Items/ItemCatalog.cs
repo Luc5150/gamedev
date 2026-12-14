@@ -24,7 +24,9 @@ public enum ItemKind : byte
     AncientEngine,
     TrainPart,
     BigHammer,
-    HammerStick
+    HammerStick,
+    Crate,
+    LooseRock
 }
 
 public struct ItemDef
@@ -92,6 +94,8 @@ public static class ItemCatalog
             case ItemKind.TrainPart: return new ItemDef { Name = "Spare drive gear", Value = 0, Weight = 10f, Size = 0.7f };
             case ItemKind.BigHammer: return new ItemDef { Name = "Big Hammer", Value = 0, Weight = 4f, Size = 0.8f, UseInHand = true, LowGrip = true };
             case ItemKind.HammerStick: return new ItemDef { Name = "Hammer stick", Value = 0, Weight = 0.5f, Size = 0.6f, LowGrip = true };
+            case ItemKind.Crate: return new ItemDef { Name = "Old supply crate", Value = 0, Weight = 28f, Size = 0.9f };
+            case ItemKind.LooseRock: return new ItemDef { Name = "Loose rock", Value = 0, Weight = 34f, Size = 0.8f };
             default: return new ItemDef { Name = "Thing", Value = 0, Weight = 1f, Size = 0.3f };
         }
     }

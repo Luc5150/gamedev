@@ -1388,6 +1388,39 @@ public partial class FacilityGenerator : MonoBehaviour
         return Layout.IsOpenAt(point) && DistanceToKeepClear(point) >= radius && DistanceToTunnels(point) >= radius + 1.5f && DistanceToBridges(point) >= radius + 1f;
     }
 
+    private Vector2 clusterAnchor;
+    private bool hasClusterAnchor;
+
+    private bool PickClusterSpot(CavernChamber chamber, int index, float minFraction, float maxFraction, float radius, out Vector2 spot)
+    {
+        if (index == 0 || !hasClusterAnchor || decorRandom.Next(100) < 30)
+        {
+            float angle = (float)decorRandom.NextDouble() * Mathf.PI * 2f;
+            float limit = chamber.RadiusAtAngle(angle) - 1f - radius;
+            clusterAnchor = chamber.Center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * Mathf.Lerp(minFraction, maxFraction, (float)decorRandom.NextDouble()) * limit;
+            hasClusterAnchor = true;
+        }
+
+        for (int attempt = 0; attempt < 14; attempt++)
+        {
+            float spread = 2.2f + radius + attempt * 0.25f;
+            spot = clusterAnchor + new Vector2(RandomRange(-spread, spread), RandomRange(-spread, spread));
+            if ((spot - chamber.Center).magnitude > chamber.RadiusAt(spot) - 1f - radius)
+            {
+                continue;
+            }
+
+            if (DecorFits(spot, radius))
+            {
+                AddKeepClear(spot, radius);
+                return true;
+            }
+        }
+
+        hasClusterAnchor = false;
+        return PickDecorSpot(chamber, minFraction, maxFraction, radius, out spot);
+    }
+
     private bool PickDecorSpot(CavernChamber chamber, float minFraction, float maxFraction, float radius, out Vector2 spot)
     {
         for (int attempt = 0; attempt < 30; attempt++)
@@ -1497,8 +1530,8 @@ public partial class FacilityGenerator : MonoBehaviour
         for (int i = 0; i < count; i++)
         {
             float height = Mathf.Lerp(minHeight, maxHeight, (float)decorRandom.NextDouble());
-            float width = Mathf.Clamp(height * 0.35f, 1f, 2.6f);
-            if (!PickDecorSpot(chamber, 0.1f, 0.92f, width * 0.8f, out Vector2 spot))
+            float width = Mathf.Clamp(height * 0.35f, 1f, 2.6f) * RandomRange(0.75f, 1.3f);
+            if (!PickClusterSpot(chamber, i, 0.1f, 0.92f, width * 0.8f, out Vector2 spot))
             {
                 continue;
             }
@@ -1521,7 +1554,7 @@ public partial class FacilityGenerator : MonoBehaviour
         for (int i = 0; i < 3; i++)
         {
             float pieceHeight = height * parts[i] + 0.3f;
-            Quaternion turn = Quaternion.Euler(RandomRange(-4f, 4f), RandomRange(0f, 90f), RandomRange(-4f, 4f));
+            Quaternion turn = Quaternion.Euler(RandomRange(-9f, 9f), RandomRange(0f, 90f), RandomRange(-9f, 9f));
             float w = width * widths[i];
             CreateBlock("Stalagmite", geometryRoot, new Vector3(basePoint.x, y + pieceHeight * 0.5f, basePoint.z), turn, new Vector3(w, pieceHeight, w), boulderMaterial, decorLayers);
             y += pieceHeight - 0.3f;
@@ -1532,8 +1565,8 @@ public partial class FacilityGenerator : MonoBehaviour
     {
         for (int i = 0; i < count; i++)
         {
-            float width = RandomRange(2f, 3.4f);
-            if (!PickDecorSpot(chamber, 0.2f, 0.75f, width, out Vector2 spot))
+            float width = RandomRange(1.6f, 3.8f);
+            if (!PickClusterSpot(chamber, i, 0.2f, 0.75f, width, out Vector2 spot))
             {
                 continue;
             }

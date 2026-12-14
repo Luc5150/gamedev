@@ -369,6 +369,24 @@ public class LootItem : MonoBehaviour
 
                 break;
             }
+            case ItemKind.Crate:
+            {
+                Material wood = RuntimeMaterials.Lit(new Color(0.42f, 0.29f, 0.17f), "Item_CrateWood");
+                Material strap = RuntimeMaterials.Lit(new Color(0.25f, 0.24f, 0.23f), "Item_CrateStrap");
+                Prims.Box(visual, "CrateBody", Vector3.zero, new Vector3(0.9f, 0.7f, 0.7f), wood);
+                Prims.Box(visual, "CrateStrap", new Vector3(0.28f, 0f, 0f), new Vector3(0.08f, 0.72f, 0.72f), strap);
+                Prims.Box(visual, "CrateStrap", new Vector3(-0.28f, 0f, 0f), new Vector3(0.08f, 0.72f, 0.72f), strap);
+                break;
+            }
+            case ItemKind.LooseRock:
+            {
+                Material rock = RuntimeMaterials.Lit(new Color(0.4f, 0.39f, 0.4f), "Item_LooseRock");
+                GameObject main = Prims.Box(visual, "RockMain", Vector3.zero, new Vector3(0.85f, 0.62f, 0.72f), rock);
+                main.transform.localRotation = Quaternion.Euler(8f, 20f, -6f);
+                GameObject lump = Prims.Box(visual, "RockLump", new Vector3(0.18f, 0.2f, -0.1f), new Vector3(0.45f, 0.36f, 0.42f), rock);
+                lump.transform.localRotation = Quaternion.Euler(-15f, 40f, 12f);
+                break;
+            }
             case ItemKind.LaserPointer:
             {
                 GameObject body = Prims.Tube(visual, "Body", Vector3.zero, new Vector3(0.04f, 0.1f, 0.04f), RuntimeMaterials.Lit(new Color(0.12f, 0.12f, 0.14f), "Item_Laser"));
