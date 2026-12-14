@@ -46,6 +46,8 @@ public partial class ShopNet : NetworkBehaviour
         new TrainOffer { Name = "Bunting", Blurb = "Party flags on the locomotive. Pure style", Bit = TeamTrain.UpgradeBunting, Price = 1 },
         new TrainOffer { Name = "Rubber duck", Blurb = "A giant duck on the locomotive roof", Bit = TeamTrain.UpgradeDuck, Price = 1 },
         new TrainOffer { Name = "Brighter head lamp", Blurb = "Everyone's head lamp shines stronger and farther", Bit = TeamTrain.UpgradeLamp, Price = 5 },
+        new TrainOffer { Name = "Longer cargo bed", Blurb = "More room for loot. Built from the next level", Bit = TeamTrain.UpgradeBayMedium, Price = 6 },
+        new TrainOffer { Name = "Full-size cargo bed", Blurb = "The biggest bed. Needs the longer one first", Bit = TeamTrain.UpgradeBayLarge, Price = 10 },
         new TrainOffer { Name = "Potted plant", Blurb = "Makes the passenger car feel like home", Bit = TeamTrain.UpgradePlant, Price = 1 }
     };
 
@@ -264,6 +266,12 @@ public partial class ShopNet : NetworkBehaviour
         if ((trainUpgrades.Value & offer.Bit) != 0)
         {
             ResultRpc("The train already has that", reply);
+            return;
+        }
+
+        if (offer.Bit == TeamTrain.UpgradeBayLarge && (trainUpgrades.Value & TeamTrain.UpgradeBayMedium) == 0)
+        {
+            ResultRpc("Buy the longer cargo bed first", reply);
             return;
         }
 

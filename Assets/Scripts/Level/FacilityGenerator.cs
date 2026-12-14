@@ -7,7 +7,7 @@ using UnityEngine.Rendering;
 using Stopwatch = System.Diagnostics.Stopwatch;
 
 [DefaultExecutionOrder(-100)]
-public class FacilityGenerator : MonoBehaviour
+public partial class FacilityGenerator : MonoBehaviour
 {
     public const uint CaveLightLayer = 2u;
     public const uint OutdoorLightLayers = 3u;
@@ -251,6 +251,7 @@ public class FacilityGenerator : MonoBehaviour
         }
         TeamTrain train = TeamTrain.Build(Layout, transform, geometryRoot, layoutSeed);
         BuildWorkLamps();
+        BuildDressing(layoutSeed);
         AmbientMood.Ensure();
         MoveIntoCaveLight();
         HazardNet.BuildLevelHazards(this, Layout, decorRandom, geometryRoot);

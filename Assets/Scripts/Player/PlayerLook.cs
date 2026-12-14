@@ -32,6 +32,16 @@ public class PlayerLook : MonoBehaviour
         gear = GetComponent<PlayerGear>();
     }
 
+    public void ResetView()
+    {
+        pitch = 0f;
+        orbitYaw = 0f;
+        if (cameraRoot != null)
+        {
+            cameraRoot.localRotation = Quaternion.identity;
+        }
+    }
+
     private void OnDisable()
     {
         EndOrbit();

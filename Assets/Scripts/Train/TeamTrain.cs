@@ -25,7 +25,21 @@ public partial class TeamTrain : MonoBehaviour
     private const float RampLength = 2f;
     private const float RampDownAngle = -21.4f;
     private const float RampUpAngle = 80f;
-    public const float BayFront = 0.7f;
+    private const float BayFrontSmall = -1f;
+    private const float BayFrontMedium = -0.15f;
+    private const float BayFrontLarge = 0.7f;
+    private float bayFront = BayFrontSmall;
+    public float BayFront => bayFront;
+
+    public static float BayFrontFor(int upgrades)
+    {
+        if ((upgrades & UpgradeBayLarge) != 0)
+        {
+            return BayFrontLarge;
+        }
+
+        return (upgrades & UpgradeBayMedium) != 0 ? BayFrontMedium : BayFrontSmall;
+    }
     private const float BayWallHeight = 0.75f;
     public const float FastFactor = 1.7f;
     private const float FastBrakeFactor = 3f;
@@ -253,6 +267,7 @@ public partial class TeamTrain : MonoBehaviour
     private void BuildCargo(Transform t, Material paint, Material trim)
     {
         float half = CarLength * 0.5f;
+        bayFront = BayFrontFor(OwnedUpgrades);
         float wallBottom = FloorTop - 0.05f;
         float wallTop = FloorTop + BayWallHeight;
         float wallHeight = wallTop - wallBottom;

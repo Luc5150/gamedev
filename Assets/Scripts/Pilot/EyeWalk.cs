@@ -231,7 +231,7 @@ public class EyeWalk : MonoBehaviour
         Quaternion fromPlayer = Quaternion.Inverse(transform.rotation);
         foreach (MeshRenderer renderer in mech.GetComponentsInChildren<MeshRenderer>())
         {
-            if (!renderer.enabled || renderer.forceRenderingOff || renderer.GetComponentInParent<EyePilot>() != null || renderer.transform.name.StartsWith("Eye") || renderer.transform.name.StartsWith("Little") || renderer.transform.name == "Iris" || renderer.transform.name == "Pupil")
+            if (!renderer.enabled || renderer.forceRenderingOff || InPilotParts(renderer.transform) || renderer.transform.name.StartsWith("Eye") || renderer.transform.name.StartsWith("Little") || renderer.transform.name == "Iris" || renderer.transform.name == "Pupil")
             {
                 continue;
             }
@@ -256,6 +256,19 @@ public class EyeWalk : MonoBehaviour
 
         TextMesh label = Prims.Label(root, "ParkedLabel", Vector3.up * 3f, 0.012f, new Color(0.7f, 1f, 0.8f), "EMPTY MECH");
         label.gameObject.AddComponent<FaceCameraLabel>();
+    }
+
+    private bool InPilotParts(Transform part)
+    {
+        for (Transform node = part; node != null && node != mech && node != transform; node = node.parent)
+        {
+            if (node.name == "Pilot" || node.name.StartsWith("Eye") || node.name.StartsWith("Little"))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void BuildWalker()

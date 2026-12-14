@@ -1030,6 +1030,14 @@ public partial class CavernLayout
             }
         }
 
+        foreach (MazeLink link in links)
+        {
+            if (link.Weight < 100f && link.B.IsRoute && !HasSideDoor(link.B))
+            {
+                OpenLink(link);
+            }
+        }
+
         Shuffle(spare, random);
         Dictionary<KitRoom, int> routeLinks = new Dictionary<KitRoom, int>();
         foreach (MazeLink link in spare)
@@ -1055,6 +1063,25 @@ public partial class CavernLayout
                 }
             }
         }
+    }
+
+    private bool HasSideDoor(KitRoom room)
+    {
+        for (int direction = 0; direction < 4; direction++)
+        {
+            if (!room.Doors[direction])
+            {
+                continue;
+            }
+
+            KitRoom other = Neighbour(room, direction);
+            if (other != null && !other.IsRoute && other != CrossRoom)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void OpenLink(MazeLink link)
@@ -1200,9 +1227,13 @@ public partial class CavernLayout
         Vector2[] local =
         {
             new Vector2(-1f, side * 1.5f),
-            new Vector2(2f, side * 14.5f),
-            new Vector2(10f, side * 15.5f),
-            new Vector2(18f, side * 14.5f),
+            new Vector2(1.5f, side * 11f),
+            new Vector2(5f, side * 15.5f),
+            new Vector2(8.5f, side * 11f),
+            new Vector2(11f, side * 15.5f),
+            new Vector2(14f, side * 11.5f),
+            new Vector2(17.5f, side * 15f),
+            new Vector2(19.5f, side * 9f),
             new Vector2(21f, side * 1.5f)
         };
 
@@ -1210,8 +1241,8 @@ public partial class CavernLayout
         {
             From = -1,
             To = -1,
-            Width = 4.4f,
-            Headroom = 5.5f,
+            Width = 6.4f,
+            Headroom = 7.5f,
             FloorFrom = room.Floor,
             FloorTo = room.Floor + (next.Floor - room.Floor) * (21f / Cell)
         };
