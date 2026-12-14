@@ -198,8 +198,37 @@ public class MonsterBudget : MonoBehaviour
         return LiveCount() < MaxAwake(level) + 2;
     }
 
+    public void PartTaken(Vector3 position)
+    {
+        if (!Net.IsServer)
+        {
+            return;
+        }
+
+        timer = Mathf.Min(timer, 3f);
+        Stealth.MakeNoise(position, 70f);
+    }
+
+    private static bool PartCarried()
+    {
+        foreach (ShipPartPickup part in ShipPartPickup.All)
+        {
+            if (part != null && part.IsCarried)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private float Gap()
     {
+        if (PartCarried())
+        {
+            return Random.Range(20f, 35f);
+        }
+
         float shrink = Mathf.Clamp01((level - 1) / 4f);
         return Random.Range(Mathf.Lerp(85f, 55f, shrink), Mathf.Lerp(130f, 90f, shrink));
     }

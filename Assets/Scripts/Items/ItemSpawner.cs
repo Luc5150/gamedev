@@ -129,6 +129,21 @@ public static class ItemSpawner
             }
         }
 
+        ItemKind[] bonusKinds = { ItemKind.Crystal, ItemKind.MeteorShard, ItemKind.Electronic, ItemKind.AlienIdol };
+        int bonusId = 700;
+        foreach (Vector3 spot in FacilityGenerator.BonusLootSpots)
+        {
+            ItemKind kind = bonusKinds[(bonusId - 700) % bonusKinds.Length];
+            int itemId = bonusId++;
+            if (!SpotIsClear(spot, 2.5f) || generator.InTrainCorridor(new Vector2(spot.x, spot.z), 0.5f))
+            {
+                continue;
+            }
+
+            placed.Add(spot);
+            net.SpawnLocal(itemId, kind, spot, Quaternion.identity, parent);
+        }
+
         ItemKind[] highLoot = { ItemKind.Crystal, ItemKind.Electronic, ItemKind.Sample };
         int highId = 900;
         foreach (Vector3 spot in LowGravityZone.HighSpots)

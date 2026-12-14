@@ -193,6 +193,11 @@ public class ShipPartPickup : NetworkBehaviour
 
         flying = false;
         carrierId.Value = player.NetworkObjectId;
+        if (MonsterBudget.Instance != null)
+        {
+            MonsterBudget.Instance.PartTaken(player.transform.position);
+        }
+
         if (MissionState.Instance != null)
         {
             MissionState.Instance.CollectPart();

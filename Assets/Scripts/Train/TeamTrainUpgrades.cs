@@ -11,6 +11,8 @@ public partial class TeamTrain
     public const int UpgradeDuck = 16;
     public const int UpgradePlant = 32;
     public const int UpgradeLamp = 64;
+    public const int UpgradeBayMedium = 128;
+    public const int UpgradeBayLarge = 256;
 
     private const float HornRange = 30f;
     private int builtUpgrades = -1;

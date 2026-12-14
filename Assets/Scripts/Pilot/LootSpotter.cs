@@ -3,7 +3,7 @@ using UnityEngine;
 public class LootSpotter : MonoBehaviour
 {
     private const float CheckInterval = 0.1f;
-    private const float Reach = 28f;
+    private const float Reach = 70f;
     private const float Dwell = 0.3f;
     private const float Cooldown = 6f;
 
@@ -102,7 +102,7 @@ public class LootSpotter : MonoBehaviour
             }
 
             float radius = Mathf.Max(0.35f, item.Shape.bounds.extents.magnitude);
-            float allowed = Mathf.Max(Mathf.Cos(Mathf.Atan2(radius + 0.5f, distance)), Mathf.Cos(25f * Mathf.Deg2Rad));
+            float allowed = Mathf.Max(Mathf.Cos(Mathf.Atan2(radius + 0.5f, distance)), Mathf.Cos(32f * Mathf.Deg2Rad));
             float facing = Vector3.Dot(forward, offset / distance);
             if (facing < allowed)
             {

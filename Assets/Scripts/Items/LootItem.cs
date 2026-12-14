@@ -60,6 +60,7 @@ public class LootItem : MonoBehaviour
         visual = new GameObject("Visual").transform;
         visual.SetParent(transform, false);
         BuildVisual();
+        visual.localScale = Vector3.one * ItemCatalog.VisualScale(Kind);
 
         BoxCollider box = gameObject.AddComponent<BoxCollider>();
         Bounds bounds = VisualBounds();

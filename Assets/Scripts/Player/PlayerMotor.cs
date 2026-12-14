@@ -558,6 +558,11 @@ public class PlayerMotor : MonoBehaviour
         horizontalVelocity = Vector3.zero;
         verticalVelocity = 0f;
         groundWaitTimer = GroundWaitLimit;
+        PlayerLook look = GetComponent<PlayerLook>();
+        if (look != null)
+        {
+            look.ResetView();
+        }
     }
 
     public void PullTowards(Vector3 target, float speed, float maxTime)

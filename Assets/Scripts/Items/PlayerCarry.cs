@@ -31,6 +31,7 @@ public class PlayerCarry : NetworkBehaviour
     private readonly NetworkVariable<Vector3> tetherOffset = new NetworkVariable<Vector3>(Vector3.zero);
     private readonly NetworkVariable<ulong> liftPartner = new NetworkVariable<ulong>(Nobody);
 
+    private GUIStyle kgStyle;
     private readonly List<int> heldIds = new List<int>();
     private PlayerMotor motor;
     private PlayerHealth health;
@@ -241,15 +242,27 @@ public class PlayerCarry : NetworkBehaviour
 
     public float Capacity => gear != null ? gear.CarryCapacity : 40f;
 
-    public bool CanTake(float weight)
+    public int SlotsUsed()
     {
-        return heldIds.Count < ItemCatalog.Slots && HeldWeight() + weight <= Capacity + 0.01f && !IsCarryingPlayer;
+        int total = 0;
+        foreach (int id in heldIds)
+        {
+            LootItem item = ItemNet.Instance != null ? ItemNet.Instance.Find(id) : null;
+            total += item != null ? ItemCatalog.SlotsOf(item.Kind) : 1;
+        }
+
+        return total;
     }
 
-    public bool CanTakeWithHelp(float weight, PlayerCarry helper)
+    public bool CanTake(float weight, int slots = 1)
+    {
+        return SlotsUsed() + slots <= ItemCatalog.Slots && HeldWeight() + weight <= Capacity + 0.01f && !IsCarryingPlayer;
+    }
+
+    public bool CanTakeWithHelp(float weight, PlayerCarry helper, int slots = 1)
     {
         float spare = helper != null ? Mathf.Max(0f, helper.Capacity - helper.HeldWeight()) : 0f;
-        return heldIds.Count < ItemCatalog.Slots && HeldWeight() + weight <= Capacity + spare + 0.01f && !IsCarryingPlayer;
+        return SlotsUsed() + slots <= ItemCatalog.Slots && HeldWeight() + weight <= Capacity + spare + 0.01f && !IsCarryingPlayer;
     }
 
     public bool OverCapacity => HeldWeight() > Capacity + 0.01f;
@@ -907,7 +920,7 @@ public class PlayerCarry : NetworkBehaviour
             ShipPartPickup part = hit.collider.GetComponentInParent<ShipPartPickup>();
             if (part != null && !part.IsCarried)
             {
-                prompt = "E: pick up the TRAIN PART (monsters will notice)";
+                prompt = "E: pick up the TRAIN PART (monsters get restless)";
                 if (interact)
                 {
                     PartPickupRpc(part.NetworkObjectId);
@@ -962,7 +975,7 @@ public class PlayerCarry : NetworkBehaviour
         ShipPartPickup nearPart = NearestFreePart();
         if (nearPart != null)
         {
-            prompt = "E: pick up the TRAIN PART (monsters will notice)";
+            prompt = "E: pick up the TRAIN PART (monsters get restless)";
             if (interact)
             {
                 PartPickupRpc(nearPart.NetworkObjectId);
@@ -1222,6 +1235,7 @@ public class PlayerCarry : NetworkBehaviour
         if (promptStyle == null)
         {
             promptStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 17 };
+            kgStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleRight, fontSize = 15, fontStyle = FontStyle.Bold };
             slotStyle = new GUIStyle(GUI.skin.box) { alignment = TextAnchor.MiddleCenter, fontSize = 12, wordWrap = true };
         }
 
@@ -1246,24 +1260,27 @@ public class PlayerCarry : NetworkBehaviour
         float left = width - 20f - ItemCatalog.Slots * (slotWidth + 6f);
         float top = height - 20f - slotHeight;
         float capacity = gear != null ? gear.CarryCapacity : 40f;
-        GUI.Label(new Rect(left, top - 22f, ItemCatalog.Slots * (slotWidth + 6f), 20f), "Carry " + Mathf.RoundToInt(HeldWeight()) + " / " + Mathf.RoundToInt(capacity) + " kg   (1-4 pick, same key again = weapon, 0 = empty hands, G drop, click throw)");
-        for (int i = 0; i < ItemCatalog.Slots; i++)
+        GUI.Label(new Rect(left, top - 22f, ItemCatalog.Slots * (slotWidth + 6f), 20f), Mathf.RoundToInt(HeldWeight()) + " / " + Mathf.RoundToInt(capacity) + " kg", kgStyle);
+        int cursor = 0;
+        for (int i = 0; i < heldIds.Count && cursor < ItemCatalog.Slots; i++)
         {
-            string text = (i + 1) + "\n";
-            if (i < heldIds.Count && ItemNet.Instance != null)
-            {
-                LootItem item = ItemNet.Instance.Find(heldIds[i]);
-                text += item != null ? ItemCatalog.Describe(item.Kind, item.Id) : "?";
-            }
-
+            LootItem item = ItemNet.Instance != null ? ItemNet.Instance.Find(heldIds[i]) : null;
+            int span = item != null ? Mathf.Min(ItemCatalog.SlotsOf(item.Kind), ItemCatalog.Slots - cursor) : 1;
+            string text = (i + 1) + "\n" + (item != null ? ItemCatalog.Describe(item.Kind, item.Id) : "?");
             Color previous = GUI.color;
-            if (activeSlot.Value < Fists && i == ActiveSlot && i < heldIds.Count)
+            if (activeSlot.Value < Fists && i == ActiveSlot)
             {
                 GUI.color = new Color(1f, 0.85f, 0.3f);
             }
 
-            GUI.Box(new Rect(left + i * (slotWidth + 6f), top, slotWidth, slotHeight), text, slotStyle);
+            GUI.Box(new Rect(left + cursor * (slotWidth + 6f), top, slotWidth * span + 6f * (span - 1), slotHeight), text, slotStyle);
             GUI.color = previous;
+            cursor += span;
+        }
+
+        for (; cursor < ItemCatalog.Slots; cursor++)
+        {
+            GUI.Box(new Rect(left + cursor * (slotWidth + 6f), top, slotWidth, slotHeight), string.Empty, slotStyle);
         }
 
         string handText = EmptyHanded ? "0\nEmpty hands" : FistsOut || heldIds.Count == 0 ? "Weapon out" : string.Empty;

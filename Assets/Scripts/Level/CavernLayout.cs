@@ -289,7 +289,7 @@ public struct CavernLedge
 public partial class CavernLayout
 {
     public const float Cell = 39f;
-    public const int GridColumns = 8;
+    public const int GridColumns = 7;
     public const int GridRows = 5;
     public const float Width = 6f * 2f + Cell * GridColumns;
     public const float Depth = 6f * 2f + Cell * GridRows;

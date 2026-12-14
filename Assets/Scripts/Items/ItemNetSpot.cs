@@ -3,7 +3,7 @@ using UnityEngine;
 
 public partial class ItemNet
 {
-    private const float SpotReach = 36f;
+    private const float SpotReach = 80f;
 
     public void RequestSpot(int id)
     {

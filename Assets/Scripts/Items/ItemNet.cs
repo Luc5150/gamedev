@@ -325,7 +325,7 @@ public partial class ItemNet : NetworkBehaviour
         }
 
         int id = nextDynamicId++;
-        bool give = holder != null && holder.CanTake(ItemCatalog.Get(kind).Weight);
+        bool give = holder != null && holder.CanTake(ItemCatalog.Get(kind).Weight, ItemCatalog.SlotsOf(kind));
         ulong holderId = give ? holder.NetworkObjectId : LootItem.NoHolder;
         SpawnDynamicRpc(id, (byte)kind, holderId, fallbackPosition);
     }
@@ -398,10 +398,10 @@ public partial class ItemNet : NetworkBehaviour
             return;
         }
 
-        if (!carry.CanTake(item.Def.Weight))
+        if (!carry.CanTake(item.Def.Weight, ItemCatalog.SlotsOf(item.Kind)))
         {
             PlayerCarry helper = TeamLifter(carry, item.transform.position, TeamLiftReach);
-            if (helper == null || !carry.CanTakeWithHelp(item.Def.Weight, helper))
+            if (helper == null || !carry.CanTakeWithHelp(item.Def.Weight, helper, ItemCatalog.SlotsOf(item.Kind)))
             {
                 carry.DenyRpc(item.Def.Weight > carry.Capacity - carry.HeldWeight() ? (byte)2 : (byte)1);
                 return;
@@ -642,7 +642,7 @@ public partial class ItemNet : NetworkBehaviour
             }
         }
 
-        if (thrown && item.Def.ThrowToUse)
+        if (item.Def.ThrowToUse && (thrown || item.Kind == ItemKind.Flare))
         {
             item.Activate();
         }

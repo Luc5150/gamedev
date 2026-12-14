@@ -5,11 +5,11 @@ public partial class TeamTrain
 {
     public const int LocoPartsNeeded = 4;
     private const float PumpMoving = 0.05f;
-    private const float StrokeBoost = 0.9f;
+    private const float StrokeBoost = 0.55f;
     private const float HelperBonus = 0.35f;
     private const float PartBonus = 0.1f;
-    private const float PumpDrag = 0.35f;
-    private const float PumpFriction = 0.15f;
+    private const float PumpDrag = 0.2f;
+    private const float PumpFriction = 0.08f;
     private const float StoredPumpMargin = 1.5f;
     private const float LoadForHalfPower = 300f;
     private const float StrokeTravel = 0.3f;
@@ -260,7 +260,7 @@ public partial class TeamTrain
         }
 
         helpers = Mathf.Max(1, helpers);
-        float boost = StrokeBoost * (1f + HelperBonus * (helpers - 1)) * (1f + PartBonus * Mathf.Min(LocoParts, LocoPartsNeeded)) / (1f + stowedMass / LoadForHalfPower);
+        float boost = StrokeBoost * TopSpeed * (1f + HelperBonus * (helpers - 1)) * (1f + PartBonus * Mathf.Min(LocoParts, LocoPartsNeeded)) / (1f + stowedMass / LoadForHalfPower);
         pumpStrokes++;
         lastStroke = Time.time;
         springPending = true;
@@ -309,8 +309,8 @@ public partial class TeamTrain
                 lastStroke = Time.time;
             }
 
-            pumpSpeed = Mathf.Max(0f, pumpSpeed - (pumpSpeed * PumpDrag + PumpFriction) * deltaTime);
-            pumpSpeed = Mathf.Min(pumpSpeed, Mathf.Abs(speed) + StoredPumpMargin);
+            pumpSpeed = Mathf.Max(0f, pumpSpeed - (pumpSpeed * PumpDrag + PumpFriction * TopSpeed) * deltaTime);
+            pumpSpeed = Mathf.Min(pumpSpeed, Mathf.Abs(speed) + StoredPumpMargin + TopSpeed * 0.3f);
             if (pumpSpeed < PumpMoving)
             {
                 pumpSpeed = 0f;

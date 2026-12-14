@@ -43,6 +43,28 @@ public static class ItemCatalog
 {
     public const int Slots = 4;
 
+    public static int SlotsOf(ItemKind kind)
+    {
+        float weight = Get(kind).Weight;
+        if (weight >= 90f)
+        {
+            return 3;
+        }
+
+        return weight >= 40f ? 2 : 1;
+    }
+
+    public static float VisualScale(ItemKind kind)
+    {
+        ItemDef def = Get(kind);
+        if (!def.Loot)
+        {
+            return 1f;
+        }
+
+        return Mathf.Lerp(1.35f, 1.9f, Mathf.Clamp01(def.Weight / 95f));
+    }
+
     public static ItemDef Get(ItemKind kind)
     {
         switch (kind)
