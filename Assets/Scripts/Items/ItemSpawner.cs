@@ -20,8 +20,8 @@ public static class ItemSpawner
         new Batch { Kind = ItemKind.Lure, FirstHalf = 2, DeepHalf = 1 },
         new Batch { Kind = ItemKind.MoonMushroom, FirstHalf = 3, DeepHalf = 2 },
         new Batch { Kind = ItemKind.MeteorShard, FirstHalf = 2, DeepHalf = 3 },
-        new Batch { Kind = ItemKind.AlienIdol, FirstHalf = 1, DeepHalf = 2 },
-        new Batch { Kind = ItemKind.FossilSkull, FirstHalf = 1, DeepHalf = 1 },
+        new Batch { Kind = ItemKind.AlienIdol, FirstHalf = 0, DeepHalf = 1 },
+        new Batch { Kind = ItemKind.FossilSkull, FirstHalf = 0, DeepHalf = 1 },
         new Batch { Kind = ItemKind.AncientEngine, FirstHalf = 0, DeepHalf = 1 }
     };
 
@@ -100,6 +100,26 @@ public static class ItemSpawner
             placed.Add(chase.RelicSpot);
         }
 
+        int prizeId = 3000;
+        foreach (LevelItemSpot spot in FacilityGenerator.PrizeSpots)
+        {
+            int itemId = prizeId++;
+            placed.Add(spot.Point);
+            net.SpawnLocal(itemId, spot.Kind, spot.Point, Quaternion.Euler(0f, spot.Yaw, 0f), parent);
+        }
+
+        int clutterId = 2000;
+        foreach (LevelItemSpot spot in FacilityGenerator.ClutterSpots)
+        {
+            int itemId = clutterId++;
+            if (generator.InTrainCorridor(new Vector2(spot.Point.x, spot.Point.z), 1f))
+            {
+                continue;
+            }
+
+            net.SpawnLocal(itemId, spot.Kind, spot.Point, Quaternion.Euler(0f, spot.Yaw, 0f), parent);
+        }
+
         int id = 1;
         int ore = 0;
         foreach (Batch batch in Batches)
@@ -159,7 +179,7 @@ public static class ItemSpawner
             net.SpawnLocal(highId++, kind, spot + Vector3.up * 0.4f, Quaternion.identity, parent);
         }
 
-        ItemKind[] scaffoldLoot = { ItemKind.Electronic, ItemKind.Crystal, ItemKind.MoonOre, ItemKind.Sample };
+        ItemKind[] scaffoldLoot = { ItemKind.AlienIdol, ItemKind.MeteorShard, ItemKind.Electronic, ItemKind.Crystal };
         int scaffoldId = 1000;
         foreach (Vector3 spot in MiningScaffold.HighSpots)
         {

@@ -27,6 +27,23 @@ public partial class FacilityGenerator
             }
         }
 
+        foreach (CavernGimmick gimmick in Layout.Gimmicks)
+        {
+            AddKeepClear(new Vector2(gimmick.Mouth.x, gimmick.Mouth.z), gimmick.Radius + 1.2f);
+            AddKeepClear(new Vector2(gimmick.Prize.x, gimmick.Prize.z), 1.6f);
+            if (gimmick.Kind == CavernGimmickKind.PlankPit || gimmick.Kind == CavernGimmickKind.Collapse)
+            {
+                AddKeepClear(new Vector2(gimmick.PlankA.x, gimmick.PlankA.z), 1.6f);
+                AddKeepClear(new Vector2(gimmick.PlankB.x, gimmick.PlankB.z), 1.6f);
+            }
+        }
+
+        foreach (CavernTier tier in Layout.Tiers)
+        {
+            AddKeepClear(new Vector2(tier.Low.x, tier.Low.z), 1.3f);
+            AddKeepClear(new Vector2(tier.High.x, tier.High.z), 1.3f);
+        }
+
         foreach (CavernNook nook in Layout.Nooks)
         {
             for (float s = CavernLayout.RailWidth * 0.5f; s <= nook.Tunnel.Length; s += 2f)
@@ -76,7 +93,7 @@ public partial class FacilityGenerator
                 BuildWallCrystals(chamber, color, i == 0);
             }
 
-            if (dressRandom.Next(100) < 70)
+            if (DoorCount(chamber.Room) >= 3)
             {
                 BuildHangingLantern(chamber);
             }
@@ -85,9 +102,29 @@ public partial class FacilityGenerator
             ScatterBoulders(chamber, 3, 0.6f, 1.4f, 0.3f, 0.95f);
         }
 
+        BuildRoomGimmicks();
         BuildNookDressing();
         BuildDoorwayMarkers();
         BuildTrackSupports();
+    }
+
+    private static int DoorCount(KitRoom room)
+    {
+        int count = 0;
+        if (room == null)
+        {
+            return count;
+        }
+
+        for (int direction = 0; direction < 4; direction++)
+        {
+            if (room.Doors[direction])
+            {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     private bool FloorNear(Vector3 point, float tolerance)
@@ -356,7 +393,7 @@ public partial class FacilityGenerator
         for (int attempt = 0; attempt < 6; attempt++)
         {
             float angle = DressRange(0f, Mathf.PI * 2f);
-            float reach = chamber.RadiusAtAngle(angle) * DressRange(0.2f, 0.6f);
+            float reach = chamber.RadiusAtAngle(angle) * DressRange(0.05f, 0.3f);
             Vector2 spot = chamber.Center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * reach;
             if (!Layout.IsOpenAt(spot))
             {

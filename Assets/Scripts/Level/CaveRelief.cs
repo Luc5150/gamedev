@@ -94,9 +94,9 @@ public partial class CavernLayout
         return (point - chamber.Center).magnitude <= chamber.RadiusAt(point) - shrink;
     }
 
-    private bool GuardedPoint(CavernChamber chamber, Vector2 point)
+    private bool GuardedPoint(CavernChamber chamber, Vector2 point, bool centre = true)
     {
-        if ((point - chamber.Center).magnitude < chamber.RadiusAt(point) * 0.3f)
+        if (centre && (point - chamber.Center).magnitude < chamber.RadiusAt(point) * 0.3f)
         {
             return true;
         }
@@ -175,51 +175,63 @@ public partial class CavernLayout
         }
 
         int reliefStart = Reliefs.Count;
-        List<Vector3> placed = new List<Vector3>();
+        int gimmickStart = Gimmicks.Count;
+        int tierStart = Tiers.Count;
+        int turnStart = gimmickTurn;
         float size = chamber.Shape == CavernShape.Round ? chamber.Radius : Mathf.Min(chamber.HalfX, chamber.HalfZ) * 1.15f;
-        int pillars = size > 12.5f ? 3 : 2;
-        for (int i = 0; i < pillars; i++)
+        for (int pass = 0; pass < 2; pass++)
         {
-            TryPillar(chamber, random, placed);
-        }
-
-        if (random.Next(100) < 70)
-        {
-            TryPit(chamber, random, placed);
-        }
-
-        int shelves = size > 11f && random.Next(2) == 0 ? 2 : 1;
-        for (int i = 0; i < shelves; i++)
-        {
-            TryShelf(chamber, random, placed);
-        }
-
-        TryMesa(chamber, random, placed);
-
-        if (random.Next(100) < 60)
-        {
-            TryLowRoof(chamber, random);
-        }
-
-        if (ChamberReachable(chamber, minX, maxX, minZ, maxZ))
-        {
-            ReliefChambers++;
-            return;
-        }
-
-        for (int x = minX; x <= maxX; x++)
-        {
-            for (int z = minZ; z <= maxZ; z++)
+            bool full = pass == 0;
+            List<Vector3> placed = new List<Vector3>();
+            ShapeGimmick(chamber, random, placed);
+            bool deepPit = Gimmicks.Count > gimmickStart && (Gimmicks[Gimmicks.Count - 1].Kind == CavernGimmickKind.PlankPit || Gimmicks[Gimmicks.Count - 1].Kind == CavernGimmickKind.Collapse);
+            int pillars = size > 12.5f ? 3 : 2;
+            for (int i = 0; i < pillars; i++)
             {
-                Floor[x, z] = floorBackup[x - minX, z - minZ];
-                Ceiling[x, z] = ceilingBackup[x - minX, z - minZ];
-                Open[x, z] = openBackup[x - minX, z - minZ];
-                reliefTouched[x, z] = touchedBackup[x - minX, z - minZ];
+                TryPillar(chamber, random, placed);
             }
-        }
 
-        Reliefs.RemoveRange(reliefStart, Reliefs.Count - reliefStart);
-        ReliefReverts++;
+            if (full)
+            {
+                ShapeTiers(chamber, random, placed);
+                if (!deepPit && random.Next(100) < 45)
+                {
+                    TryPit(chamber, random, placed);
+                }
+
+                TryShelf(chamber, random, placed);
+                TryMesa(chamber, random, placed);
+            }
+
+            ShapeMounds(chamber, random, placed);
+            if (full && random.Next(100) < 50)
+            {
+                TryLowRoof(chamber, random);
+            }
+
+            if (ChamberReachable(chamber, minX, maxX, minZ, maxZ))
+            {
+                ReliefChambers++;
+                return;
+            }
+
+            for (int x = minX; x <= maxX; x++)
+            {
+                for (int z = minZ; z <= maxZ; z++)
+                {
+                    Floor[x, z] = floorBackup[x - minX, z - minZ];
+                    Ceiling[x, z] = ceilingBackup[x - minX, z - minZ];
+                    Open[x, z] = openBackup[x - minX, z - minZ];
+                    reliefTouched[x, z] = touchedBackup[x - minX, z - minZ];
+                }
+            }
+
+            Reliefs.RemoveRange(reliefStart, Reliefs.Count - reliefStart);
+            Gimmicks.RemoveRange(gimmickStart, Gimmicks.Count - gimmickStart);
+            Tiers.RemoveRange(tierStart, Tiers.Count - tierStart);
+            gimmickTurn = turnStart;
+            ReliefReverts++;
+        }
     }
 
     private bool PickReliefSpot(CavernChamber chamber, System.Random random, float minFraction, float maxFraction, float radius, float freeRadius, List<Vector3> placed, out Vector2 spot)

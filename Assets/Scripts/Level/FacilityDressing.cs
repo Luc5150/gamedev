@@ -260,14 +260,23 @@ public partial class FacilityGenerator
         float angle = DressRange(0f, Mathf.PI);
         Vector2 direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
         float reach = chamber.InnerRadius * 0.85f;
-        Vector2 a = chamber.Center + direction * reach;
-        Vector2 b = chamber.Center - direction * reach;
-        const int bulbs = 7;
+        Vector2 a = chamber.Center + direction * reach * DressRange(0.7f, 1f);
+        Vector2 b = chamber.Center - direction * reach * DressRange(0.6f, 1f);
+        Vector2 kink = chamber.Center + new Vector2(-direction.y, direction.x) * reach * DressRange(-0.45f, 0.45f) + direction * reach * DressRange(-0.25f, 0.25f);
+        int bulbs = 5 + dressRandom.Next(4);
         Vector3[] points = new Vector3[bulbs];
+        float[] steps = new float[bulbs];
+        float stepTotal = 0f;
+        for (int i = 1; i < bulbs; i++)
+        {
+            stepTotal += DressRange(0.6f, 1.4f);
+            steps[i] = stepTotal;
+        }
+
         for (int i = 0; i < bulbs; i++)
         {
-            float t = i / (float)(bulbs - 1);
-            Vector2 flat = Vector2.Lerp(a, b, t);
+            float t = steps[i] / stepTotal;
+            Vector2 flat = t < 0.5f ? Vector2.Lerp(a, kink, t * 2f) : Vector2.Lerp(kink, b, t * 2f - 1f);
             if (!Layout.IsOpenAt(flat))
             {
                 return;
@@ -280,7 +289,7 @@ public partial class FacilityGenerator
                 return;
             }
 
-            float height = Mathf.Min(ceiling - 1.1f, floor + 7f) - Mathf.Sin(t * Mathf.PI) * 0.9f;
+            float height = Mathf.Min(ceiling - 1.1f, floor + 7f) - Mathf.Sin(t * Mathf.PI * 2f) * Mathf.Sin(t * Mathf.PI * 2f) * 0.8f - DressRange(0f, 0.35f);
             points[i] = new Vector3(flat.x, height, flat.y);
         }
 

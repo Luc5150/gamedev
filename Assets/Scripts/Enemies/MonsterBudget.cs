@@ -130,7 +130,7 @@ public class MonsterBudget : MonoBehaviour
             {
                 if (Allowed(kind, power, counts))
                 {
-                    total += Weight(kind, level);
+                    total += PlanWeight(kind, counts);
                 }
             }
 
@@ -149,7 +149,7 @@ public class MonsterBudget : MonoBehaviour
                 }
 
                 pick = kind;
-                roll -= Weight(kind, level);
+                roll -= PlanWeight(kind, counts);
                 if (roll <= 0f)
                 {
                     break;
@@ -167,10 +167,50 @@ public class MonsterBudget : MonoBehaviour
             (planned[i], planned[swap]) = (planned[swap], planned[i]);
         }
 
-        planned.Sort((a, b) => Cost(a).CompareTo(Cost(b)));
+        List<MonsterKind> firsts = new List<MonsterKind>();
+        List<MonsterKind> repeats = new List<MonsterKind>();
+        foreach (MonsterKind kind in planned)
+        {
+            if (firsts.Contains(kind))
+            {
+                repeats.Add(kind);
+            }
+            else
+            {
+                firsts.Add(kind);
+            }
+        }
+
+        firsts.Sort((a, b) => GroundFirst(a).CompareTo(GroundFirst(b)));
+        repeats.Sort((a, b) => Cost(a).CompareTo(Cost(b)));
+        planned.Clear();
+        planned.AddRange(firsts);
+        planned.AddRange(repeats);
         timer = FirstWake;
         woken = 0;
         Debug.Log("Monster budget for level " + level + ": " + Power(level) + " power, " + planned.Count + " monsters will wake up over time (" + string.Join(", ", planned) + ").");
+    }
+
+    private float PlanWeight(MonsterKind kind, Dictionary<MonsterKind, int> counts)
+    {
+        int had = counts.TryGetValue(kind, out int value) ? value : 0;
+        float weight = Weight(kind, level);
+        if (had > 0)
+        {
+            weight *= had == 1 ? 0.15f : 0.05f;
+        }
+        else if (level <= 2 && Cost(kind) <= 2 && kind != MonsterKind.Grabber && kind != MonsterKind.Snatcher)
+        {
+            weight = Mathf.Max(weight, 1.4f);
+        }
+
+        return weight;
+    }
+
+    private static int GroundFirst(MonsterKind kind)
+    {
+        int track = kind == MonsterKind.Grabber || kind == MonsterKind.Snatcher ? 10 : 0;
+        return track + Cost(kind);
     }
 
     private static bool Allowed(MonsterKind kind, int power, Dictionary<MonsterKind, int> counts)

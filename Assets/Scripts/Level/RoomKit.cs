@@ -14,7 +14,7 @@ public partial class CavernLayout
     private const float RailEdge = RailWidth * 0.5f - 0.4f;
     private const float OverlapDistance = 7f;
     private const float StopWidth = 13f;
-    private const float SideRoomScale = 0.86f;
+    private const float SideRoomScale = 0.97f;
     private KitRoom[,] grid;
 
     public KitRoom CrossRoom { get; private set; }
@@ -83,7 +83,7 @@ public partial class CavernLayout
         int detourLength = 0;
         if (random.Next(100) < 65)
         {
-            detourLength = 1 + random.Next(2);
+            detourLength = 1 + random.Next(last >= 6 ? 2 : 1);
             detourStart = 2 + random.Next(Mathf.Max(1, last - 2 - detourLength - 1));
         }
 
@@ -126,7 +126,7 @@ public partial class CavernLayout
             cells.Add(new Vector2Int(GridColumns - 1, row));
         }
 
-        AddArm(cells, RowB, GridRows - 1, false, random);
+        AddArm(cells, RowB, RowB + 1, false, random);
         int ending = random.Next(3);
         if (ending == 0)
         {
@@ -134,7 +134,7 @@ public partial class CavernLayout
         }
         else if (ending == 2)
         {
-            cells.Add(new Vector2Int(0, GridRows - 1));
+            cells.Add(new Vector2Int(0, RowB + 1));
         }
 
         StationTwoBend = ending == 0 ? -1 : (ending == 2 ? 1 : 0);
@@ -153,7 +153,7 @@ public partial class CavernLayout
         float[] drops = new float[legs];
         float[] weights = new float[legs];
         bool[] free = new bool[legs];
-        TotalDrop = Range(random, 80f, 100f);
+        TotalDrop = Range(random, 58f, 72f);
         float remaining = TotalDrop;
         for (int i = 0; i < legs; i++)
         {
@@ -673,7 +673,7 @@ public partial class CavernLayout
         }
 
         Shuffle(options, random);
-        int wanted = Mathf.Min(options.Count, 3 + random.Next(2));
+        int wanted = Mathf.Min(options.Count, 2 + random.Next(2));
         int first = random.Next(ScaffoldPlans.All.Length);
         List<KitRoom> picked = new List<KitRoom>();
         foreach (KitRoom room in options)
@@ -1044,13 +1044,13 @@ public partial class CavernLayout
         foreach (MazeLink link in spare)
         {
             bool toRoute = link.B.IsRoute;
-            int chance = toRoute ? 45 : 75;
+            int chance = toRoute ? 75 : 95;
             if (toRoute)
             {
                 routeLinks.TryGetValue(link.B, out int used);
                 if (used >= 2)
                 {
-                    chance = 10;
+                    chance = 35;
                 }
             }
 
