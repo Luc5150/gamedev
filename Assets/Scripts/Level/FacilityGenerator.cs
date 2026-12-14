@@ -221,6 +221,7 @@ public partial class FacilityGenerator : MonoBehaviour
         ReserveTrainCorridor();
         ReserveRifts();
         ReserveScaffold();
+        ReserveRelief();
         doorRoot = new GameObject("CaveDoors").transform;
         doorRoot.SetParent(transform, false);
         List<Vector4> doorSpots = CaveDoor.PickSpots(Layout);
@@ -1324,7 +1325,7 @@ public partial class FacilityGenerator : MonoBehaviour
             float limit = chamber.RadiusAtAngle(angle) - 1.5f - clearance;
             float distance = Mathf.Lerp(minFraction, maxFraction, (float)decorRandom.NextDouble()) * limit;
             spot = chamber.Center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * distance;
-            if (DistanceToKeepClear(spot) >= clearance && DistanceToBridges(spot) >= clearance + 1.5f)
+            if (DistanceToKeepClear(spot) >= clearance && DistanceToBridges(spot) >= clearance + 1.5f && OnMainFloor(chamber, spot))
             {
                 AddKeepClear(spot, clearance);
                 return true;
@@ -1333,6 +1334,11 @@ public partial class FacilityGenerator : MonoBehaviour
 
         spot = chamber.Center;
         return false;
+    }
+
+    private bool OnMainFloor(CavernChamber chamber, Vector2 spot)
+    {
+        return Layout.IsOpenAt(spot) && Mathf.Abs(Layout.SampleFloor(spot) - chamber.Floor) < 0.6f;
     }
 
     private void AddKeepClear(Vector2 point, float radius)
@@ -1533,7 +1539,7 @@ public partial class FacilityGenerator : MonoBehaviour
             }
 
             float top = Layout.SampleCeiling(spot) + 1.5f;
-            float bottom = chamber.Floor - 0.5f;
+            float bottom = Mathf.Min(chamber.Floor, Layout.SampleFloor(spot)) - 0.5f;
             float split = Mathf.Lerp(bottom, top, RandomRange(0.45f, 0.6f));
             CreateBlock("RockColumn", geometryRoot, new Vector3(spot.x, (bottom + split + 0.4f) * 0.5f, spot.y), Quaternion.Euler(0f, RandomRange(0f, 90f), 0f), new Vector3(width, split + 0.4f - bottom, width), boulderMaterial, decorLayers);
             CreateBlock("RockColumn", geometryRoot, new Vector3(spot.x, (split + top) * 0.5f, spot.y), Quaternion.Euler(0f, RandomRange(0f, 90f), 0f), new Vector3(width * 0.8f, top - split, width * 0.8f), boulderMaterial, decorLayers);
@@ -1708,7 +1714,7 @@ public partial class FacilityGenerator : MonoBehaviour
                 Vector2 spot = chamber.Center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * distance;
                 float ceiling = Layout.SampleCeiling(spot);
                 float length = RandomRange(1.5f, 3.5f);
-                if (ceiling - length - chamber.Floor < 5f || DistanceToBridges(spot) < 3f || InTrainCorridor(spot, 2f) || NearScaffold(spot, 3f))
+                if (!Layout.IsOpenAt(spot) || ceiling - length - Layout.SampleFloor(spot) < 5f || DistanceToBridges(spot) < 3f || InTrainCorridor(spot, 2f) || NearScaffold(spot, 3f))
                 {
                     continue;
                 }

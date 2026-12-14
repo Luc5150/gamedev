@@ -49,7 +49,7 @@ public partial class HazardNet
         }
     }
 
-    [Rpc(SendTo.Server)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void RequestCaveDoorRpc(int index, bool open, bool positiveSide, bool slam, RpcParams rpcParams = default)
     {
         if (index < 0 || index >= CaveDoor.MaxDoors || index >= CaveDoor.All.Count)

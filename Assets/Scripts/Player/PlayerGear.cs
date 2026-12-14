@@ -179,7 +179,7 @@ public class PlayerGear : NetworkBehaviour
     private void OwnerTick()
     {
         bool focused = Cursor.lockState == CursorLockMode.Locked;
-        if (focused && (lampAction.WasPressedThisFrame() || GamepadInput.Lamp))
+        if (focused && (lampAction.WasPressedThisFrame() || (Keyboard.current != null && Keyboard.current.tKey.wasPressedThisFrame && !lampAction.enabled) || GamepadInput.Lamp))
         {
             lampOn.Value = !lampOn.Value;
             SynthSounds.PlayAt("click", transform.position + Vector3.up * 1.9f, 0.5f);
@@ -347,10 +347,10 @@ public class PlayerGear : NetworkBehaviour
         Light glow = holder.AddComponent<Light>();
         glow.type = LightType.Spot;
         glow.color = new Color(0.8f, 0.9f, 1f);
-        glow.range = 7f;
-        glow.spotAngle = 100f;
-        glow.innerSpotAngle = 50f;
-        glow.intensity = 3f;
+        glow.range = 5f;
+        glow.spotAngle = 70f;
+        glow.innerSpotAngle = 30f;
+        glow.intensity = 1.1f;
         glow.shadows = LightShadows.None;
         Prims.LightLayers(glow, ~Prims.ViewLayer);
     }

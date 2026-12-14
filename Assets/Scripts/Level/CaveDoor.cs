@@ -294,7 +294,7 @@ public class CaveDoor : MonoBehaviour
             }
         }
 
-        Camera view = Camera.main;
+        Camera view = PlayerGear.Local != null && PlayerGear.Local.ActiveCamera != null ? PlayerGear.Local.ActiveCamera : Camera.main;
         if (view == null || !nearest.Aimed(view, body, local.transform))
         {
             return;
@@ -311,6 +311,14 @@ public class CaveDoor : MonoBehaviour
 
     private bool Aimed(Camera view, Vector3 body, Transform self)
     {
+        Vector3 middle = transform.position + Vector3.up * 1.3f;
+        Vector3 flat = middle - body;
+        flat.y = 0f;
+        if (flat.magnitude < UseReach + 0.8f && Vector3.Angle(view.transform.forward, middle - view.transform.position) < 40f)
+        {
+            return true;
+        }
+
         float extra = Vector3.Distance(view.transform.position, body + Vector3.up * 2f);
         RaycastHit[] hits = Physics.RaycastAll(new Ray(view.transform.position, view.transform.forward), UseReach + extra, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         System.Array.Sort(hits, (x, y) => x.distance.CompareTo(y.distance));
