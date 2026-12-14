@@ -103,6 +103,7 @@ public partial class FacilityGenerator
 
         BuildTunnelDressing();
         BuildBypassDressing();
+        BuildReliefDressing();
     }
 
     private void BuildZone(CavernChamber chamber, CaveZone zone, bool landmark)

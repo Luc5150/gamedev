@@ -19,6 +19,8 @@ public class CaveAtmosphere : MonoBehaviour
     private float lightTimer;
     private float density = Haze;
     private readonly Dictionary<Camera, CameraState> touchedCameras = new Dictionary<Camera, CameraState>();
+    private bool freeView;
+    private Color savedAmbient;
 
     private struct CameraState
     {
@@ -103,6 +105,11 @@ public class CaveAtmosphere : MonoBehaviour
             return;
         }
 
+        if (UpdateFreeView())
+        {
+            return;
+        }
+
         float brightness = DevSettings.CaveBrightness;
         float target = TargetDensity(brightness);
         density = Mathf.MoveTowards(density, target, Time.deltaTime * 0.08f);
@@ -180,6 +187,61 @@ public class CaveAtmosphere : MonoBehaviour
         }
     }
 
+    private bool UpdateFreeView()
+    {
+        PlayerNetwork local = PlayerNetwork.Local;
+        PlayerHealth health = local != null ? local.GetComponent<PlayerHealth>() : null;
+        bool free = health != null && health.IsGhost;
+        if (free)
+        {
+            if (!freeView)
+            {
+                freeView = true;
+                savedAmbient = RenderSettings.ambientLight;
+            }
+
+            RenderSettings.fog = false;
+            RenderSettings.ambientLight = new Color(0.55f, 0.55f, 0.6f);
+            OpenCamera(Camera.main);
+            if (PlayerGear.Local != null)
+            {
+                OpenCamera(PlayerGear.Local.ActiveCamera);
+            }
+
+            if (dust != null)
+            {
+                dust.transform.position = Vector3.down * 5000f;
+            }
+
+            return true;
+        }
+
+        if (freeView)
+        {
+            freeView = false;
+            RenderSettings.ambientLight = savedAmbient;
+        }
+
+        return false;
+    }
+
+    private void OpenCamera(Camera view)
+    {
+        if (view == null)
+        {
+            return;
+        }
+
+        if (!touchedCameras.ContainsKey(view))
+        {
+            touchedCameras[view] = new CameraState { Far = view.farClipPlane, Clear = view.clearFlags, Background = view.backgroundColor };
+        }
+
+        view.farClipPlane = Mathf.Max(touchedCameras[view].Far, 3000f);
+        view.clearFlags = CameraClearFlags.SolidColor;
+        view.backgroundColor = new Color(0.12f, 0.13f, 0.16f);
+    }
+
     private void HoldCamera(Camera view)
     {
         if (view == null)
@@ -199,6 +261,8 @@ public class CaveAtmosphere : MonoBehaviour
 
     private void ReleaseCameras()
     {
+        freeView = false;
+
         foreach (KeyValuePair<Camera, CameraState> pair in touchedCameras)
         {
             if (pair.Key != null)

@@ -150,8 +150,15 @@ public class CavernChamber
         return Floor + EdgeHeight + (DomeHeight - EdgeHeight) * Mathf.Sqrt(1f - t * t);
     }
 
+    public CavernLayout Owner;
+
     public Vector3 FloorPoint(Vector2 point)
     {
+        if (Owner != null && Owner.IsOpenAt(point))
+        {
+            return new Vector3(point.x, Owner.SampleFloor(point), point.y);
+        }
+
         return new Vector3(point.x, Floor, point.y);
     }
 }
@@ -363,8 +370,14 @@ public partial class CavernLayout
         CavernLayout layout = new CavernLayout(seed);
         System.Random random = new System.Random(seed);
         layout.BuildRoomKit(random);
+        layout.AddTrackNooks(new System.Random(seed ^ 0x4B1D2C3E));
         layout.PickLowGravity(seed);
         layout.CarveField();
+        foreach (CavernChamber chamber in layout.Chambers)
+        {
+            chamber.Owner = layout;
+        }
+
         layout.FindBridges();
         layout.FindLedges();
         return layout;
@@ -439,6 +452,8 @@ public partial class CavernLayout
                 CarveVertex(column, row);
             }
         }
+
+        ShapeRelief();
 
         float[,] rockValue = new float[Columns, Rows];
         for (int column = 0; column < Columns; column++)
@@ -592,6 +607,11 @@ public partial class CavernLayout
         foreach (CavernTunnel stub in SealedStubs)
         {
             yield return stub;
+        }
+
+        foreach (CavernNook nook in Nooks)
+        {
+            yield return nook.Tunnel;
         }
     }
 

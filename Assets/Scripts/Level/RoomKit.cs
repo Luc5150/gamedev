@@ -14,6 +14,7 @@ public partial class CavernLayout
     private const float RailEdge = RailWidth * 0.5f - 0.4f;
     private const float OverlapDistance = 7f;
     private const float StopWidth = 13f;
+    private const float SideRoomScale = 0.86f;
     private KitRoom[,] grid;
 
     public KitRoom CrossRoom { get; private set; }
@@ -1092,6 +1093,12 @@ public partial class CavernLayout
 
     private CavernChamber AddPart(KitRoom room, CavernChamberKind kind, CavernShape shape, Vector2 local, float halfX, float halfZ, float floorOffset, float edge, float dome, System.Random random)
     {
+        if (!room.IsRoute && kind != CavernChamberKind.Mine && kind != CavernChamberKind.Chase && room.Template != RoomTemplate.AbyssRoom)
+        {
+            halfX *= SideRoomScale;
+            halfZ *= SideRoomScale;
+        }
+
         Vector2 center = room.ToWorld(local);
         float radius = shape == CavernShape.Round ? halfX : Mathf.Max(halfX, halfZ);
         CavernChamber chamber = new CavernChamber
@@ -1506,25 +1513,35 @@ public partial class CavernLayout
 
         Vector2 start = DoorAnchor(a, b.Center);
         Vector2 end = DoorAnchor(b, a.Center);
-        Vector2 across = new Vector2(-(end - start).y, (end - start).x).normalized;
-        float bend = wide ? Range(random, -1f, 1f) : Range(random, -3f, 3f);
-        if (ScaffoldPlans.IsPlanned(a.Template) || ScaffoldPlans.IsPlanned(b.Template))
+        bool planned = ScaffoldPlans.IsPlanned(a.Template) || ScaffoldPlans.IsPlanned(b.Template);
+        List<Vector2> path = null;
+        if (!planned && !wide)
         {
-            bend = 0f;
+            path = CurvedDoorPath(a, b, start, end, tunnel.Width, random);
         }
 
-        const int samples = 16;
-        float total = 0f;
-        for (int i = 0; i <= samples; i++)
+        if (path == null)
         {
-            float t = i / (float)samples;
-            Vector2 point = Vector2.Lerp(start, end, t) + across * bend * Mathf.Sin(Mathf.PI * t);
+            path = new List<Vector2>();
+            Vector2 across = new Vector2(-(end - start).y, (end - start).x).normalized;
+            float bend = planned ? 0f : wide ? Range(random, -1f, 1f) : Range(random, -3f, 3f);
+            const int samples = 16;
+            for (int i = 0; i <= samples; i++)
+            {
+                float t = i / (float)samples;
+                path.Add(Vector2.Lerp(start, end, t) + across * bend * Mathf.Sin(Mathf.PI * t));
+            }
+        }
+
+        float total = 0f;
+        for (int i = 0; i < path.Count; i++)
+        {
             if (i > 0)
             {
-                total += (point - tunnel.Points[i - 1]).magnitude;
+                total += (path[i] - path[i - 1]).magnitude;
             }
 
-            tunnel.Points.Add(point);
+            tunnel.Points.Add(path[i]);
             tunnel.Distances.Add(total);
         }
 
@@ -1538,6 +1555,109 @@ public partial class CavernLayout
         }
 
         Tunnels.Add(tunnel);
+    }
+
+    private Vector2Int CellIndex(Vector2 point)
+    {
+        return new Vector2Int(Mathf.FloorToInt((point.x - Margin) / Cell), Mathf.FloorToInt((point.y - Margin) / Cell));
+    }
+
+    private bool CellAllowed(Vector2 point, KitRoom a, KitRoom b)
+    {
+        Vector2Int cell = CellIndex(point);
+        KitRoom owner = RoomAt(cell.x, cell.y);
+        return owner != null && (owner == a || owner == b || a.Merged.Contains(owner) || b.Merged.Contains(owner));
+    }
+
+    private List<Vector2> CurvedDoorPath(KitRoom a, KitRoom b, Vector2 start, Vector2 end, float width, System.Random random)
+    {
+        Vector2 span = end - start;
+        float length = span.magnitude;
+        if (length < 8f)
+        {
+            return null;
+        }
+
+        Vector2 forward = span / length;
+        Vector2 across = new Vector2(-forward.y, forward.x);
+        float swingA = Range(random, 0.18f, 0.42f) * (random.Next(2) == 0 ? -1f : 1f);
+        float swingB = Range(random, 0.1f, 0.4f) * (random.Next(3) == 0 ? Mathf.Sign(swingA) : -Mathf.Sign(swingA));
+        float leadA = Range(random, 0.22f, 0.4f);
+        float leadB = Range(random, 0.22f, 0.4f);
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            float scale = 1f - attempt * 0.2f;
+            Vector2 c1 = start + forward * length * leadA + across * length * swingA * scale;
+            Vector2 c2 = end - forward * length * leadB + across * length * swingB * scale;
+            List<Vector2> path = new List<Vector2>();
+            const int samples = 24;
+            for (int i = 0; i <= samples; i++)
+            {
+                float t = i / (float)samples;
+                float u = 1f - t;
+                path.Add(u * u * u * start + 3f * u * u * t * c1 + 3f * u * t * t * c2 + t * t * t * end);
+            }
+
+            if (DoorPathFits(path, a, b, width))
+            {
+                return path;
+            }
+        }
+
+        return null;
+    }
+
+    private bool DoorPathFits(List<Vector2> path, KitRoom a, KitRoom b, float width)
+    {
+        for (int i = 0; i < path.Count; i++)
+        {
+            Vector2 point = path[i];
+            float t = i / (float)(path.Count - 1);
+            if (!CellAllowed(point, a, b))
+            {
+                return false;
+            }
+
+            if (point.x < Margin + width || point.y < Margin + width || point.x > Width - Margin - width || point.y > Depth - Margin - width)
+            {
+                return false;
+            }
+
+            bool nearOwnRail = (a.IsRoute && t < 0.2f) || (b.IsRoute && t > 0.8f);
+            if (!nearOwnRail && InTrainCorridor(point, width * 0.5f + 1.5f))
+            {
+                return false;
+            }
+
+            foreach (CavernTunnel other in Tunnels)
+            {
+                if (other.Rail || other.Rift)
+                {
+                    continue;
+                }
+
+                float distance = other.DistanceTo(point, out _);
+                if (distance < (other.Width + width) * 0.5f + 1f && t > 0.15f && t < 0.85f)
+                {
+                    return false;
+                }
+            }
+
+            foreach (CavernChamber chamber in Chambers)
+            {
+                if (chamber.Room == a || chamber.Room == b || (chamber.Room != null && (a.Merged.Contains(chamber.Room) || b.Merged.Contains(chamber.Room))))
+                {
+                    continue;
+                }
+
+                if ((point - chamber.Center).magnitude < chamber.RadiusAt(point) + width * 0.5f + 2f)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     private static void AddPoint(List<Vector3> points, Vector3 point)

@@ -4,7 +4,11 @@ public class LootSpotter : MonoBehaviour
 {
     private const float CheckInterval = 0.1f;
     private const float Reach = 70f;
-    private const float Dwell = 0.3f;
+    private const float Dwell = 0.15f;
+    private const float NearRange = 14f;
+    private const float NearCone = 40f;
+    private const float FarCone = 12f;
+    private const float Margin = 2f;
     private const float Cooldown = 6f;
 
     private static readonly RaycastHit[] hits = new RaycastHit[12];
@@ -102,7 +106,8 @@ public class LootSpotter : MonoBehaviour
             }
 
             float radius = Mathf.Max(0.35f, item.Shape.bounds.extents.magnitude);
-            float allowed = Mathf.Max(Mathf.Cos(Mathf.Atan2(radius + 0.5f, distance)), Mathf.Cos(32f * Mathf.Deg2Rad));
+            float cone = distance < NearRange ? NearCone : Mathf.Max(FarCone, Mathf.Atan2(radius + Margin, distance) * Mathf.Rad2Deg);
+            float allowed = Mathf.Cos(Mathf.Min(cone, NearCone) * Mathf.Deg2Rad);
             float facing = Vector3.Dot(forward, offset / distance);
             if (facing < allowed)
             {
@@ -110,7 +115,7 @@ public class LootSpotter : MonoBehaviour
             }
 
             float score = facing * (1f - distance / Reach * 0.5f);
-            if (score > bestScore && InSight(eye, center, distance, item))
+            if (score > bestScore && (InSight(eye, center, distance, item) || InSight(eye, center + Vector3.up * (item.Shape.bounds.extents.y + 0.2f), distance, item)))
             {
                 bestScore = score;
                 best = item;
@@ -122,6 +127,7 @@ public class LootSpotter : MonoBehaviour
 
     private bool InSight(Vector3 eye, Vector3 target, float distance, LootItem item)
     {
+        distance = Vector3.Distance(target, eye);
         Vector3 direction = (target - eye) / distance;
         int count = Physics.RaycastNonAlloc(eye, direction, hits, distance, ~0, QueryTriggerInteraction.Ignore);
         for (int i = 0; i < count; i++)

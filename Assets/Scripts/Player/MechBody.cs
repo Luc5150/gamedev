@@ -448,8 +448,24 @@ public class MechBody : NetworkBehaviour
         Rigidbody body = hit.rigidbody;
         if (body != null && !body.isKinematic)
         {
-            Vector3 push = new Vector3(hit.moveDirection.x, 0f, hit.moveDirection.z) * Mathf.Max(1.5f, velocity.magnitude);
-            body.AddForceAtPosition(push * 0.6f * CarryFeel.PushScale(body.mass), hit.point, ForceMode.VelocityChange);
+            Vector3 pushWay = new Vector3(hit.moveDirection.x, 0f, hit.moveDirection.z);
+            if (pushWay.sqrMagnitude < 0.0001f)
+            {
+                return;
+            }
+
+            pushWay.Normalize();
+            float scale = CarryFeel.PushScale(body.mass);
+            float target = Mathf.Max(1.5f, velocity.magnitude) * scale * 0.8f;
+            float along = Vector3.Dot(body.linearVelocity, pushWay);
+            if (along >= target)
+            {
+                return;
+            }
+
+            float step = Mathf.Min(target - along, 30f * scale * scale * Time.deltaTime);
+            Vector3 point = Vector3.Lerp(body.worldCenterOfMass, hit.point, scale * scale);
+            body.AddForceAtPosition(pushWay * step, point, ForceMode.VelocityChange);
             return;
         }
 
