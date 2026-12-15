@@ -44,7 +44,7 @@ public partial class FacilityGenerator : MonoBehaviour
     private static readonly Vector3 StartSpotCenter = new Vector3(0f, 0.05f, -7f);
     private static readonly Color CaveAmbient = new Color(0.1f, 0.1f, 0.12f);
     private static readonly Color CaveFog = new Color(0.022f, 0.02f, 0.018f);
-    private const float CrystalGlow = 0.3f;
+    private const float CrystalGlow = 1.8f;
     private static readonly Color[] CrystalColors =
     {
         new Color(0.3f, 0.95f, 1f),
@@ -234,7 +234,6 @@ public partial class FacilityGenerator : MonoBehaviour
         ReserveSpots();
         CollectRoamPoints();
         BuildBridges();
-        BuildLedges();
         BuildSeals();
         BuildGroupObstacles();
 
@@ -262,6 +261,7 @@ public partial class FacilityGenerator : MonoBehaviour
         {
             BlastDoor.Build(this, Layout, new System.Random(layoutSeed ^ 0x35792468), geometryRoot);
         }
+        SoftShapes.Soften(transform, softRockMaterials, true);
         int ore = ItemSpawner.Spawn(this, decorRandom, null);
         if (train != null)
         {
@@ -617,6 +617,8 @@ public partial class FacilityGenerator : MonoBehaviour
         rockCeiling = SurfaceKit.IsTextured(rockCeilingMaterial) ? rockCeilingMaterial : SurfaceMaterial(SurfaceKit.CaveWall, rockCeilingMaterial != null ? rockCeilingMaterial : basis, ColorOr(rockCeilingMaterial, new Color(0.29f, 0.28f, 0.33f)));
         surface = SurfaceKit.IsTextured(surfaceMaterial) ? surfaceMaterial : SurfaceMaterial(SurfaceKit.CaveFloor, surfaceMaterial != null ? surfaceMaterial : basis, ColorOr(surfaceMaterial, new Color(0.62f, 0.62f, 0.66f)));
         boulderMaterial = SurfaceMaterial(SurfaceKit.CaveWall, rockFloor, new Color(0.44f, 0.42f, 0.47f));
+        softRockMaterials.Clear();
+        softRockMaterials.Add(boulderMaterial);
         crystals = new Material[CrystalColors.Length];
         for (int i = 0; i < CrystalColors.Length; i++)
         {
@@ -686,6 +688,7 @@ public partial class FacilityGenerator : MonoBehaviour
     private void BuildShell()
     {
         CavernLayout layout = Layout;
+        ComputeShellWarp();
         MeshBuffer caveFloor = new MeshBuffer();
         MeshBuffer outdoorFloor = new MeshBuffer();
         MeshBuffer ceiling = new MeshBuffer();
@@ -733,9 +736,9 @@ public partial class FacilityGenerator : MonoBehaviour
             }
         }
 
-        MakeMeshObject("CaveFloor", caveFloor, rockFloor, geometryRoot, CaveLightLayer, ShadowCastingMode.On);
-        MakeMeshObject("SinkholeFloor", outdoorFloor, rockFloor, geometryRoot, OutdoorLightLayers, ShadowCastingMode.On);
-        MakeMeshObject("CaveCeiling", ceiling, rockCeiling, geometryRoot, CaveLightLayer, ShadowCastingMode.TwoSided);
+        MakeMeshObject("CaveFloor", caveFloor, rockFloor, geometryRoot, CaveLightLayer, ShadowCastingMode.On, true);
+        MakeMeshObject("SinkholeFloor", outdoorFloor, rockFloor, geometryRoot, OutdoorLightLayers, ShadowCastingMode.On, true);
+        MakeMeshObject("CaveCeiling", ceiling, rockCeiling, geometryRoot, CaveLightLayer, ShadowCastingMode.TwoSided, true);
         MakeMeshObject("MoonSurface", lid, surface, surfaceRoot, 1u, ShadowCastingMode.TwoSided);
 
         float height = top - CavernLayout.BottomLimit + 6f;
@@ -808,13 +811,13 @@ public partial class FacilityGenerator : MonoBehaviour
 
     private Vector3 FloorVertex(Vector2Int cell)
     {
-        Vector2 point = CavernLayout.VertexPoint(cell.x, cell.y);
+        Vector2 point = WarpedPoint(cell);
         return new Vector3(point.x, Layout.Floor[cell.x, cell.y], point.y);
     }
 
     private Vector3 CeilingVertex(Vector2Int cell)
     {
-        Vector2 point = CavernLayout.VertexPoint(cell.x, cell.y);
+        Vector2 point = WarpedPoint(cell);
         return new Vector3(point.x, Layout.Ceiling[cell.x, cell.y], point.y);
     }
 
@@ -838,7 +841,7 @@ public partial class FacilityGenerator : MonoBehaviour
         lid.Add(new Vector3(pa.x, top, pa.y), new Vector3(pb.x, top, pb.y), new Vector3(pc.x, top, pc.y));
     }
 
-    private static void MakeMeshObject(string name, MeshBuffer buffer, Material material, Transform parent, uint lightLayers, ShadowCastingMode shadows)
+    private static void MakeMeshObject(string name, MeshBuffer buffer, Material material, Transform parent, uint lightLayers, ShadowCastingMode shadows, bool smooth = false)
     {
         if (buffer.Triangles.Count == 0)
         {
@@ -848,7 +851,14 @@ public partial class FacilityGenerator : MonoBehaviour
         Mesh mesh = new Mesh { name = name, indexFormat = IndexFormat.UInt32 };
         mesh.SetVertices(buffer.Vertices);
         mesh.SetTriangles(buffer.Triangles, 0);
-        mesh.RecalculateNormals();
+        if (smooth)
+        {
+            mesh.SetNormals(SmoothedNormals(buffer.Vertices, buffer.Triangles));
+        }
+        else
+        {
+            mesh.RecalculateNormals();
+        }
         if (SurfaceKit.IsTextured(material))
         {
             SurfaceKit.AddPlanarUVs(mesh, buffer.Vertices, buffer.Triangles);
@@ -1454,17 +1464,6 @@ public partial class FacilityGenerator : MonoBehaviour
         }
     }
 
-    private void BuildLedges()
-    {
-        foreach (CavernLedge ledge in Layout.Ledges)
-        {
-            Vector3 outward = new Vector3(ledge.Direction.x, 0f, ledge.Direction.y);
-            Quaternion facing = Quaternion.LookRotation(outward);
-            Vector3 center = ledge.Center + outward * 0.3f + Vector3.down * 0.25f;
-            CreateBlock("RestLedge", geometryRoot, center, facing, new Vector3(3f, 0.5f, 2.2f), boulderMaterial, decorLayers);
-        }
-    }
-
     private void BuildChamberDecor(CavernChamber chamber)
     {
         decorLayers = chamber.OpenSky ? OutdoorLightLayers : CaveLightLayer;
@@ -1607,7 +1606,7 @@ public partial class FacilityGenerator : MonoBehaviour
 
         if (withLight)
         {
-            AddLight(basePoint + Vector3.up * 2.2f, color, 7f, 0.7f);
+            AddLight(basePoint + Vector3.up * 2.2f, color, 10f, 2.2f);
         }
     }
 
@@ -1667,7 +1666,7 @@ public partial class FacilityGenerator : MonoBehaviour
 
         Vector3 summit = new Vector3(position.x, y + 0.3f, position.z);
         sideItemPoints.Add(summit);
-        AddLight(summit + Vector3.up * 2.5f, CrystalColors[0], 9f, 1f);
+        AddLight(summit + Vector3.up * 2.5f, CrystalColors[0], 12f, 2.5f);
         AddKeepClear(spot, 4.5f);
     }
 
@@ -1713,7 +1712,7 @@ public partial class FacilityGenerator : MonoBehaviour
 
         if (withLight)
         {
-            AddLight(basePoint + Vector3.up * 1.5f, color, 6f, 0.6f);
+            AddLight(basePoint + Vector3.up * 1.5f, color, 8f, 1.6f);
         }
     }
 
@@ -2331,6 +2330,8 @@ public partial class FacilityGenerator : MonoBehaviour
         Debug.Log("Loading time: enemy paths built in the background in " + timer.ElapsedMilliseconds + " ms, enemies spawned.");
     }
 
+    private static readonly HashSet<Material> softRockMaterials = new HashSet<Material>();
+
     private static GameObject CreateBlock(string name, Transform parent, Vector3 position, Quaternion rotation, Vector3 scale, Material material, uint lightLayers = 1u)
     {
         GameObject block = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -2345,6 +2346,7 @@ public partial class FacilityGenerator : MonoBehaviour
         }
 
         renderer.renderingLayerMask = lightLayers;
+        SoftShapes.ApplyTo(block, SoftShapes.RockShaped(name, material != null && softRockMaterials.Contains(material)), true);
         SurfaceKit.FitCube(block);
         return block;
     }

@@ -287,12 +287,6 @@ public struct CavernBridge
     public float Width;
 }
 
-public struct CavernLedge
-{
-    public Vector3 Center;
-    public Vector2 Direction;
-}
-
 public partial class CavernLayout
 {
     public const float Cell = 39f;
@@ -321,7 +315,6 @@ public partial class CavernLayout
     public readonly List<CavernChamber> Chambers = new List<CavernChamber>();
     public readonly List<CavernTunnel> Tunnels = new List<CavernTunnel>();
     public readonly List<CavernBridge> Bridges = new List<CavernBridge>();
-    public readonly List<CavernLedge> Ledges = new List<CavernLedge>();
     public readonly List<CavernTunnel> RailLegs = new List<CavernTunnel>();
     public readonly List<KitRoom> Rooms = new List<KitRoom>();
     public readonly List<KitRoom> Route = new List<KitRoom>();
@@ -379,7 +372,8 @@ public partial class CavernLayout
         }
 
         layout.FindBridges();
-        layout.FindLedges();
+        layout.PlanPassageLadders();
+        layout.ConnectWholeMap();
         return layout;
     }
 
@@ -712,64 +706,6 @@ public partial class CavernLayout
 
                     gapStart = -1f;
                 }
-            }
-        }
-    }
-
-    private void FindLedges()
-    {
-        foreach (CavernTunnel tunnel in Tunnels)
-        {
-            if (!tunnel.Cliff)
-            {
-                continue;
-            }
-
-            bool lowAtEnd = tunnel.FloorTo < tunnel.FloorFrom;
-            float high = Mathf.Max(tunnel.FloorFrom, tunnel.FloorTo);
-            float low = Mathf.Min(tunnel.FloorFrom, tunnel.FloorTo);
-            if (high - low < 5f)
-            {
-                continue;
-            }
-
-            float direction = lowAtEnd ? 1f : -1f;
-            float s = lowAtEnd ? 0f : tunnel.Length;
-            float limit = lowAtEnd ? tunnel.Length : 0f;
-            float edge = -1f;
-            while ((lowAtEnd && s <= limit) || (!lowAtEnd && s >= limit))
-            {
-                if (SampleFloor(tunnel.PointAt(s)) < high - 1f)
-                {
-                    edge = s;
-                    break;
-                }
-
-                s += direction * 0.25f;
-            }
-
-            if (edge < 0f)
-            {
-                continue;
-            }
-
-            int steps = Mathf.FloorToInt((high - low) / 5f);
-            for (int i = 1; i <= steps; i++)
-            {
-                float height = high - i * (high - low) / (steps + 1);
-                float wall = edge;
-                for (float probe = edge - direction * 2f; Mathf.Abs(probe - edge) <= 4f; probe += direction * 0.1f)
-                {
-                    if (SampleFloor(tunnel.PointAt(probe)) <= height)
-                    {
-                        wall = probe;
-                        break;
-                    }
-                }
-
-                Vector2 outward = tunnel.DirectionAt(wall) * direction;
-                Vector2 spot = tunnel.PointAt(wall) + outward * 0.7f;
-                Ledges.Add(new CavernLedge { Center = new Vector3(spot.x, height, spot.y), Direction = outward });
             }
         }
     }

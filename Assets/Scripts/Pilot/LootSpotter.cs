@@ -69,7 +69,7 @@ public class LootSpotter : MonoBehaviour
         }
 
         dwellTimer += CheckInterval;
-        if (dwellTimer < Dwell || LootMarker.IsMarked(candidate))
+        if (dwellTimer < Dwell || candidate.WasSpotted || LootMarker.IsMarked(candidate))
         {
             return;
         }
@@ -92,7 +92,7 @@ public class LootSpotter : MonoBehaviour
         float bestScore = 0f;
         foreach (LootItem item in ItemNet.Instance.Items)
         {
-            if (item == null || item.IsHeld || item.Stowed || item.InCargo || !item.Def.Loot || item.Shape == null)
+            if (item == null || item.WasSpotted || item.IsHeld || item.Stowed || item.InCargo || !item.Def.Loot || item.Shape == null)
             {
                 continue;
             }

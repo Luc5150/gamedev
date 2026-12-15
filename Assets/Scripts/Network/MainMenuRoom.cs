@@ -44,6 +44,7 @@ public class MainMenuRoom : MonoBehaviour
         MainMenuRoom room = root.AddComponent<MainMenuRoom>();
         room.menu = owner;
         room.Build();
+        SoftShapes.Soften(room.transform);
         return room;
     }
 

@@ -31,7 +31,6 @@ public struct CavernNook
 public partial class CavernLayout
 {
     private const float WalkStep = 1.15f;
-    private const float ClimbStep = 2.95f;
     private const float ShelfMin = 4.2f;
 
     public readonly List<CavernRelief> Reliefs = new List<CavernRelief>();
@@ -177,6 +176,7 @@ public partial class CavernLayout
         int reliefStart = Reliefs.Count;
         int gimmickStart = Gimmicks.Count;
         int tierStart = Tiers.Count;
+        int ladderStart = Ladders.Count;
         int turnStart = gimmickTurn;
         float size = chamber.Shape == CavernShape.Round ? chamber.Radius : Mathf.Min(chamber.HalfX, chamber.HalfZ) * 1.15f;
         for (int pass = 0; pass < 2; pass++)
@@ -209,7 +209,7 @@ public partial class CavernLayout
                 TryLowRoof(chamber, random);
             }
 
-            if (ChamberReachable(chamber, minX, maxX, minZ, maxZ))
+            if (ChamberReachable(chamber, minX, maxX, minZ, maxZ, ladderStart))
             {
                 ReliefChambers++;
                 return;
@@ -229,6 +229,7 @@ public partial class CavernLayout
             Reliefs.RemoveRange(reliefStart, Reliefs.Count - reliefStart);
             Gimmicks.RemoveRange(gimmickStart, Gimmicks.Count - gimmickStart);
             Tiers.RemoveRange(tierStart, Tiers.Count - tierStart);
+            Ladders.RemoveRange(ladderStart, Ladders.Count - ladderStart);
             gimmickTurn = turnStart;
             ReliefReverts++;
         }
@@ -460,6 +461,7 @@ public partial class CavernLayout
         float rim = chamber.RadiusAtAngle(midAngle);
         footSpot = chamber.Center + direction * (rim * inner - 1.1f);
         Vector2 lip = chamber.Center + direction * (rim * inner + 1.2f);
+
         Reliefs.Add(new CavernRelief
         {
             Kind = CavernReliefKind.Shelf,
@@ -519,13 +521,25 @@ public partial class CavernLayout
         }
     }
 
-    public static bool Passable(float fromFloor, float toFloor)
+    private bool OnWalkwayIsland(CavernChamber chamber, Vector2 point)
     {
-        float step = Mathf.Abs(toFloor - fromFloor);
-        return step <= WalkStep || step >= ClimbStep;
+        foreach (CavernGimmick gimmick in Gimmicks)
+        {
+            if (gimmick.Chamber == chamber.Id && gimmick.Kind == CavernGimmickKind.Collapse && (new Vector2(gimmick.Mouth.x, gimmick.Mouth.z) - point).magnitude < 2.4f)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
-    private bool ChamberReachable(CavernChamber chamber, int minX, int maxX, int minZ, int maxZ)
+    public static bool Passable(float fromFloor, float toFloor)
+    {
+        return Mathf.Abs(toFloor - fromFloor) <= WalkStep;
+    }
+
+    private bool ChamberReachable(CavernChamber chamber, int minX, int maxX, int minZ, int maxZ, int ladderStart)
     {
         int width = maxX - minX + 1;
         int depth = maxZ - minZ + 1;
@@ -540,11 +554,42 @@ public partial class CavernLayout
 
         queue.Enqueue(new Vector2Int(startX, startZ));
         seen[startX - minX, startZ - minZ] = true;
-        Vector2Int[] steps = { new Vector2Int(1, 0), new Vector2Int(-1, 0), new Vector2Int(0, 1), new Vector2Int(0, -1) };
-        while (queue.Count > 0)
+        for (int added = 0; added <= 10; added++)
+        {
+            WalkFill(minX, maxX, minZ, maxZ, ladderStart, seen, queue);
+            if (!HasUnreached(chamber, minX, maxX, minZ, maxZ, seen))
+            {
+                return true;
+            }
+
+            if (added == 10 || !AddBridgingLadder(chamber, minX, maxX, minZ, maxZ, seen))
+            {
+                return false;
+            }
+
+            for (int x = minX; x <= maxX; x++)
+            {
+                for (int z = minZ; z <= maxZ; z++)
+                {
+                    if (seen[x - minX, z - minZ])
+                    {
+                        queue.Enqueue(new Vector2Int(x, z));
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static readonly Vector2Int[] WalkSteps = { new Vector2Int(1, 0), new Vector2Int(-1, 0), new Vector2Int(0, 1), new Vector2Int(0, -1) };
+
+    private void WalkFill(int minX, int maxX, int minZ, int maxZ, int ladderStart, bool[,] seen, Queue<Vector2Int> queue)
+    {
+        while (queue.Count > 0 || SpreadByLadders(ladderStart, minX, maxX, minZ, maxZ, seen, queue))
         {
             Vector2Int cell = queue.Dequeue();
-            foreach (Vector2Int step in steps)
+            foreach (Vector2Int step in WalkSteps)
             {
                 int x = cell.x + step.x;
                 int z = cell.y + step.y;
@@ -562,18 +607,96 @@ public partial class CavernLayout
                 queue.Enqueue(new Vector2Int(x, z));
             }
         }
+    }
 
+    private bool HasUnreached(CavernChamber chamber, int minX, int maxX, int minZ, int maxZ, bool[,] seen)
+    {
         for (int x = minX; x <= maxX; x++)
         {
             for (int z = minZ; z <= maxZ; z++)
             {
-                if (Open[x, z] && !seen[x - minX, z - minZ] && Inside(chamber, VertexPoint(x, z), 1.6f))
+                if (Open[x, z] && !seen[x - minX, z - minZ] && Inside(chamber, VertexPoint(x, z), 1.6f) && !OnWalkwayIsland(chamber, VertexPoint(x, z)))
                 {
-                    return false;
+                    return true;
                 }
             }
         }
 
+        return false;
+    }
+
+    private bool AddBridgingLadder(CavernChamber chamber, int minX, int maxX, int minZ, int maxZ, bool[,] seen)
+    {
+        float bestScore = float.MinValue;
+        Vector2 bestLow = Vector2.zero;
+        Vector2 bestHigh = Vector2.zero;
+        for (int x = minX + 1; x < maxX; x++)
+        {
+            for (int z = minZ + 1; z < maxZ; z++)
+            {
+                if (!Open[x, z] || !seen[x - minX, z - minZ])
+                {
+                    continue;
+                }
+
+                foreach (Vector2Int step in WalkSteps)
+                {
+                    int nx = x + step.x;
+                    int nz = z + step.y;
+                    if (nx <= minX || nx >= maxX || nz <= minZ || nz >= maxZ || !Open[nx, nz] || seen[nx - minX, nz - minZ] || OnWalkwayIsland(chamber, VertexPoint(nx, nz)))
+                    {
+                        continue;
+                    }
+
+                    float rise = Floor[nx, nz] - Floor[x, z];
+                    float size = Mathf.Abs(rise);
+                    if (size < 1.2f || size > 7.5f)
+                    {
+                        continue;
+                    }
+
+                    Vector2Int low = rise > 0f ? new Vector2Int(x, z) : new Vector2Int(nx, nz);
+                    Vector2Int high = rise > 0f ? new Vector2Int(nx, nz) : new Vector2Int(x, z);
+                    Vector2Int up = high - low;
+                    Vector2Int stand = low - up;
+                    Vector2Int land = high + up;
+                    if (!Open[stand.x, stand.y] || !Open[land.x, land.y] || Mathf.Abs(Floor[stand.x, stand.y] - Floor[low.x, low.y]) > 0.6f || Mathf.Abs(Floor[land.x, land.y] - Floor[high.x, high.y]) > 0.6f)
+                    {
+                        continue;
+                    }
+
+                    if (Ceiling[low.x, low.y] - Floor[high.x, high.y] < 2.4f || Ceiling[land.x, land.y] - Floor[land.x, land.y] < 2.8f || Ceiling[stand.x, stand.y] - Floor[stand.x, stand.y] < 2.8f)
+                    {
+                        continue;
+                    }
+
+                    Vector2 lowPoint = VertexPoint(low.x, low.y);
+                    Vector2 highPoint = VertexPoint(high.x, high.y);
+                    if (!Inside(chamber, VertexPoint(stand.x, stand.y), 0.6f) || !Inside(chamber, VertexPoint(land.x, land.y), 0.6f))
+                    {
+                        continue;
+                    }
+
+                    float score = Mathf.Min(size, 4f) - (lowPoint - chamber.Center).magnitude * 0.05f;
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        bestLow = lowPoint;
+                        bestHigh = highPoint;
+                    }
+                }
+            }
+        }
+
+        if (bestScore == float.MinValue)
+        {
+            return false;
+        }
+
+        Vector2 direction = (bestHigh - bestLow).normalized;
+        Vector2 foot = bestLow - direction * 0.6f;
+        Vector2 top = bestHigh + direction * 0.9f;
+        PlanLadder(new Vector3(foot.x, SampleFloor(foot), foot.y), new Vector3(top.x, SampleFloor(top), top.y), chamber.Id);
         return true;
     }
 

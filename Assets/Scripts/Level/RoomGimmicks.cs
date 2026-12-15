@@ -74,15 +74,6 @@ public partial class FacilityGenerator
         CreateBlock("PitPlankEnd", geometryRoot, gimmick.PlankA + Vector3.up * 0.08f, facing, new Vector3(1.6f, 0.3f, 0.6f), boulderMaterial, CaveLightLayer);
         CreateBlock("PitPlankEnd", geometryRoot, gimmick.PlankB + Vector3.up * 0.08f, facing, new Vector3(1.6f, 0.3f, 0.6f), boulderMaterial, CaveLightLayer);
         AddPrize(gimmick.Prize, dressRandom.Next(2) == 0 ? ItemKind.AlienIdol : ItemKind.MeteorShard);
-        if (dressRandom.Next(100) < 45)
-        {
-            Vector2 center = new Vector2(gimmick.Mouth.x, gimmick.Mouth.z);
-            Vector2 side = new Vector2(-gimmick.Facing.y, gimmick.Facing.x);
-            Vector2 foot = center + side * (gimmick.Radius - 1.2f);
-            Vector2 top = center + side * (gimmick.Radius + 1.2f);
-            BuildClimbLadder(new Vector3(foot.x, gimmick.Prize.y, foot.y), new Vector3(top.x, gimmick.Mouth.y, top.y));
-        }
-
         AddLight(gimmick.Prize + Vector3.up * 1.4f, new Color(0.5f, 0.85f, 1f), 6f, 1.1f);
     }
 
@@ -173,10 +164,6 @@ public partial class FacilityGenerator
         if (tier.Raised)
         {
             bonusLootSpots.Add(tier.Spot + Vector3.up * 0.6f);
-            if (!tier.Ramp && dressRandom.Next(100) < 50)
-            {
-                BuildClimbLadder(tier.Low, tier.High);
-            }
         }
         else
         {

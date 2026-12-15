@@ -103,6 +103,7 @@ public partial class FacilityGenerator
         }
 
         BuildRoomGimmicks();
+        BuildPlannedLadders();
         BuildNookDressing();
         BuildDoorwayMarkers();
         BuildTrackSupports();
@@ -145,11 +146,6 @@ public partial class FacilityGenerator
         {
             BuildSmallCrystals(top + new Vector3(DressRange(-1.2f, 1.2f), 0f, DressRange(-1.2f, 1.2f)), CrystalColors[dressRandom.Next(CrystalColors.Length)], true);
         }
-
-        if (dressRandom.Next(100) < 55)
-        {
-            BuildClimbLadder(relief.ClimbFoot, relief.ClimbTop);
-        }
     }
 
     private void DressShelf(CavernRelief relief)
@@ -167,11 +163,6 @@ public partial class FacilityGenerator
             {
                 BuildCrate(shelfPoint + new Vector3(outward.y, 0f, -outward.x) * 1.6f, DressRange(0f, 360f), 0.9f);
             }
-        }
-
-        if (dressRandom.Next(100) < 65)
-        {
-            BuildClimbLadder(relief.ClimbFoot, relief.ClimbTop);
         }
     }
 
@@ -252,30 +243,33 @@ public partial class FacilityGenerator
         bonusLootSpots.Add(new Vector3(flat.x, floor + 0.6f, flat.y));
     }
 
+    private void BuildPlannedLadders()
+    {
+        foreach (CavernLadder ladder in Layout.Ladders)
+        {
+            BuildClimbLadder(ladder.Foot, ladder.Top);
+        }
+    }
+
     private void BuildClimbLadder(Vector3 foot, Vector3 top)
     {
         Vector2 footFlat = new Vector2(foot.x, foot.z);
         Vector2 topFlat = new Vector2(top.x, top.z);
-        if (!Layout.IsOpenAt(footFlat) || !Layout.IsOpenAt(topFlat))
-        {
-            return;
-        }
-
-        float low = Layout.SampleFloor(footFlat);
-        float high = Layout.SampleFloor(topFlat);
-        if (high - low < 2.5f)
+        float low = Layout.IsOpenAt(footFlat) ? Layout.SampleFloor(footFlat) : foot.y;
+        float high = Layout.IsOpenAt(topFlat) ? Layout.SampleFloor(topFlat) : top.y;
+        if (high - low < 1.2f || (topFlat - footFlat).sqrMagnitude < 0.01f)
         {
             return;
         }
 
         Vector2 direction = (topFlat - footFlat).normalized;
         float span = (topFlat - footFlat).magnitude;
-        float bottomAt = -1f;
+        float bottomAt = 0f;
         float rimAt = -1f;
         for (float d = 0f; d <= span; d += 0.1f)
         {
             float floor = Layout.SampleFloor(footFlat + direction * d);
-            if (floor <= low + 0.25f)
+            if (rimAt < 0f && floor <= low + 0.25f)
             {
                 bottomAt = d;
             }
@@ -286,23 +280,20 @@ public partial class FacilityGenerator
             }
         }
 
-        if (bottomAt < 0f || rimAt < 0f || rimAt <= bottomAt)
+        if (rimAt <= bottomAt)
         {
-            return;
+            rimAt = span;
         }
 
+        Vector3 flat = new Vector3(direction.x, 0f, direction.y);
+        float rise = high + 0.5f - low;
+        float run = rimAt - bottomAt + 0.3f;
+        bool landing = Mathf.Atan2(rise, run) * Mathf.Rad2Deg < 66f;
         Vector2 startFlat = footFlat + direction * (bottomAt - 0.3f);
-        Vector2 endFlat = footFlat + direction * rimAt;
+        Vector2 endFlat = landing ? startFlat + direction * (rise / Mathf.Tan(78f * Mathf.Deg2Rad)) : footFlat + direction * rimAt;
         Vector3 start = new Vector3(startFlat.x, low, startFlat.y);
         Vector3 end = new Vector3(endFlat.x, high + 0.5f, endFlat.y);
         Vector3 along = end - start;
-        Vector3 flat = new Vector3(direction.x, 0f, direction.y);
-        float angle = Mathf.Atan2(along.y, new Vector2(along.x, along.z).magnitude) * Mathf.Rad2Deg;
-        if (angle < 66f)
-        {
-            return;
-        }
-
         Vector3 up = along.normalized;
         Vector3 outward = -flat - Vector3.Dot(-flat, up) * up;
         outward.Normalize();
@@ -311,10 +302,27 @@ public partial class FacilityGenerator
         GameObject board = Prims.Box(holder, "Ladder", Vector3.zero, new Vector3(0.9f, along.magnitude, 0.1f), ladderWood, true);
         board.transform.SetPositionAndRotation(start + along * 0.5f + outward * 0.22f, rotation);
         board.AddComponent<Ladder>();
+        GameObject railLeft = Prims.Tube(holder, "Rail", Vector3.zero, new Vector3(0.09f, along.magnitude * 0.5f, 0.09f), woodMaterial);
+        railLeft.transform.SetPositionAndRotation(start + along * 0.5f + outward * 0.3f + Vector3.Cross(up, outward) * 0.42f, rotation);
+        GameObject railRight = Prims.Tube(holder, "Rail", Vector3.zero, new Vector3(0.09f, along.magnitude * 0.5f, 0.09f), woodMaterial);
+        railRight.transform.SetPositionAndRotation(start + along * 0.5f + outward * 0.3f - Vector3.Cross(up, outward) * 0.42f, rotation);
         for (float d = 0.35f; d < along.magnitude - 0.1f; d += 0.4f)
         {
-            GameObject rung = Prims.Box(holder, "Rung", Vector3.zero, new Vector3(0.85f, 0.06f, 0.06f), woodMaterial);
-            rung.transform.SetPositionAndRotation(start + up * d + outward * 0.3f, rotation);
+            GameObject rung = Prims.Tube(holder, "Rung", Vector3.zero, new Vector3(0.06f, 0.42f, 0.06f), woodMaterial);
+            rung.transform.SetPositionAndRotation(start + up * d + outward * 0.3f, rotation * Quaternion.Euler(0f, 0f, 90f));
+        }
+
+        if (landing)
+        {
+            Vector2 rimFlat = footFlat + direction * (rimAt + 0.8f);
+            Vector3 deckFrom = new Vector3(endFlat.x, high, endFlat.y) - flat * 0.2f;
+            Vector3 deckTo = new Vector3(rimFlat.x, high, rimFlat.y);
+            Vector3 deckAlong = deckTo - deckFrom;
+            if (deckAlong.sqrMagnitude > 0.04f)
+            {
+                GameObject deck = Prims.Box(holder, "LadderLanding", Vector3.zero, new Vector3(1.2f, 0.12f, deckAlong.magnitude), woodMaterial, true);
+                deck.transform.SetPositionAndRotation((deckFrom + deckTo) * 0.5f + Vector3.down * 0.06f, Quaternion.LookRotation(deckAlong));
+            }
         }
 
         FinishProp(holder);
@@ -384,7 +392,7 @@ public partial class FacilityGenerator
         FinishProp(prop);
         if (withLight)
         {
-            AddLight(basePoint + inward * 1.2f, color, 7f, 0.8f);
+            AddLight(basePoint + inward * 1.2f, color, 9f, 2f);
         }
     }
 
@@ -449,26 +457,6 @@ public partial class FacilityGenerator
                 default:
                     BuildToolRack(propPoint, yaw + 90f);
                     break;
-            }
-
-            if (nook.Raised)
-            {
-                float rim = -1f;
-                for (float d = 0f; d < tunnel.Length; d += 0.2f)
-                {
-                    if (Layout.SampleFloor(tunnel.PointAt(d)) >= floor - 0.25f)
-                    {
-                        rim = d;
-                        break;
-                    }
-                }
-
-                if (rim > 0f)
-                {
-                    Vector2 footFlat = tunnel.PointAt(Mathf.Max(0f, rim - 3f));
-                    Vector2 topFlat = tunnel.PointAt(rim + 1.2f);
-                    BuildClimbLadder(new Vector3(footFlat.x, nook.RailFloor, footFlat.y), new Vector3(topFlat.x, floor, topFlat.y));
-                }
             }
         }
     }

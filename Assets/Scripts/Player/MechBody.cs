@@ -87,6 +87,7 @@ public class MechBody : NetworkBehaviour
 
     private void Awake()
     {
+        SoftShapes.Soften(transform);
         motor = GetComponent<PlayerMotor>();
         health = GetComponent<PlayerHealth>();
         network = GetComponent<PlayerNetwork>();

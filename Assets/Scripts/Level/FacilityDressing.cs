@@ -104,6 +104,7 @@ public partial class FacilityGenerator
         BuildTunnelDressing();
         BuildBypassDressing();
         BuildReliefDressing();
+        BuildCampRooms();
     }
 
     private void BuildZone(CavernChamber chamber, CaveZone zone, bool landmark)
@@ -257,62 +258,79 @@ public partial class FacilityGenerator
 
     private void BuildStringLights(CavernChamber chamber)
     {
-        float angle = DressRange(0f, Mathf.PI);
-        Vector2 direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
-        float reach = chamber.InnerRadius * 0.85f;
-        Vector2 a = chamber.Center + direction * reach * DressRange(0.7f, 1f);
-        Vector2 b = chamber.Center - direction * reach * DressRange(0.6f, 1f);
-        Vector2 kink = chamber.Center + new Vector2(-direction.y, direction.x) * reach * DressRange(-0.45f, 0.45f) + direction * reach * DressRange(-0.25f, 0.25f);
-        int bulbs = 5 + dressRandom.Next(4);
-        Vector3[] points = new Vector3[bulbs];
-        float[] steps = new float[bulbs];
-        float stepTotal = 0f;
-        for (int i = 1; i < bulbs; i++)
+        for (int attempt = 0; attempt < 8; attempt++)
         {
-            stepTotal += DressRange(0.6f, 1.4f);
-            steps[i] = stepTotal;
-        }
-
-        for (int i = 0; i < bulbs; i++)
-        {
-            float t = steps[i] / stepTotal;
-            Vector2 flat = t < 0.5f ? Vector2.Lerp(a, kink, t * 2f) : Vector2.Lerp(kink, b, t * 2f - 1f);
-            if (!Layout.IsOpenAt(flat))
+            float angle = DressRange(0f, Mathf.PI);
+            Vector2 direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+            float reach = chamber.InnerRadius * 0.75f;
+            Vector2 a = chamber.Center + direction * reach * DressRange(0.5f, 1f);
+            Vector2 b = chamber.Center - direction * reach * DressRange(0.5f, 1f);
+            if ((b - a).magnitude < 5f || !DecorFits(a, 0.5f) || !DecorFits(b, 0.5f))
             {
-                return;
+                continue;
             }
 
-            float floor = Layout.SampleFloor(flat);
-            float ceiling = Layout.SampleCeiling(flat);
-            if (ceiling - floor < 5f || ceiling > CavernLayout.RockTop - 1f)
+            float poleA = DressRange(3.2f, 3.8f);
+            float poleB = DressRange(3.2f, 3.8f);
+            Vector3 footA = new Vector3(a.x, Layout.SampleFloor(a), a.y);
+            Vector3 footB = new Vector3(b.x, Layout.SampleFloor(b), b.y);
+            Vector3 topA = footA + Vector3.up * poleA;
+            Vector3 topB = footB + Vector3.up * poleB;
+            bool clear = true;
+            for (int i = 0; i <= 8 && clear; i++)
             {
-                return;
+                float t = i / 8f;
+                Vector2 flat = Vector2.Lerp(a, b, t);
+                float height = Mathf.Lerp(topA.y, topB.y, t) + 0.3f;
+                clear = Layout.IsOpenAt(flat) && Layout.SampleCeiling(flat) > height + 0.5f && Layout.SampleFloor(flat) < height - 2.6f;
             }
 
-            float height = Mathf.Min(ceiling - 1.1f, floor + 7f) - Mathf.Sin(t * Mathf.PI * 2f) * Mathf.Sin(t * Mathf.PI * 2f) * 0.8f - DressRange(0f, 0.35f);
-            points[i] = new Vector3(flat.x, height, flat.y);
-        }
-
-        Transform prop = NewProp("StringLights", points[0], 0f);
-        for (int i = 0; i < bulbs - 1; i++)
-        {
-            Vector3 middle = (points[i] + points[i + 1]) * 0.5f;
-            Vector3 along = points[i + 1] - points[i];
-            GameObject cable = Prims.Box(prop, "Cable", Vector3.zero, new Vector3(0.04f, 0.04f, along.magnitude), cableMaterial);
-            cable.transform.position = middle;
-            cable.transform.rotation = Quaternion.LookRotation(along);
-        }
-
-        for (int i = 0; i < bulbs; i++)
-        {
-            Prims.Ball(prop, "Bulb", Vector3.zero, new Vector3(0.28f, 0.34f, 0.28f), oilMaterial).transform.position = points[i] + Vector3.down * 0.25f;
-            if (i % 2 == 1)
+            if (!clear)
             {
-                AddLight(points[i] + Vector3.down * 0.4f, oilColor, 10f, 4f);
+                continue;
             }
-        }
 
-        FinishProp(prop);
+            AddKeepClear(a, 0.5f);
+            AddKeepClear(b, 0.5f);
+            Transform prop = NewProp("StringLights", footA, 0f);
+            foreach (Vector3 foot in new[] { footA, footB })
+            {
+                float pole = foot == footA ? poleA : poleB;
+                GameObject post = Prims.Tube(prop, "Pole", Vector3.zero, new Vector3(0.1f, pole * 0.5f, 0.1f), woodMaterial, true);
+                post.transform.position = foot + Vector3.up * pole * 0.5f;
+                GameObject cap = Prims.Box(prop, "Crossbar", Vector3.zero, new Vector3(0.5f, 0.08f, 0.08f), woodMaterial);
+                cap.transform.position = foot + Vector3.up * (pole - 0.1f);
+                for (int k = 0; k < 3; k++)
+                {
+                    float footAngle = k * 120f * Mathf.Deg2Rad;
+                    GameObject rock = Prims.Ball(prop, "Rubble", Vector3.zero, new Vector3(0.3f, 0.2f, 0.3f), boulderMaterial);
+                    rock.transform.position = foot + new Vector3(Mathf.Cos(footAngle), 0.05f, Mathf.Sin(footAngle)) * 0.22f;
+                }
+            }
+
+            int bulbs = 5 + dressRandom.Next(3);
+            Vector3 previous = topA;
+            for (int i = 1; i <= bulbs + 1; i++)
+            {
+                float t = i / (float)(bulbs + 1);
+                Vector3 point = Vector3.Lerp(topA, topB, t) + Vector3.down * Mathf.Sin(t * Mathf.PI) * 0.9f;
+                Vector3 along = point - previous;
+                GameObject cable = Prims.Box(prop, "Cable", Vector3.zero, new Vector3(0.04f, 0.04f, along.magnitude), cableMaterial);
+                cable.transform.SetPositionAndRotation((previous + point) * 0.5f, Quaternion.LookRotation(along));
+                previous = point;
+                if (i <= bulbs)
+                {
+                    Prims.Ball(prop, "Bulb", Vector3.zero, new Vector3(0.24f, 0.3f, 0.24f), oilMaterial).transform.position = point + Vector3.down * 0.2f;
+                    if (i % 2 == 1)
+                    {
+                        AddLight(point + Vector3.down * 0.4f, oilColor, 10f, 4f);
+                    }
+                }
+            }
+
+            FinishProp(prop);
+            return;
+        }
     }
 
     private bool SpotInZone(CavernChamber chamber, float minFraction, float maxFraction, float radius, out Vector3 floorPoint, out float yaw)

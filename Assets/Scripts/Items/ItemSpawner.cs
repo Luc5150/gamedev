@@ -81,6 +81,35 @@ public static class ItemSpawner
         return SpotIsClear(fallback, 2.5f) ? fallback : Vector3.zero;
     }
 
+    private static readonly List<FurnitureLootSpot> furnitureLeft = new List<FurnitureLootSpot>();
+
+    private static bool TakeFurnitureSpot(bool deep, int minHops, System.Random random, out Vector3 point)
+    {
+        point = Vector3.zero;
+        for (int hops = minHops; hops >= 1; hops--)
+        {
+            List<int> options = new List<int>();
+            for (int i = 0; i < furnitureLeft.Count; i++)
+            {
+                FurnitureLootSpot spot = furnitureLeft[i];
+                if (spot.Deep == deep && spot.Hops >= hops && SpotIsClear(spot.Point, MinSpacing * 0.6f))
+                {
+                    options.Add(i);
+                }
+            }
+
+            if (options.Count > 0)
+            {
+                int pick = options[random.Next(options.Count)];
+                point = furnitureLeft[pick].Point;
+                furnitureLeft.RemoveAt(pick);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public static int Spawn(FacilityGenerator generator, System.Random random, Transform parent)
     {
         ItemNet net = ItemNet.Instance;
@@ -90,6 +119,8 @@ public static class ItemSpawner
         }
 
         placed.Clear();
+        furnitureLeft.Clear();
+        furnitureLeft.AddRange(FacilityGenerator.FurnitureLootSpots);
         foreach (Vector3 spot in FacilityGenerator.GroupLootSpots)
         {
             placed.Add(spot);
@@ -131,7 +162,12 @@ public static class ItemSpawner
                 {
                     bool heavy = batch.Kind != ItemKind.Lure && batch.Kind != ItemKind.Sample && batch.Kind != ItemKind.MoonMushroom;
                     bool huge = ItemCatalog.Get(batch.Kind).Weight >= 60f;
-                    Vector3 point = SpreadPoint(generator, deep, huge ? 3 : heavy ? 2 : 1, random);
+                    Vector3 point = Vector3.zero;
+                    bool onFurniture = !huge && random.Next(100) < 60 && TakeFurnitureSpot(deep, huge ? 3 : heavy ? 2 : 1, random, out point);
+                    if (!onFurniture)
+                    {
+                        point = SpreadPoint(generator, deep, huge ? 3 : heavy ? 2 : 1, random);
+                    }
                     float yaw = (float)random.NextDouble() * 360f;
                     int itemId = id++;
                     if (point == Vector3.zero || generator.InTrainCorridor(new Vector2(point.x, point.z), 0.5f))
