@@ -206,7 +206,7 @@ public partial class FacilityGenerator
         }
 
         float floor = Layout.SampleFloor(face);
-        float height = Mathf.Min(DressRange(1.6f, 3.4f), Layout.SampleCeiling(face) - floor - 1f);
+        float height = Mathf.Min(DressRange(0.9f, 2f), Layout.SampleCeiling(face) - floor - 1f);
         if (height > 0.8f && dressRandom.Next(2) == 0)
         {
             BuildWallShards(new Vector3(face.x, floor + height, face.y), new Vector3(toRoom.x, 0f, toRoom.y), CrystalColors[dressRandom.Next(CrystalColors.Length)], false);
@@ -364,7 +364,7 @@ public partial class FacilityGenerator
 
             float floor = Layout.SampleFloor(wall);
             float ceiling = Layout.SampleCeiling(wall);
-            float height = Mathf.Min(DressRange(1.8f, 4.5f), ceiling - floor - 1f);
+            float height = Mathf.Min(DressRange(0.9f, 2.2f), ceiling - floor - 1f);
             if (height < 1.2f)
             {
                 continue;
@@ -379,7 +379,7 @@ public partial class FacilityGenerator
     {
         Material material = CrystalFor(color);
         Physics.SyncTransforms();
-        if (!Physics.Raycast(basePoint + inward * 3f, -inward, out RaycastHit hit, 6f, ~0, QueryTriggerInteraction.Ignore))
+        if (!Physics.Raycast(basePoint + inward * 3f, -inward, out RaycastHit hit, 6f, ~0, QueryTriggerInteraction.Ignore) || Vector3.Dot(hit.normal, inward) < 0.4f || hit.collider.attachedRigidbody != null || hit.collider.GetComponentInParent<MeshCollider>() == null)
         {
             return;
         }
