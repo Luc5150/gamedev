@@ -11,11 +11,8 @@ public class PlayerHud : MonoBehaviour
 
     private Image[] segments;
     private Image flash;
-    private Image staminaBack;
-    private RectTransform staminaFill;
     private Text toolText;
     private string shownTool;
-    private PlayerMotor motor;
     private PlayerGrapple grapple;
     private Text scoreText;
     private int shownScore = -1;
@@ -29,7 +26,6 @@ public class PlayerHud : MonoBehaviour
             health = GetComponent<PlayerHealth>();
         }
 
-        motor = GetComponent<PlayerMotor>();
         grapple = GetComponent<PlayerGrapple>();
     }
 
@@ -59,7 +55,6 @@ public class PlayerHud : MonoBehaviour
     private void Update()
     {
         RefreshScore();
-        RefreshStamina();
         RefreshTool();
 
         if (flash == null || health == null)
@@ -122,20 +117,6 @@ public class PlayerHud : MonoBehaviour
         scoreText.text = downShown ? PadPrompts.Translate("You are down. A teammate can hold E next to you, or carry you onto a toll booth pad.") : string.Empty;
     }
 
-    private void RefreshStamina()
-    {
-        if (staminaBack == null || motor == null)
-        {
-            return;
-        }
-
-        float amount = motor.Stamina01;
-        bool show = motor.IsClimbing || amount < 0.999f;
-        staminaBack.enabled = show;
-        staminaFill.gameObject.SetActive(show);
-        staminaFill.anchorMax = new Vector2(Mathf.Clamp01(amount), 1f);
-    }
-
     private void RefreshTool()
     {
         if (toolText == null)
@@ -187,13 +168,6 @@ public class PlayerHud : MonoBehaviour
             segments[i] = CreateImage("Segment_" + (i + 1), background.transform, Vector2.zero, Vector2.zero, new Vector2(left, gap), new Vector2(left + segmentWidth, 36f - gap));
         }
 
-        staminaBack = CreateImage("StaminaBar", canvasObject.transform, Vector2.zero, Vector2.zero, new Vector2(40f, 84f), new Vector2(40f + barWidth, 100f));
-        staminaBack.color = new Color(0f, 0f, 0f, 0.5f);
-        Image fill = CreateImage("StaminaFill", staminaBack.transform, Vector2.zero, Vector2.one, new Vector2(3f, 3f), new Vector2(-3f, -3f));
-        fill.color = new Color(1f, 0.8f, 0.15f);
-        staminaFill = fill.rectTransform;
-        staminaBack.enabled = false;
-        staminaFill.gameObject.SetActive(false);
 
         GameObject toolObject = new GameObject("Tool");
         toolObject.transform.SetParent(canvasObject.transform, false);

@@ -145,6 +145,7 @@ public partial class CavernLayout
         Vector2 inside = chamber.Center + direction * (rim * inner + 1.4f);
         Vector3 baseSpot = new Vector3(outside.x, chamber.Floor, outside.y);
         Vector3 tierSpot = new Vector3(inside.x, chamber.Floor + height, inside.y);
+
         Tiers.Add(new CavernTier
         {
             Low = raised ? baseSpot : tierSpot,

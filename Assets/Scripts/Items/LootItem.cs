@@ -7,6 +7,7 @@ public class LootItem : MonoBehaviour
     private static readonly Color OreColor = new Color(1f, 0.55f, 0.15f);
 
     public int Id { get; private set; }
+    public bool WasSpotted { get; set; }
     public ItemKind Kind { get; private set; }
     public int Value { get; private set; }
     public ItemDef Def { get; private set; }
@@ -60,6 +61,7 @@ public class LootItem : MonoBehaviour
         visual = new GameObject("Visual").transform;
         visual.SetParent(transform, false);
         BuildVisual();
+        SoftShapes.Soften(visual);
         visual.localScale = Vector3.one * ItemCatalog.VisualScale(Kind);
 
         BoxCollider box = gameObject.AddComponent<BoxCollider>();

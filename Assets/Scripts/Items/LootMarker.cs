@@ -41,11 +41,12 @@ public class LootMarker : MonoBehaviour
 
     public static void Show(LootItem item, Color color, float seconds = Duration)
     {
-        if (item == null)
+        if (item == null || item.WasSpotted)
         {
             return;
         }
 
+        item.WasSpotted = true;
         if (instance == null)
         {
             instance = new GameObject("LootMarkers").AddComponent<LootMarker>();

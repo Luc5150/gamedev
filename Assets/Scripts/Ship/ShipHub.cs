@@ -95,6 +95,7 @@ public class ShipHub : MonoBehaviour
         builtRuns = runs;
         showingLaunched = false;
         Build(runs, floorSource, wallSource);
+        SoftShapes.Soften(transform);
     }
 
     private void Build(int runs, Material floorMaterial, Material wallMaterial)

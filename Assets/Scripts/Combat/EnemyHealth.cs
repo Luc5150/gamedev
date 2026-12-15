@@ -40,6 +40,7 @@ public class EnemyHealth : NetworkBehaviour
 
     private void Awake()
     {
+        SoftShapes.Soften(transform);
         currentHealth = maxHealth;
         spawnPosition = transform.position;
         spawnRotation = transform.rotation;
