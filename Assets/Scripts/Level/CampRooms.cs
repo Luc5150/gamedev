@@ -58,11 +58,11 @@ public partial class FacilityGenerator
     private void BuildCampRooms()
     {
         FurnitureLootSpots.Clear();
-        sackMaterial = RuntimeMaterials.Lit(new Color(0.55f, 0.47f, 0.33f), "Camp_Sack");
+        sackMaterial = RuntimeMaterials.Lit(new Color(0.42f, 0.4f, 0.34f), "Camp_Sack");
         paperMaterial = RuntimeMaterials.Lit(new Color(0.85f, 0.82f, 0.7f), "Camp_Paper");
         blanketMaterial = RuntimeMaterials.Lit(new Color(0.42f, 0.18f, 0.16f), "Camp_Blanket");
         soilMaterial = RuntimeMaterials.Lit(new Color(0.22f, 0.17f, 0.12f), "Camp_Soil");
-        lampLensMaterial = RuntimeMaterials.Glow(new Color(1f, 0.85f, 0.6f), "Camp_Lens", 2.4f);
+        lampLensMaterial = RuntimeMaterials.Glow(new Color(1f, 0.68f, 0.38f), "Camp_Lens", 1.3f);
 
         List<CavernChamber> rooms = new List<CavernChamber>();
         foreach (CavernChamber chamber in Layout.Chambers)
@@ -160,6 +160,8 @@ public partial class FacilityGenerator
         }
 
         BuildRoomLight(chamber, theme, hasAnchor, anchorPoint);
+        float fillHeight = Mathf.Min(Layout.SampleCeiling(chamber.Center) - Layout.SampleFloor(chamber.Center) - 1f, 6f);
+        AddLight(chamber.FloorPoint(chamber.Center) + Vector3.up * fillHeight, new Color(0.55f, 0.6f, 0.75f), chamber.InnerRadius * 1.6f, 0.6f);
         BuildThemeSign(chamber, theme);
 
         int target = Mathf.Clamp(Mathf.RoundToInt(area / 16f), 10, 34);
@@ -574,7 +576,7 @@ public partial class FacilityGenerator
         {
             bool top = i >= 3;
             Vector3 local = top ? new Vector3(DressRange(-0.3f, 0.3f), 0.6f, DressRange(-0.1f, 0.1f)) : new Vector3((i - 1) * 0.55f, 0.22f, DressRange(-0.1f, 0.1f));
-            Prims.Ball(prop, "Sack", local, new Vector3(0.6f, 0.45f, 0.8f), sackMaterial, !top).transform.localRotation = Quaternion.Euler(0f, DressRange(-25f, 25f), 0f);
+            Prims.Ball(prop, "Sack", local * 0.85f, new Vector3(0.5f, 0.32f, 0.65f), sackMaterial, !top).transform.localRotation = Quaternion.Euler(0f, DressRange(-25f, 25f), 0f);
         }
 
         FinishProp(prop);

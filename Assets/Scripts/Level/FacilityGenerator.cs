@@ -1819,7 +1819,7 @@ public partial class FacilityGenerator : MonoBehaviour
 
         foreach (CavernTunnel leg in Layout.RailLegs)
         {
-            for (float s = 15f; s < leg.Length - 10f; s += 48f)
+            for (float s = 15f; s < leg.Length - 10f; s += 24f)
             {
                 Vector2 spot = leg.PointAt(s);
                 if (!Layout.IsDeep(spot) || decorRandom.Next(2) == 0)
