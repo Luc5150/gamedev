@@ -56,7 +56,7 @@ public partial class FacilityGenerator
     private void BuildReliefDressing()
     {
         ladderWood = RuntimeMaterials.Lit(new Color(0.36f, 0.25f, 0.15f), "Relief_Ladder");
-        mushroomMaterial = RuntimeMaterials.Glow(new Color(0.35f, 0.95f, 0.85f), "Relief_Mushroom", 1.6f);
+        mushroomMaterial = RuntimeMaterials.Glow(new Color(0.35f, 0.95f, 0.85f), "Relief_Mushroom", 0.7f);
         foreach (CavernRelief relief in Layout.Reliefs)
         {
             switch (relief.Kind)
@@ -391,7 +391,7 @@ public partial class FacilityGenerator
         {
             Vector3 direction = Quaternion.Euler(DressRange(-50f, 10f), DressRange(-40f, 40f), 0f) * Quaternion.LookRotation(inward) * Vector3.forward;
             float length = DressRange(0.7f, 1.8f);
-            float thickness = DressRange(0.18f, 0.38f);
+            float thickness = DressRange(0.3f, 0.55f);
             GameObject shard = Prims.Box(prop, "Shard", Vector3.zero, new Vector3(thickness, length, thickness), material);
             shard.transform.SetPositionAndRotation(basePoint - inward * 0.2f + direction * length * 0.45f + Vector3.up * DressRange(-0.4f, 0.4f), Quaternion.FromToRotation(Vector3.up, direction));
         }

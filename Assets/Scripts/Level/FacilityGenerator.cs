@@ -44,7 +44,7 @@ public partial class FacilityGenerator : MonoBehaviour
     private static readonly Vector3 StartSpotCenter = new Vector3(0f, 0.05f, -7f);
     private static readonly Color CaveAmbient = new Color(0.1f, 0.1f, 0.12f);
     private static readonly Color CaveFog = new Color(0.022f, 0.02f, 0.018f);
-    private const float CrystalGlow = 0.6f;
+    private const float CrystalGlow = 0.38f;
     private static readonly Color[] CrystalColors =
     {
         new Color(0.3f, 0.95f, 1f),
@@ -626,7 +626,7 @@ public partial class FacilityGenerator : MonoBehaviour
         for (int i = 0; i < CrystalColors.Length; i++)
         {
             Material source = crystalMaterial != null ? crystalMaterial : basis;
-            Material crystal = RunMaterial(source, CrystalColors[i] * 0.55f);
+            Material crystal = RunMaterial(source, CrystalColors[i] * 0.75f);
             crystal.EnableKeyword("_EMISSION");
             crystal.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
             crystal.SetColor("_EmissionColor", CrystalColors[i] * CrystalGlow);
@@ -1555,17 +1555,8 @@ public partial class FacilityGenerator : MonoBehaviour
             return;
         }
 
-        float[] widths = { 1f, 0.66f, 0.36f };
-        float[] parts = { 0.45f, 0.33f, 0.32f };
-        float y = basePoint.y - 0.3f;
-        for (int i = 0; i < 3; i++)
-        {
-            float pieceHeight = height * parts[i] + 0.3f;
-            Quaternion turn = Quaternion.Euler(RandomRange(-9f, 9f), RandomRange(0f, 90f), RandomRange(-9f, 9f));
-            float w = width * widths[i];
-            CreateBlock("Stalagmite", geometryRoot, new Vector3(basePoint.x, y + pieceHeight * 0.5f, basePoint.z), turn, new Vector3(w, pieceHeight, w), boulderMaterial, decorLayers);
-            y += pieceHeight - 0.3f;
-        }
+        Quaternion turn = Quaternion.Euler(RandomRange(-5f, 5f), RandomRange(0f, 360f), RandomRange(-5f, 5f));
+        CreateBlock("RockSpire", geometryRoot, basePoint + Vector3.up * (height * 0.5f - 0.35f), turn, new Vector3(width * 1.15f, height + 0.35f, width * 1.15f), boulderMaterial, decorLayers);
     }
 
     private void ScatterColumns(CavernChamber chamber, int count)
@@ -1580,9 +1571,7 @@ public partial class FacilityGenerator : MonoBehaviour
 
             float top = Layout.SampleCeiling(spot) + 1.5f;
             float bottom = Mathf.Min(chamber.Floor, Layout.SampleFloor(spot)) - 0.5f;
-            float split = Mathf.Lerp(bottom, top, RandomRange(0.45f, 0.6f));
-            CreateBlock("RockColumn", geometryRoot, new Vector3(spot.x, (bottom + split + 0.4f) * 0.5f, spot.y), Quaternion.Euler(0f, RandomRange(0f, 90f), 0f), new Vector3(width, split + 0.4f - bottom, width), boulderMaterial, decorLayers);
-            CreateBlock("RockColumn", geometryRoot, new Vector3(spot.x, (split + top) * 0.5f, spot.y), Quaternion.Euler(0f, RandomRange(0f, 90f), 0f), new Vector3(width * 0.8f, top - split, width * 0.8f), boulderMaterial, decorLayers);
+            CreateBlock("RockPillar", geometryRoot, new Vector3(spot.x, (bottom + top) * 0.5f, spot.y), Quaternion.Euler(0f, RandomRange(0f, 360f), 0f), new Vector3(width * 1.2f, top - bottom, width * 1.2f), boulderMaterial, decorLayers);
         }
     }
 

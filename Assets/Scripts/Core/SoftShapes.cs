@@ -65,6 +65,84 @@ public static class SoftShapes
         return crystalMesh;
     }
 
+    private static readonly Dictionary<int, Mesh> spires = new Dictionary<int, Mesh>();
+
+    public static Mesh SpireMesh(bool pillar, int variant)
+    {
+        int key = variant * 2 + (pillar ? 1 : 0);
+        if (spires.TryGetValue(key, out Mesh cached))
+        {
+            return cached;
+        }
+
+        const int Sides = 12;
+        const int Rings = 10;
+        System.Random random = new System.Random(key * 7919 + 17);
+        float[] lumps = new float[Sides * (Rings + 1)];
+        for (int i = 0; i < lumps.Length; i++)
+        {
+            lumps[i] = 0.82f + (float)random.NextDouble() * 0.36f;
+        }
+
+        float lean = ((float)random.NextDouble() - 0.5f) * 0.16f;
+        List<Vector3> vertices = new List<Vector3>();
+        List<int> triangles = new List<int>();
+        for (int ring = 0; ring <= Rings; ring++)
+        {
+            float t = ring / (float)Rings;
+            float radius = pillar ? 0.5f * (0.62f + 0.38f * Mathf.Pow(Mathf.Abs(2f * t - 1f), 1.6f)) : 0.5f * Mathf.Pow(1f - t, 1.25f) * (t < 0.15f ? 1f + (0.15f - t) * 2.2f : 1f);
+            radius = Mathf.Max(radius, pillar ? 0.2f : 0.015f);
+            for (int side = 0; side < Sides; side++)
+            {
+                float angle = side * Mathf.PI * 2f / Sides;
+                float bump = (lumps[ring * Sides + side] + lumps[ring * Sides + (side + 1) % Sides] + lumps[Mathf.Max(0, ring - 1) * Sides + side]) / 3f;
+                float r = radius * bump;
+                vertices.Add(new Vector3(Mathf.Cos(angle) * r + lean * t, t - 0.5f, Mathf.Sin(angle) * r + lean * t * 0.5f));
+            }
+        }
+
+        for (int ring = 0; ring < Rings; ring++)
+        {
+            for (int side = 0; side < Sides; side++)
+            {
+                int a = ring * Sides + side;
+                int b = ring * Sides + (side + 1) % Sides;
+                int c = a + Sides;
+                int d = b + Sides;
+                triangles.Add(a);
+                triangles.Add(c);
+                triangles.Add(b);
+                triangles.Add(b);
+                triangles.Add(c);
+                triangles.Add(d);
+            }
+        }
+
+        int top = vertices.Count;
+        vertices.Add(new Vector3(lean, 0.5f + (pillar ? 0f : 0.02f), lean * 0.5f));
+        for (int side = 0; side < Sides; side++)
+        {
+            triangles.Add(Rings * Sides + side);
+            triangles.Add(top);
+            triangles.Add(Rings * Sides + (side + 1) % Sides);
+        }
+
+        Mesh mesh = new Mesh { name = pillar ? "RockPillar" : "RockSpire" };
+        mesh.SetVertices(vertices);
+        mesh.SetTriangles(triangles, 0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        Vector2[] uvs = new Vector2[vertices.Count];
+        for (int i = 0; i < uvs.Length; i++)
+        {
+            uvs[i] = new Vector2(Mathf.Atan2(vertices[i].z, vertices[i].x) * 0.6f, vertices[i].y * 2f);
+        }
+
+        mesh.uv = uvs;
+        spires[key] = mesh;
+        return mesh;
+    }
+
     private static void AddFlat(List<Vector3> vertices, List<int> triangles, Vector3 a, Vector3 b, Vector3 c)
     {
         int start = vertices.Count;
@@ -122,6 +200,22 @@ public static class SoftShapes
             if (filter.sharedMesh == cubeMesh && (filter.name == "Crystal" || filter.name == "Shard"))
             {
                 filter.sharedMesh = CrystalMesh();
+                continue;
+            }
+
+            if (filter.sharedMesh == cubeMesh && (filter.name == "RockSpire" || filter.name == "RockPillar"))
+            {
+                Vector3 at = filter.transform.position;
+                Mesh spire = SpireMesh(filter.name == "RockPillar", Mathf.Abs(Mathf.RoundToInt(at.x * 7.3f + at.z * 13.7f)) % 6);
+                filter.sharedMesh = spire;
+                if (filter.TryGetComponent(out BoxCollider box) && !box.isTrigger)
+                {
+                    Object.DestroyImmediate(box);
+                    MeshCollider hull = filter.gameObject.AddComponent<MeshCollider>();
+                    hull.sharedMesh = spire;
+                    hull.convex = true;
+                }
+
                 continue;
             }
 

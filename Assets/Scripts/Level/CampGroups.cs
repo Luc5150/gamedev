@@ -135,6 +135,11 @@ public partial class FacilityGenerator
     private void BuildCampGroup(CampGroup group, Vector3 center, float facing)
     {
         Quaternion turn = Quaternion.Euler(0f, facing, 0f);
+        if (group != CampGroup.Cook)
+        {
+            GroupPiece(center, turn, 330f, 1.1f, p => BuildLanternPost(p.Item1));
+        }
+
         switch (group)
         {
             case CampGroup.Cook:
@@ -189,6 +194,18 @@ public partial class FacilityGenerator
 
         float yaw = distance < 0.1f ? turn.eulerAngles.y + DressRange(-20f, 20f) : Mathf.Atan2(-offset.x, -offset.z) * Mathf.Rad2Deg;
         build((new Vector3(spot.x, Layout.SampleFloor(spot), spot.y), yaw));
+    }
+
+    private void BuildLanternPost(Vector3 floorPoint)
+    {
+        Transform prop = NewProp("LanternPost", floorPoint, DressRange(0f, 360f));
+        Prims.Box(prop, "Post", new Vector3(0f, 1.1f, 0f), new Vector3(0.14f, 2.2f, 0.14f), woodMaterial, true);
+        Prims.Box(prop, "Foot", new Vector3(0f, 0.08f, 0f), new Vector3(0.5f, 0.16f, 0.5f), woodMaterial);
+        Prims.Box(prop, "Arm", new Vector3(0f, 2.1f, 0.22f), new Vector3(0.06f, 0.06f, 0.5f), metalMaterial);
+        Prims.Box(prop, "Cap", new Vector3(0f, 1.98f, 0.42f), new Vector3(0.2f, 0.05f, 0.2f), metalMaterial);
+        Prims.Tube(prop, "Glass", new Vector3(0f, 1.82f, 0.42f), new Vector3(0.15f, 0.13f, 0.15f), lampLensMaterial);
+        FinishProp(prop);
+        AddLight(prop.TransformPoint(new Vector3(0f, 1.75f, 0.42f)), new Color(1f, 0.78f, 0.5f), 8f, 2.6f);
     }
 
     private void BuildOpenCrate(Vector3 floorPoint, float yaw)
