@@ -1545,6 +1545,16 @@ public partial class FacilityGenerator : MonoBehaviour
 
             float room = Layout.SampleCeiling(spot) - chamber.Floor - 1.5f;
             BuildStalagmite(chamber.FloorPoint(spot), Mathf.Min(height, room), width);
+            int buddies = 1 + decorRandom.Next(3);
+            for (int k = 0; k < buddies; k++)
+            {
+                float angle = RandomRange(0f, Mathf.PI * 2f);
+                Vector2 near = spot + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * width * RandomRange(0.55f, 0.9f);
+                if (Layout.IsOpenAt(near) && Mathf.Abs(Layout.SampleFloor(near) - Layout.SampleFloor(spot)) < 0.6f)
+                {
+                    BuildStalagmite(new Vector3(near.x, Layout.SampleFloor(near), near.y), Mathf.Min(height, room) * RandomRange(0.3f, 0.6f), width * RandomRange(0.4f, 0.65f));
+                }
+            }
         }
     }
 

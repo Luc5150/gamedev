@@ -319,7 +319,7 @@ public partial class FacilityGenerator
                 previous = point;
                 if (i <= bulbs)
                 {
-                    Prims.Ball(prop, "Bulb", Vector3.zero, new Vector3(0.24f, 0.3f, 0.24f), oilMaterial).transform.position = point + Vector3.down * 0.2f;
+                    Prims.Ball(prop, "Bulb", Vector3.zero, new Vector3(0.13f, 0.17f, 0.13f), oilMaterial).transform.position = point + Vector3.down * 0.12f;
                     if (i % 2 == 1)
                     {
                         AddLight(point + Vector3.down * 0.4f, oilColor, 10f, 4f);

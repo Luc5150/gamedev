@@ -873,9 +873,9 @@ public partial class FacilityGenerator
             {
                 Vector2 offset = new Vector2(DressRange(-1f, 1f), DressRange(-1f, 1f)).normalized * 2.6f;
                 Vector2 flat = new Vector2(anchorPoint.x, anchorPoint.z) + offset;
-                if (!DecorFits(flat, 0.6f) || Mathf.Abs(Layout.SampleFloor(flat) - anchorPoint.y) > 0.5f)
+                if (!CampFits(flat, 0.6f) || Mathf.Abs(Layout.SampleFloor(flat) - anchorPoint.y) > 0.5f)
                 {
-                    if (!PickDecorSpot(chamber, 0.15f, 0.6f, 0.8f, out flat))
+                    if (!PickCampSpot(chamber, 0.6f, 0.8f, out flat))
                     {
                         continue;
                     }
@@ -889,11 +889,12 @@ public partial class FacilityGenerator
             }
             else
             {
-                if (!PickDecorSpot(chamber, 0.3f, 0.8f, 0.8f, out Vector2 flat))
+                if (!PickCampSpot(chamber, 0.8f, 0.8f, out Vector2 flat))
                 {
                     continue;
                 }
 
+                AddKeepClear(flat, 0.8f);
                 floorPoint = new Vector3(flat.x, Layout.SampleFloor(flat), flat.y);
             }
 
@@ -908,12 +909,13 @@ public partial class FacilityGenerator
         for (int i = 0; i < 3; i++)
         {
             float angle = i * 120f;
-            GameObject leg = Prims.Tube(prop, "Leg", Vector3.zero, new Vector3(0.06f, 1.15f, 0.06f), metalMaterial);
-            leg.transform.localPosition = Quaternion.Euler(0f, angle, 0f) * new Vector3(0f, 1.05f, 0.35f);
+            GameObject leg = Prims.Tube(prop, "Leg", Vector3.zero, new Vector3(0.11f, 1.15f, 0.11f), paintMaterial);
+            leg.transform.localPosition = Quaternion.Euler(0f, angle, 0f) * new Vector3(0f, 1.1f, 0.34f);
             leg.transform.localRotation = Quaternion.Euler(0f, angle, 0f) * Quaternion.Euler(17f, 0f, 0f);
         }
 
-        Prims.Tube(prop, "Mast", new Vector3(0f, 2.3f, 0f), new Vector3(0.05f, 0.25f, 0.05f), metalMaterial);
+        Prims.Box(prop, "Hub", new Vector3(0f, 2.2f, 0f), new Vector3(0.22f, 0.14f, 0.22f), paintMaterial);
+        Prims.Tube(prop, "Mast", new Vector3(0f, 2.35f, 0f), new Vector3(0.09f, 0.2f, 0.09f), paintMaterial);
         Prims.Box(prop, "Head", new Vector3(0f, 2.6f, 0f), new Vector3(0.5f, 0.38f, 0.3f), paintMaterial);
         Prims.Box(prop, "Lens", new Vector3(0f, 2.6f, -0.16f), new Vector3(0.4f, 0.28f, 0.03f), lampLensMaterial);
         Prims.Box(prop, "Cable", new Vector3(0f, 0.03f, 0.9f), new Vector3(0.05f, 0.05f, 1.6f), cableMaterial);
