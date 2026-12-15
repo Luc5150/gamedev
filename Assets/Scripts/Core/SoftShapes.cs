@@ -11,7 +11,7 @@ public static class SoftShapes
     private static readonly Dictionary<Vector3Int, Mesh> boxes = new Dictionary<Vector3Int, Mesh>();
     private static Mesh[] rocks;
     private static Mesh cubeMesh;
-    private static readonly string[] KeepSharp = { "Crystal", "Shard", "Gem", "Geode", "Text", "Label", "Screen", "Hud", "Laser", "Beam_Shaft" };
+    private static readonly string[] KeepSharp = { "Crystal", "Shard", "Gem", "Geode", "Text", "Label", "Screen", "Hud", "Laser", "Beam_Shaft", "Crate", "Strap" };
     private static readonly string[] RockWords = { "Boulder", "Rubble", "Stalag", "Stalactite", "RockColumn", "Needle", "Mound", "LooseRock" };
 
     private static Mesh CubeMesh()
