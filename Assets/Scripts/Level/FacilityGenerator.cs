@@ -626,7 +626,7 @@ public partial class FacilityGenerator : MonoBehaviour
         for (int i = 0; i < CrystalColors.Length; i++)
         {
             Material source = crystalMaterial != null ? crystalMaterial : basis;
-            Material crystal = RunMaterial(source, CrystalColors[i] * 0.75f);
+            Material crystal = RunMaterial(source, CrystalColors[i] * 0.45f);
             crystal.EnableKeyword("_EMISSION");
             crystal.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
             crystal.SetColor("_EmissionColor", CrystalColors[i] * CrystalGlow);
@@ -1624,7 +1624,7 @@ public partial class FacilityGenerator : MonoBehaviour
         }
         else
         {
-            AddLight(basePoint + Vector3.up * 1.2f, color, 5f, 0.9f);
+            AddLight(basePoint + Vector3.up * 2.6f, color, 6f, 0.8f);
         }
     }
 
