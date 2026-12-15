@@ -397,7 +397,7 @@ public partial class FacilityGenerator
         for (int i = 0; i < levels.Length; i++)
         {
             Prims.Box(prop, "Board", new Vector3(0f, levels[i], 0f), new Vector3(width, 0.06f, 0.7f), woodMaterial, true);
-            int things = 1 + dressRandom.Next(3);
+            int things = i == levels.Length - 1 ? 0 : 1 + dressRandom.Next(3);
             for (int k = 0; k < things; k++)
             {
                 float x = DressRange(-width * 0.4f, width * 0.4f);
@@ -909,13 +909,13 @@ public partial class FacilityGenerator
         for (int i = 0; i < 3; i++)
         {
             float angle = i * 120f;
-            GameObject leg = Prims.Tube(prop, "Leg", Vector3.zero, new Vector3(0.11f, 1.15f, 0.11f), paintMaterial);
+            GameObject leg = Prims.Tube(prop, "Leg", Vector3.zero, new Vector3(0.09f, 1.15f, 0.09f), cableMaterial);
             leg.transform.localPosition = Quaternion.Euler(0f, angle, 0f) * new Vector3(0f, 1.1f, 0.34f);
-            leg.transform.localRotation = Quaternion.Euler(0f, angle, 0f) * Quaternion.Euler(17f, 0f, 0f);
+            leg.transform.localRotation = Quaternion.Euler(0f, angle, 0f) * Quaternion.Euler(-17f, 0f, 0f);
         }
 
-        Prims.Box(prop, "Hub", new Vector3(0f, 2.2f, 0f), new Vector3(0.22f, 0.14f, 0.22f), paintMaterial);
-        Prims.Tube(prop, "Mast", new Vector3(0f, 2.35f, 0f), new Vector3(0.09f, 0.2f, 0.09f), paintMaterial);
+        Prims.Box(prop, "Hub", new Vector3(0f, 2.2f, 0f), new Vector3(0.22f, 0.14f, 0.22f), cableMaterial);
+        Prims.Tube(prop, "Mast", new Vector3(0f, 2.35f, 0f), new Vector3(0.09f, 0.2f, 0.09f), cableMaterial);
         Prims.Box(prop, "Head", new Vector3(0f, 2.6f, 0f), new Vector3(0.5f, 0.38f, 0.3f), paintMaterial);
         Prims.Box(prop, "Lens", new Vector3(0f, 2.6f, -0.16f), new Vector3(0.4f, 0.28f, 0.03f), lampLensMaterial);
         Prims.Box(prop, "Cable", new Vector3(0f, 0.03f, 0.9f), new Vector3(0.05f, 0.05f, 1.6f), cableMaterial);

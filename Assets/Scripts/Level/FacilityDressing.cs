@@ -235,9 +235,11 @@ public partial class FacilityGenerator
     private void BuildSign(Vector3 floorPoint, float yaw, string text)
     {
         Transform prop = NewProp("Sign", floorPoint, yaw);
-        Prims.Box(prop, "Post", new Vector3(0f, 0.9f, 0f), new Vector3(0.1f, 1.8f, 0.1f), woodMaterial);
-        Prims.Box(prop, "Board", new Vector3(0f, 1.6f, 0f), new Vector3(1.3f, 0.5f, 0.06f), paintMaterial);
-        Prims.Label(prop, "Text", new Vector3(0f, 1.6f, -0.05f), 0.014f, new Color(0.1f, 0.08f, 0.05f), text);
+        Prims.Box(prop, "Post", new Vector3(0f, 1f, 0f), new Vector3(0.12f, 2f, 0.12f), woodMaterial);
+        Prims.Box(prop, "Board", new Vector3(0f, 1.7f, 0f), new Vector3(2f, 0.7f, 0.06f), paintMaterial);
+        Prims.Label(prop, "Text", new Vector3(0f, 1.7f, -0.05f), 0.022f, new Color(0.1f, 0.08f, 0.05f), text);
+        Prims.Box(prop, "LampArm", new Vector3(0f, 2.15f, -0.2f), new Vector3(0.05f, 0.05f, 0.4f), metalMaterial);
+        AddLight(prop.TransformPoint(new Vector3(0f, 2.1f, -0.6f)), new Color(1f, 0.85f, 0.6f), 4f, 1.5f);
         FinishProp(prop);
     }
 

@@ -135,6 +135,37 @@ public partial class FacilityGenerator
     private void BuildCampGroup(CampGroup group, Vector3 center, float facing)
     {
         Quaternion turn = Quaternion.Euler(0f, facing, 0f);
+        Material baseWood = woodMaterial;
+        Material baseMetal = metalMaterial;
+        woodMaterial = RuntimeMaterials.Lit(GroupWood[(int)group], "Camp_Wood" + (int)group);
+        metalMaterial = RuntimeMaterials.Lit(GroupPaint[(int)group], "Camp_Paint" + (int)group);
+        BuildGroupPieces(group, center, turn);
+        woodMaterial = baseWood;
+        metalMaterial = baseMetal;
+    }
+
+    private static readonly Color[] GroupWood =
+    {
+        new Color(0.3f, 0.19f, 0.11f),
+        new Color(0.6f, 0.48f, 0.33f),
+        new Color(0.45f, 0.3f, 0.17f),
+        new Color(0.46f, 0.43f, 0.38f),
+        new Color(0.26f, 0.2f, 0.15f),
+        new Color(0.5f, 0.45f, 0.3f)
+    };
+
+    private static readonly Color[] GroupPaint =
+    {
+        new Color(0.22f, 0.22f, 0.24f),
+        new Color(0.27f, 0.36f, 0.22f),
+        new Color(0.62f, 0.16f, 0.1f),
+        new Color(0.2f, 0.32f, 0.55f),
+        new Color(0.45f, 0.26f, 0.14f),
+        new Color(0.72f, 0.6f, 0.15f)
+    };
+
+    private void BuildGroupPieces(CampGroup group, Vector3 center, Quaternion turn)
+    {
         if (group != CampGroup.Cook)
         {
             GroupPiece(center, turn, 330f, 1.1f, p => BuildLanternPost(p.Item1));
