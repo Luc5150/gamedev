@@ -139,6 +139,29 @@ public static class ItemSpawner
             net.SpawnLocal(itemId, spot.Kind, spot.Point, Quaternion.Euler(0f, spot.Yaw, 0f), parent);
         }
 
+        List<ItemKind> handKinds = new List<ItemKind>();
+        foreach (Batch batch in Batches)
+        {
+            if (ItemCatalog.Get(batch.Kind).Weight < 60f && !handKinds.Contains(batch.Kind))
+            {
+                handKinds.Add(batch.Kind);
+            }
+        }
+
+        int handId = 4000;
+        foreach (Vector3 spot in FacilityGenerator.HandLootSpots)
+        {
+            if (handKinds.Count == 0)
+            {
+                break;
+            }
+
+            int itemId = handId++;
+            ItemKind kind = handKinds[random.Next(handKinds.Count)];
+            placed.Add(spot);
+            net.SpawnLocal(itemId, kind, spot + Vector3.up * 0.6f, Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), parent);
+        }
+
         int clutterId = 2000;
         foreach (LevelItemSpot spot in FacilityGenerator.ClutterSpots)
         {

@@ -4,7 +4,8 @@ using UnityEngine;
 public partial class FacilityGenerator
 {
     private const float WallSplitLength = 1.5f;
-    private const float WallBulge = 0.55f;
+    private const float WallBulge = 0.45f;
+    private const float WallBand = 3f;
 
     private readonly Dictionary<Vector2Int, Vector3> bulgeWeights = new Dictionary<Vector2Int, Vector3>();
 
@@ -55,6 +56,13 @@ public partial class FacilityGenerator
 
     private Vector3 Bulge(Vector3 p)
     {
+        float field = SampleWallField(new Vector2(p.x, p.z), out Vector2 normal);
+        float band = Mathf.Abs(field);
+        if (band >= WallBand || normal == Vector2.zero)
+        {
+            return p;
+        }
+
         Vector2Int cell = new Vector2Int(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.z));
         if (!bulgeWeights.TryGetValue(cell, out Vector3 rail))
         {
@@ -62,15 +70,16 @@ public partial class FacilityGenerator
             bulgeWeights[cell] = rail;
         }
 
-        float a = Mathf.PerlinNoise(p.x * 0.19f + p.y * 0.13f + 11.3f, p.z * 0.19f - p.y * 0.17f + 4.1f) + 0.5f * Mathf.PerlinNoise(p.x * 0.55f + 31f, p.y * 0.5f + p.z * 0.55f) - 0.75f;
+        float wave = (Mathf.PerlinNoise(p.x * 0.21f + p.y * 0.15f + 11.3f, p.z * 0.21f - p.y * 0.13f + 4.1f) - 0.5f) * 2f;
+        float grain = (Mathf.PerlinNoise(p.x * 0.6f + p.y * 0.2f + 31f, p.y * 0.55f + p.z * 0.6f) - 0.5f) * 2f;
+        float push = (wave + grain * 0.35f) * WallBulge;
         if (rail.z < 0.5f)
         {
-            float push = Mathf.Clamp01(a + 0.75f) * WallBulge * 1.3f * rail.z * -1f;
-            return p + new Vector3(rail.x, 0f, rail.y) * push;
+            push = -Mathf.Abs(push);
         }
 
-        float b = Mathf.PerlinNoise(p.z * 0.19f + p.y * 0.11f + 57.7f, p.x * 0.19f + p.y * 0.15f + 23.9f) + 0.5f * Mathf.PerlinNoise(p.z * 0.55f + 71f, p.y * 0.5f - p.x * 0.55f + 9f) - 0.75f;
-        return p + new Vector3(a, 0f, b) * (WallBulge * 2f);
+        float weight = 1f - band / WallBand;
+        return p + new Vector3(normal.x, 0f, normal.y) * push * weight;
     }
 
     private Vector3 RailPush(Vector2 point)

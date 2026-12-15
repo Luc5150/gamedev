@@ -12,14 +12,16 @@ public enum CavernChamberKind
     Geode,
     Columns,
     Chase,
-    Mine
+    Mine,
+    Hand
 }
 
 public enum CavernShape
 {
     Round,
     Hall,
-    Oval
+    Oval,
+    Polygon
 }
 
 public enum RoomTemplate
@@ -43,7 +45,8 @@ public enum RoomTemplate
     Passage,
     MineWorks,
     ScaffoldShaft,
-    MineGallery
+    MineGallery,
+    HandMade
 }
 
 public class KitRoom
@@ -63,6 +66,9 @@ public class KitRoom
     public readonly List<KitRoom> Merged = new List<KitRoom>();
     public readonly List<KitRoom> Wide = new List<KitRoom>();
     public bool IsRoute => RouteIndex >= 0;
+    public HandPlacement Hand;
+    public KitRoom HandOwner;
+    public KitRoom Main => HandOwner ?? this;
 
     public Vector2 ToWorld(Vector2 local)
     {
@@ -76,9 +82,9 @@ public class KitRoom
 
     public bool Contains(Vector2 point)
     {
-        foreach (CavernChamber part in Parts)
+        foreach (CavernChamber part in Main.Parts)
         {
-            if ((point - part.Center).magnitude <= part.RadiusAt(point))
+            if (part.Contains(point))
             {
                 return true;
             }
@@ -112,6 +118,17 @@ public class CavernChamber
     public float HalfZ;
     public float Yaw;
     public KitRoom Room;
+    public HandPlacement Hand;
+
+    public bool Contains(Vector2 point)
+    {
+        if (Hand != null)
+        {
+            return Hand.InsideOutline(point);
+        }
+
+        return (point - Center).magnitude <= RadiusAt(point);
+    }
 
     public float OuterRadius => Radius * 1.23f;
     public float InnerRadius => Shape == CavernShape.Round ? Radius * 0.77f : Mathf.Min(HalfX, HalfZ) * 0.8f;
@@ -125,6 +142,11 @@ public class CavernChamber
 
     public float RadiusAtAngle(float angle)
     {
+        if (Hand != null)
+        {
+            return Mathf.Max(1f, HandRoomData.RayExit(Hand.WorldOutline, Center, new Vector2(Mathf.Cos(angle), Mathf.Sin(angle))));
+        }
+
         if (Shape == CavernShape.Round)
         {
             return Radius * (1f + 0.14f * Mathf.Sin(3f * angle + PhaseA) + 0.08f * Mathf.Sin(5f * angle + PhaseB));
@@ -397,7 +419,7 @@ public partial class CavernLayout
         List<CavernChamber> options = new List<CavernChamber>();
         foreach (CavernChamber chamber in Chambers)
         {
-            if (chamber != Mouth && chamber != Exit && chamber != Midpoint && !chamber.OpenSky && chamber.Kind != CavernChamberKind.Geode && chamber.Kind != CavernChamberKind.Mine)
+            if (chamber != Mouth && chamber != Exit && chamber != Midpoint && !chamber.OpenSky && chamber.Kind != CavernChamberKind.Geode && chamber.Kind != CavernChamberKind.Mine && chamber.Kind != CavernChamberKind.Hand)
             {
                 options.Add(chamber);
             }
@@ -507,6 +529,7 @@ public partial class CavernLayout
         }
 
         bool inChamber = false;
+        bool blockedByHand = false;
         bool sky = false;
         float chamberFloor = float.MaxValue;
         float chamberCeiling = float.MinValue;
@@ -515,6 +538,22 @@ public partial class CavernLayout
             float distance = (point - chamber.Center).magnitude;
             if (distance > chamber.OuterRadius)
             {
+                continue;
+            }
+
+            if (chamber.Hand != null)
+            {
+                if (chamber.Hand.Sample(point, out float handFloor, out float handCeiling))
+                {
+                    inChamber = true;
+                    chamberFloor = Mathf.Min(chamberFloor, handFloor);
+                    chamberCeiling = Mathf.Max(chamberCeiling, handCeiling);
+                }
+                else if (chamber.Hand.InsideOutline(point))
+                {
+                    blockedByHand = true;
+                }
+
                 continue;
             }
 
@@ -535,6 +574,11 @@ public partial class CavernLayout
         {
             foreach (CavernChamber chamber in Chambers)
             {
+                if (chamber.Hand != null)
+                {
+                    continue;
+                }
+
                 float gap = (point - chamber.Center).magnitude - chamber.RadiusAt(point);
                 if (gap > 0f && gap < MouthDepth)
                 {
@@ -568,7 +612,7 @@ public partial class CavernLayout
             tunnelCeiling = Mathf.Max(tunnelCeiling, tunnel.CeilingAt(along));
         }
 
-        if (!inChamber && !inTunnel)
+        if ((!inChamber && !inTunnel) || (blockedByHand && !inChamber))
         {
             return;
         }

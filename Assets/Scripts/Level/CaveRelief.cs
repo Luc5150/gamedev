@@ -51,6 +51,7 @@ public partial class CavernLayout
         switch (chamber.Kind)
         {
             case CavernChamberKind.Mine:
+            case CavernChamberKind.Hand:
             case CavernChamberKind.Chase:
             case CavernChamberKind.Mouth:
             case CavernChamberKind.Sinkhole:

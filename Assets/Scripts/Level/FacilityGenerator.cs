@@ -193,6 +193,7 @@ public partial class FacilityGenerator : MonoBehaviour
         spawnNetworked = isServer;
         HasGenerated = true;
         runNumber++;
+        CavernLayout.HandLibrary = HandRoomLibrary.Load();
         Layout = CavernLayout.Generate(layoutSeed);
         long layoutTime = timer.ElapsedMilliseconds;
         decorRandom = new System.Random(layoutSeed ^ 0x5f3759df);
@@ -216,6 +217,7 @@ public partial class FacilityGenerator : MonoBehaviour
 
         PrepareMaterials();
         BuildShell();
+        BuildHandRooms();
         long shellTime = timer.ElapsedMilliseconds - layoutTime;
         PlaceFlags();
         ReserveTrainCorridor();
@@ -442,7 +444,7 @@ public partial class FacilityGenerator : MonoBehaviour
                 continue;
             }
 
-            if (chamber.Kind == CavernChamberKind.Mouth || chamber.Kind == CavernChamberKind.Sinkhole)
+            if (chamber.Kind == CavernChamberKind.Mouth || chamber.Kind == CavernChamberKind.Sinkhole || chamber.Kind == CavernChamberKind.Hand)
             {
                 continue;
             }
@@ -744,9 +746,11 @@ public partial class FacilityGenerator : MonoBehaviour
         }
 
         RoughenWalls(caveFloor, outdoorFloor, ceiling);
-        MakeMeshObject("CaveFloor", caveFloor, rockFloor, geometryRoot, CaveLightLayer, ShadowCastingMode.On, true);
-        MakeMeshObject("SinkholeFloor", outdoorFloor, rockFloor, geometryRoot, OutdoorLightLayers, ShadowCastingMode.On, true);
-        MakeMeshObject("CaveCeiling", ceiling, rockCeiling, geometryRoot, CaveLightLayer, ShadowCastingMode.TwoSided, true);
+        Material floorShell = TwoSided(rockFloor);
+        Material ceilingShell = TwoSided(rockCeiling);
+        MakeMeshObject("CaveFloor", caveFloor, floorShell, geometryRoot, CaveLightLayer, ShadowCastingMode.On, true);
+        MakeMeshObject("SinkholeFloor", outdoorFloor, floorShell, geometryRoot, OutdoorLightLayers, ShadowCastingMode.On, true);
+        MakeMeshObject("CaveCeiling", ceiling, ceilingShell, geometryRoot, CaveLightLayer, ShadowCastingMode.TwoSided, true);
         MakeMeshObject("MoonSurface", lid, surface, surfaceRoot, 1u, ShadowCastingMode.TwoSided);
 
         float height = top - CavernLayout.BottomLimit + 6f;
@@ -758,6 +762,20 @@ public partial class FacilityGenerator : MonoBehaviour
         CreateBlock("MoonCliff", surfaceRoot, new Vector3(width * 0.5f, middleY, -0.6f), Quaternion.identity, new Vector3(width, height, 1.2f), surface);
         CreateBlock("MoonCliff", surfaceRoot, new Vector3(width * 0.5f, middleY, depth + 0.6f), Quaternion.identity, new Vector3(width, height, 1.2f), surface);
         BuildAbyss();
+    }
+
+    private Material TwoSided(Material source)
+    {
+        if (source == null || !source.HasProperty("_Cull"))
+        {
+            return source;
+        }
+
+        Material copy = new Material(source);
+        copy.SetFloat("_Cull", 0f);
+        copy.doubleSidedGI = true;
+        runMaterials.Add(copy);
+        return copy;
     }
 
     private void BuildAbyss()
@@ -820,13 +838,13 @@ public partial class FacilityGenerator : MonoBehaviour
     private Vector3 FloorVertex(Vector2Int cell)
     {
         Vector2 point = WarpedPoint(cell);
-        return new Vector3(point.x, Layout.Floor[cell.x, cell.y], point.y);
+        return new Vector3(point.x, MeshFloorAt(cell), point.y);
     }
 
     private Vector3 CeilingVertex(Vector2Int cell)
     {
         Vector2 point = WarpedPoint(cell);
-        return new Vector3(point.x, Layout.Ceiling[cell.x, cell.y], point.y);
+        return new Vector3(point.x, MeshCeilingAt(cell), point.y);
     }
 
     private void LidRun(MeshBuffer lid, int fromColumn, int toColumn, int row, float top)
@@ -964,6 +982,12 @@ public partial class FacilityGenerator : MonoBehaviour
             string label = chamber.Kind + "_Cave_" + chamber.Id;
             if (chamber.Kind == CavernChamberKind.Mouth)
             {
+                continue;
+            }
+
+            if (chamber.Kind == CavernChamberKind.Hand)
+            {
+                AddHandEnemySpots(chamber, label);
                 continue;
             }
 
@@ -1137,7 +1161,7 @@ public partial class FacilityGenerator : MonoBehaviour
         List<CavernChamber> options = new List<CavernChamber>();
         foreach (CavernChamber chamber in Layout.Chambers)
         {
-            if (chamber.Room != null && !chamber.Room.IsRoute && chamber.Room.Hops >= 1 && chamber.Kind != CavernChamberKind.Chase && chamber.Kind != CavernChamberKind.Geode && chamber.InnerRadius > 8f)
+            if (chamber.Room != null && !chamber.Room.IsRoute && chamber.Room.Hops >= 1 && chamber.Kind != CavernChamberKind.Chase && chamber.Kind != CavernChamberKind.Geode && chamber.Kind != CavernChamberKind.Hand && chamber.InnerRadius > 8f)
             {
                 options.Add(chamber);
             }
@@ -1474,6 +1498,11 @@ public partial class FacilityGenerator : MonoBehaviour
 
     private void BuildChamberDecor(CavernChamber chamber)
     {
+        if (chamber.Kind == CavernChamberKind.Hand)
+        {
+            return;
+        }
+
         decorLayers = chamber.OpenSky ? OutdoorLightLayers : CaveLightLayer;
         Color crystalColor = CrystalColors[decorRandom.Next(CrystalColors.Length)];
 
@@ -1751,7 +1780,7 @@ public partial class FacilityGenerator : MonoBehaviour
     {
         foreach (CavernChamber chamber in Layout.Chambers)
         {
-            if (chamber.OpenSky)
+            if (chamber.OpenSky || chamber.Kind == CavernChamberKind.Hand)
             {
                 continue;
             }
@@ -1804,7 +1833,7 @@ public partial class FacilityGenerator : MonoBehaviour
         Color warm = new Color(0.82f, 0.93f, 1f);
         foreach (CavernChamber chamber in Layout.Chambers)
         {
-            if (chamber.OpenSky || chamber.Kind == CavernChamberKind.Mouth)
+            if (chamber.OpenSky || chamber.Kind == CavernChamberKind.Mouth || chamber.Kind == CavernChamberKind.Hand)
             {
                 continue;
             }

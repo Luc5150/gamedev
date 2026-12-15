@@ -652,13 +652,14 @@ public partial class CavernLayout
         }
 
         PlaceScaffoldRooms(side, random);
+        PlaceHandRooms(side, new System.Random(Seed ^ 0x48A2D5E1));
         MergeSideCaves(side, random);
         LinkMaze(side, random);
     }
 
     private static bool CanMerge(KitRoom room)
     {
-        return room != null && !room.IsRoute && room.Template != RoomTemplate.BoulderChase && room.Template != RoomTemplate.AbyssRoom && room.Template != RoomTemplate.Geode && room.Template != RoomTemplate.CrossTunnel && !ScaffoldPlans.IsPlanned(room.Template);
+        return room != null && !room.IsRoute && room.Template != RoomTemplate.BoulderChase && room.Template != RoomTemplate.AbyssRoom && room.Template != RoomTemplate.Geode && room.Template != RoomTemplate.CrossTunnel && room.Template != RoomTemplate.HandMade && !ScaffoldPlans.IsPlanned(room.Template);
     }
 
     private void PlaceScaffoldRooms(List<KitRoom> side, System.Random random)
@@ -796,7 +797,7 @@ public partial class CavernLayout
         {
             foreach (KitRoom other in room.Merged)
             {
-                if (other.Column < room.Column || (other.Column == room.Column && other.Row < room.Row) || room.Parts.Count == 0)
+                if (other.Column < room.Column || (other.Column == room.Column && other.Row < room.Row) || room.Parts.Count == 0 || room.Template == RoomTemplate.HandMade)
                 {
                     continue;
                 }
@@ -975,7 +976,12 @@ public partial class CavernLayout
             for (int direction = 0; direction < 4; direction++)
             {
                 KitRoom other = Neighbour(room, direction);
-                if (other == null || other == CrossRoom || other.Template == RoomTemplate.BoulderChase)
+                if (other == null || other == CrossRoom || other.Template == RoomTemplate.BoulderChase || room.Merged.Contains(other))
+                {
+                    continue;
+                }
+
+                if (!HandAllows(room, direction) || !HandAllows(other, (direction + 2) % 4))
                 {
                     continue;
                 }
@@ -1204,6 +1210,13 @@ public partial class CavernLayout
                 break;
             case RoomTemplate.MineGallery:
                 AddPart(room, CavernChamberKind.Mine, CavernShape.Hall, Vector2.zero, 19f, 13.5f, 0f, 7.5f, Range(random, 14f, 16f), random);
+                break;
+            case RoomTemplate.HandMade:
+                if (room.Hand != null)
+                {
+                    AddHandPart(room);
+                }
+
                 break;
             case RoomTemplate.BoulderChase:
                 AddPart(room, CavernChamberKind.Chase, CavernShape.Hall, new Vector2(1.5f, 0f), 16.5f, 4.5f, 0f, 5f, 7f, random);
@@ -1501,21 +1514,36 @@ public partial class CavernLayout
     private void AddDoorway(KitRoom a, KitRoom b, System.Random random)
     {
         bool wide = a.Wide.Contains(b);
+        HandDoorSlot slotA = HandSlotToward(a, b);
+        HandDoorSlot slotB = HandSlotToward(b, a);
+        KitRoom mainA = a.Main;
+        KitRoom mainB = b.Main;
         CavernTunnel tunnel = new CavernTunnel
         {
-            From = IsChamberRoom(a) ? a.Parts[0].Id : -1,
-            To = IsChamberRoom(b) ? b.Parts[0].Id : -1,
+            From = IsChamberRoom(mainA) ? mainA.Parts[0].Id : -1,
+            To = IsChamberRoom(mainB) ? mainB.Parts[0].Id : -1,
             Width = wide ? Range(random, 13f, 17f) : Range(random, 4.2f, 5.6f),
             Headroom = wide ? Range(random, 7f, 9f) : Range(random, 3.8f, 5f),
-            FloorFrom = a.Floor,
-            FloorTo = b.Floor
+            FloorFrom = slotA != null ? mainA.Floor + slotA.Door.Floor : a.Floor,
+            FloorTo = slotB != null ? mainB.Floor + slotB.Door.Floor : b.Floor
         };
 
-        Vector2 start = DoorAnchor(a, b.Center);
-        Vector2 end = DoorAnchor(b, a.Center);
+        if (slotA != null || slotB != null)
+        {
+            float width = Mathf.Min(slotA != null ? slotA.Door.Width : float.MaxValue, slotB != null ? slotB.Door.Width : float.MaxValue);
+            tunnel.Width = width;
+            tunnel.Headroom = Mathf.Max(tunnel.Headroom, 4.2f);
+        }
+
+        Vector2 start = slotA != null ? slotA.World : DoorAnchor(a, b.Center);
+        Vector2 end = slotB != null ? slotB.World : DoorAnchor(b, a.Center);
         bool planned = ScaffoldPlans.IsPlanned(a.Template) || ScaffoldPlans.IsPlanned(b.Template);
         List<Vector2> path = null;
-        if (!planned && !wide)
+        if (slotA != null || slotB != null)
+        {
+            path = HandDoorPath(start, slotA, end, slotB);
+        }
+        else if (!planned && !wide)
         {
             path = CurvedDoorPath(a, b, start, end, tunnel.Width, random);
         }
@@ -1546,9 +1574,9 @@ public partial class CavernLayout
         }
 
         tunnel.Length = total;
-        SetRamp(tunnel, a, b);
+        SetRamp(tunnel, mainA, mainB);
         float run = tunnel.RampEnd - tunnel.RampStart;
-        float rise = Mathf.Abs(a.Floor - b.Floor);
+        float rise = Mathf.Abs(tunnel.FloorFrom - tunnel.FloorTo);
         if (rise > 0.5f && (run < 6f || rise / Mathf.Max(0.01f, run) > 0.62f))
         {
             tunnel.Cliff = true;
@@ -1909,7 +1937,7 @@ public partial class CavernLayout
     {
         foreach (KitRoom room in Rooms)
         {
-            if (!IsChamberRoom(room) || room.Template == RoomTemplate.BoulderChase)
+            if (!IsChamberRoom(room) || room.Template == RoomTemplate.BoulderChase || room.Template == RoomTemplate.HandMade)
             {
                 continue;
             }

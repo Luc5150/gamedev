@@ -54,10 +54,12 @@ public partial class FacilityGenerator
     private Material lampLensMaterial;
     private CavernChamber campChamber;
     private int campPieces;
+    private bool stageUsed;
 
     private void BuildCampRooms()
     {
         FurnitureLootSpots.Clear();
+        stageUsed = false;
         sackMaterial = RuntimeMaterials.Lit(new Color(0.42f, 0.4f, 0.34f), "Camp_Sack");
         paperMaterial = RuntimeMaterials.Lit(new Color(0.85f, 0.82f, 0.7f), "Camp_Paper");
         blanketMaterial = RuntimeMaterials.Lit(new Color(0.42f, 0.18f, 0.16f), "Camp_Blanket");
@@ -78,6 +80,7 @@ public partial class FacilityGenerator
                 case CavernChamberKind.Sinkhole:
                 case CavernChamberKind.Hollow:
                 case CavernChamberKind.Chase:
+                case CavernChamberKind.Hand:
                     continue;
             }
 
@@ -140,13 +143,18 @@ public partial class FacilityGenerator
         Vector3 anchorPoint = Vector3.zero;
         bool hasAnchor = false;
         float anchorRadius = AnchorRadius(theme);
-        if (PickCampSpot(chamber, 0.5f, anchorRadius, out Vector2 anchorSpot))
+        if (dressRandom.Next(100) < 45 && PickCampSpot(chamber, 0.5f, anchorRadius, out Vector2 anchorSpot))
         {
             AddKeepClear(anchorSpot, anchorRadius);
             anchorPoint = chamber.FloorPoint(anchorSpot);
             hasAnchor = true;
             BuildAnchor(theme, anchorPoint, DressRange(0f, 360f));
-            BuildAnchorStage(theme, anchorSpot, anchorPoint, anchorRadius);
+            if (!stageUsed && dressRandom.Next(4) == 0)
+            {
+                stageUsed = true;
+                BuildAnchorStage(theme, anchorSpot, anchorPoint, anchorRadius);
+            }
+
             campPieces += 3;
         }
 
