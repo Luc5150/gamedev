@@ -146,6 +146,7 @@ public partial class FacilityGenerator
             anchorPoint = chamber.FloorPoint(anchorSpot);
             hasAnchor = true;
             BuildAnchor(theme, anchorPoint, DressRange(0f, 360f));
+            BuildAnchorStage(theme, anchorSpot, anchorPoint, anchorRadius);
             campPieces += 3;
         }
 
@@ -269,6 +270,75 @@ public partial class FacilityGenerator
         }
 
         return true;
+    }
+
+    private static readonly Color[] ThemeLight =
+    {
+        new Color(1f, 0.6f, 0.25f),
+        new Color(0.85f, 0.9f, 1f),
+        new Color(1f, 0.55f, 0.3f),
+        new Color(1f, 0.85f, 0.5f),
+        new Color(0.5f, 1f, 0.6f),
+        new Color(0.6f, 0.75f, 1f),
+        new Color(1f, 0.45f, 0.35f),
+        new Color(0.75f, 0.6f, 1f),
+        new Color(0.5f, 1f, 0.9f),
+        new Color(1f, 0.5f, 0.2f)
+    };
+
+    private void BuildAnchorStage(CampTheme theme, Vector2 spot, Vector3 point, float radius)
+    {
+        Color color = ThemeLight[(int)theme];
+        Material rope = RuntimeMaterials.Lit(new Color(0.62f, 0.55f, 0.4f), "Camp_Rope");
+        Material shade = RuntimeMaterials.Glow(color, "Camp_HeroLamp" + (int)theme, 1.1f);
+        float start = DressRange(0f, Mathf.PI * 2f);
+        int posts = 6;
+        Vector3[] tops = new Vector3[posts];
+        for (int i = 0; i < posts; i++)
+        {
+            float angle = start + i * Mathf.PI * 2f / posts;
+            Vector2 flat = spot + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (radius - 0.15f);
+            Vector3 foot = new Vector3(flat.x, Layout.SampleFloor(flat), flat.y);
+            Transform post = NewProp("RopePost", foot, 0f);
+            Prims.Box(post, "Post", new Vector3(0f, 0.45f, 0f), new Vector3(0.14f, 0.9f, 0.14f), woodMaterial, true);
+            FinishProp(post);
+            tops[i] = foot + Vector3.up * 0.82f;
+        }
+
+        Transform ropes = NewProp("RopeLine", point, 0f);
+        for (int i = 0; i < posts; i++)
+        {
+            Vector3 a = tops[i];
+            Vector3 b = tops[(i + 1) % posts];
+            if (i == posts - 1)
+            {
+                continue;
+            }
+
+            GameObject line = Prims.Tube(ropes, "Rope", ropes.InverseTransformPoint((a + b) * 0.5f + Vector3.down * 0.06f), new Vector3(0.04f, Vector3.Distance(a, b) * 0.5f, 0.04f), rope);
+            line.transform.rotation = Quaternion.FromToRotation(Vector3.up, b - a);
+        }
+
+        FinishProp(ropes);
+        Vector2 poleFlat = spot + new Vector2(Mathf.Cos(start + Mathf.PI / posts), Mathf.Sin(start + Mathf.PI / posts)) * (radius - 0.1f);
+        Vector3 poleFoot = new Vector3(poleFlat.x, Layout.SampleFloor(poleFlat), poleFlat.y);
+        float height = Mathf.Min(Layout.SampleCeiling(spot) - point.y - 0.8f, 5f);
+        if (height < 3f)
+        {
+            AddLight(point + Vector3.up * 2.5f, color, radius * 3f, 2.5f);
+            return;
+        }
+
+        Vector3 toCenter = point - poleFoot;
+        toCenter.y = 0f;
+        Transform pole = NewProp("HeroLamp", poleFoot, Quaternion.LookRotation(toCenter).eulerAngles.y);
+        Prims.Box(pole, "Post", new Vector3(0f, height * 0.5f, 0f), new Vector3(0.2f, height, 0.2f), woodMaterial, true);
+        Prims.Box(pole, "Arm", new Vector3(0f, height - 0.1f, toCenter.magnitude * 0.5f), new Vector3(0.14f, 0.14f, toCenter.magnitude + 0.2f), woodMaterial);
+        Prims.Box(pole, "Brace", new Vector3(0f, height - 0.6f, 0.4f), new Vector3(0.1f, 0.1f, 1.1f), woodMaterial).transform.localRotation = Quaternion.Euler(-45f, 0f, 0f);
+        Prims.Tube(pole, "Chain", new Vector3(0f, height - 0.45f, toCenter.magnitude), new Vector3(0.03f, 0.35f, 0.03f), cableMaterial);
+        Prims.Ball(pole, "HeroShade", new Vector3(0f, height - 0.95f, toCenter.magnitude), new Vector3(0.55f, 0.32f, 0.55f), shade);
+        FinishProp(pole);
+        AddLight(new Vector3(point.x, poleFoot.y + height - 1.2f, point.z), color, radius * 3.2f, 3.2f);
     }
 
     private static float AnchorRadius(CampTheme theme)
