@@ -90,7 +90,7 @@ public partial class FacilityGenerator
             Color color = CrystalColors[dressRandom.Next(CrystalColors.Length)];
             for (int i = 0; i < wallClusters; i++)
             {
-                BuildWallCrystals(chamber, color, i == 0);
+                BuildWallCrystals(chamber, color, i < 2);
             }
 
             if (DoorCount(chamber.Room) >= 3)
@@ -378,7 +378,14 @@ public partial class FacilityGenerator
     private void BuildWallShards(Vector3 basePoint, Vector3 inward, Color color, bool withLight)
     {
         Material material = CrystalFor(color);
+        Physics.SyncTransforms();
+        if (Physics.Raycast(basePoint + inward * 3f, -inward, out RaycastHit hit, 6f, ~0, QueryTriggerInteraction.Ignore))
+        {
+            basePoint = hit.point + inward * 0.1f;
+        }
+
         Transform prop = NewProp("WallCrystals", basePoint, 0f);
+        Prims.Box(prop, "Boulder", Vector3.zero, new Vector3(1.1f, 0.8f, 1.1f), boulderMaterial).transform.SetPositionAndRotation(basePoint - inward * 0.35f, Quaternion.Euler(DressRange(0f, 30f), DressRange(0f, 360f), 0f));
         int shards = 3 + dressRandom.Next(3);
         for (int i = 0; i < shards; i++)
         {

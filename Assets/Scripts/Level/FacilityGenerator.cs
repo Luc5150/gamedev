@@ -44,7 +44,7 @@ public partial class FacilityGenerator : MonoBehaviour
     private static readonly Vector3 StartSpotCenter = new Vector3(0f, 0.05f, -7f);
     private static readonly Color CaveAmbient = new Color(0.1f, 0.1f, 0.12f);
     private static readonly Color CaveFog = new Color(0.022f, 0.02f, 0.018f);
-    private const float CrystalGlow = 1.8f;
+    private const float CrystalGlow = 0.6f;
     private static readonly Color[] CrystalColors =
     {
         new Color(0.3f, 0.95f, 1f),
@@ -221,7 +221,9 @@ public partial class FacilityGenerator : MonoBehaviour
         ReserveTrainCorridor();
         ReserveRifts();
         ReserveScaffold();
+        reliefKeepStart = keepClear.Count;
         ReserveRelief();
+        reliefKeepEnd = keepClear.Count;
         doorRoot = new GameObject("CaveDoors").transform;
         doorRoot.SetParent(transform, false);
         List<Vector4> doorSpots = CaveDoor.PickSpots(Layout);
@@ -232,6 +234,7 @@ public partial class FacilityGenerator : MonoBehaviour
 
         CaveDoor.Build(Layout, doorSpots, geometryRoot, doorRoot);
         ReserveSpots();
+        hardKeepCount = keepClear.Count;
         CollectRoamPoints();
         BuildBridges();
         BuildSeals();
@@ -623,10 +626,14 @@ public partial class FacilityGenerator : MonoBehaviour
         for (int i = 0; i < CrystalColors.Length; i++)
         {
             Material source = crystalMaterial != null ? crystalMaterial : basis;
-            Material crystal = RunMaterial(source, CrystalColors[i]);
+            Material crystal = RunMaterial(source, CrystalColors[i] * 0.55f);
             crystal.EnableKeyword("_EMISSION");
             crystal.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
             crystal.SetColor("_EmissionColor", CrystalColors[i] * CrystalGlow);
+            if (crystal.HasProperty("_Smoothness"))
+            {
+                crystal.SetFloat("_Smoothness", 0.85f);
+            }
             crystals[i] = crystal;
         }
     }
@@ -736,6 +743,7 @@ public partial class FacilityGenerator : MonoBehaviour
             }
         }
 
+        RoughenWalls(caveFloor, outdoorFloor, ceiling);
         MakeMeshObject("CaveFloor", caveFloor, rockFloor, geometryRoot, CaveLightLayer, ShadowCastingMode.On, true);
         MakeMeshObject("SinkholeFloor", outdoorFloor, rockFloor, geometryRoot, OutdoorLightLayers, ShadowCastingMode.On, true);
         MakeMeshObject("CaveCeiling", ceiling, rockCeiling, geometryRoot, CaveLightLayer, ShadowCastingMode.TwoSided, true);
@@ -1602,6 +1610,13 @@ public partial class FacilityGenerator : MonoBehaviour
             Quaternion tilt = Quaternion.Euler(0f, RandomRange(0f, 360f), 0f) * Quaternion.Euler(RandomRange(8f, 32f), 0f, 0f);
             Vector3 center = basePoint + Vector3.down * 0.2f + tilt * (Vector3.up * height * 0.5f);
             CreateBlock("Crystal", geometryRoot, center, tilt, new Vector3(thickness, height, thickness), material, decorLayers);
+        }
+
+        for (int i = 0; i < 3; i++)
+        {
+            float size = RandomRange(0.5f, 0.9f);
+            Vector3 offset = Quaternion.Euler(0f, i * 120f + RandomRange(0f, 60f), 0f) * Vector3.forward * RandomRange(0.3f, 0.6f);
+            CreateBlock("Boulder", geometryRoot, basePoint + offset + Vector3.up * size * 0.15f, Quaternion.Euler(0f, RandomRange(0f, 360f), 0f), new Vector3(size, size * 0.6f, size), boulderMaterial, decorLayers);
         }
 
         if (withLight)

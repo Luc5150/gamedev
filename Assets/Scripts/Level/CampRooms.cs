@@ -127,19 +127,22 @@ public partial class FacilityGenerator
     {
         campChamber = chamber;
         campPieces = 0;
+        campKeepStart = keepClear.Count;
         ReserveDoorLanes(chamber);
 
         Vector3 anchorPoint = Vector3.zero;
         bool hasAnchor = false;
         float anchorRadius = AnchorRadius(theme);
-        if (PickDecorSpot(chamber, 0f, 0.4f, anchorRadius, out Vector2 anchorSpot) && FlatEnough(anchorSpot, anchorRadius * 0.6f))
+        if (PickCampSpot(chamber, 0.5f, anchorRadius, out Vector2 anchorSpot))
         {
+            AddKeepClear(anchorSpot, anchorRadius);
             anchorPoint = chamber.FloorPoint(anchorSpot);
             hasAnchor = true;
             BuildAnchor(theme, anchorPoint, DressRange(0f, 360f));
             campPieces += 3;
         }
 
+        BuildCampGroups(chamber, theme);
         Furniture[] set = FurnitureFor(theme);
         float area = Mathf.PI * chamber.InnerRadius * chamber.InnerRadius;
         int wallSlots = Mathf.Clamp(Mathf.RoundToInt(chamber.InnerRadius * 1.1f), 6, 16);
@@ -220,7 +223,7 @@ public partial class FacilityGenerator
             }
 
             Vector2 direction = toCenter / length;
-            for (float d = 0f; d < length * 0.75f; d += 1.5f)
+            for (float d = 0f; d < length * 0.45f; d += 1.5f)
             {
                 AddKeepClear(end + direction * d, 1.5f);
             }

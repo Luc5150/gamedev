@@ -26,6 +26,56 @@ public static class SoftShapes
         return cubeMesh;
     }
 
+    private static Mesh crystalMesh;
+
+    public static Mesh CrystalMesh()
+    {
+        if (crystalMesh != null)
+        {
+            return crystalMesh;
+        }
+
+        List<Vector3> vertices = new List<Vector3>();
+        List<int> triangles = new List<int>();
+        Vector3[] ring = new Vector3[6];
+        for (int i = 0; i < 6; i++)
+        {
+            float angle = i * Mathf.PI / 3f;
+            ring[i] = new Vector3(Mathf.Cos(angle) * 0.5f, 0f, Mathf.Sin(angle) * 0.5f);
+        }
+
+        Vector3 low = Vector3.up * -0.5f;
+        Vector3 shoulder = Vector3.up * 0.18f;
+        Vector3 tip = new Vector3(0.06f, 0.5f, -0.04f);
+        for (int i = 0; i < 6; i++)
+        {
+            Vector3 a = ring[i];
+            Vector3 b = ring[(i + 1) % 6];
+            AddFlat(vertices, triangles, a + low, b + shoulder * 1.08f, b + low);
+            AddFlat(vertices, triangles, a + low, a + shoulder * (i % 2 == 0 ? 0.9f : 1.08f), b + shoulder * 1.08f);
+            AddFlat(vertices, triangles, a + shoulder * (i % 2 == 0 ? 0.9f : 1.08f), tip, b + shoulder * 1.08f);
+            AddFlat(vertices, triangles, low, b + low, a + low);
+        }
+
+        crystalMesh = new Mesh { name = "CrystalFacets" };
+        crystalMesh.SetVertices(vertices);
+        crystalMesh.SetTriangles(triangles, 0);
+        crystalMesh.RecalculateNormals();
+        crystalMesh.RecalculateBounds();
+        return crystalMesh;
+    }
+
+    private static void AddFlat(List<Vector3> vertices, List<int> triangles, Vector3 a, Vector3 b, Vector3 c)
+    {
+        int start = vertices.Count;
+        vertices.Add(a);
+        vertices.Add(b);
+        vertices.Add(c);
+        triangles.Add(start);
+        triangles.Add(start + 1);
+        triangles.Add(start + 2);
+    }
+
     private static readonly string[] KeepFlat = { "Bridge", "Plank", "Island", "Plug", "Ledge", "Mesa", "Band", "Deck", "Floor", "Step" };
 
     public static bool RockShaped(string name, bool rockMaterial)
@@ -69,6 +119,12 @@ public static class SoftShapes
 
         foreach (MeshFilter filter in root.GetComponentsInChildren<MeshFilter>(true))
         {
+            if (filter.sharedMesh == cubeMesh && (filter.name == "Crystal" || filter.name == "Shard"))
+            {
+                filter.sharedMesh = CrystalMesh();
+                continue;
+            }
+
             if (filter.sharedMesh != cubeMesh || HasWord(filter.name, KeepSharp))
             {
                 continue;

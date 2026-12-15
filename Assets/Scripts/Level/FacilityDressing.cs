@@ -237,8 +237,7 @@ public partial class FacilityGenerator
         Transform prop = NewProp("Sign", floorPoint, yaw);
         Prims.Box(prop, "Post", new Vector3(0f, 0.9f, 0f), new Vector3(0.1f, 1.8f, 0.1f), woodMaterial);
         Prims.Box(prop, "Board", new Vector3(0f, 1.6f, 0f), new Vector3(1.3f, 0.5f, 0.06f), paintMaterial);
-        TextMesh label = Prims.Label(prop, "Text", new Vector3(0f, 1.6f, -0.05f), 0.014f, new Color(0.1f, 0.08f, 0.05f), text);
-        label.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+        Prims.Label(prop, "Text", new Vector3(0f, 1.6f, -0.05f), 0.014f, new Color(0.1f, 0.08f, 0.05f), text);
         FinishProp(prop);
     }
 
