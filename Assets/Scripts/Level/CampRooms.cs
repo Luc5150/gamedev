@@ -116,7 +116,14 @@ public partial class FacilityGenerator
                 theme = CampTheme.CrystalGrotto;
             }
 
+            Material roomWood = woodMaterial;
+            Material roomMetal = metalMaterial;
+            int tone = dressRandom.Next(GroupWood.Length);
+            woodMaterial = RuntimeMaterials.Lit(GroupWood[tone], "Camp_Wood" + tone);
+            metalMaterial = RuntimeMaterials.Lit(GroupPaint[(tone + 2) % GroupPaint.Length], "Camp_Paint" + ((tone + 2) % GroupPaint.Length));
             BuildCampRoom(chamber, theme);
+            woodMaterial = roomWood;
+            metalMaterial = roomMetal;
         }
 
         BuildStationYard(Layout.Mouth, true);
@@ -920,7 +927,6 @@ public partial class FacilityGenerator
         Prims.Tube(prop, "Mast", new Vector3(0f, 2.35f, 0f), new Vector3(0.09f, 0.2f, 0.09f), cableMaterial);
         Prims.Box(prop, "Head", new Vector3(0f, 2.6f, 0f), new Vector3(0.5f, 0.38f, 0.3f), paintMaterial);
         Prims.Box(prop, "Lens", new Vector3(0f, 2.6f, -0.16f), new Vector3(0.4f, 0.28f, 0.03f), lampLensMaterial);
-        Prims.Box(prop, "Cable", new Vector3(0f, 0.03f, 0.9f), new Vector3(0.05f, 0.05f, 1.6f), cableMaterial);
         FinishProp(prop);
         AddLight(floorPoint + Vector3.up * 2.4f, color, range, 5.5f);
     }
