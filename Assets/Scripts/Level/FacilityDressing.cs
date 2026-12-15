@@ -47,7 +47,7 @@ public partial class FacilityGenerator
         metalMaterial = RuntimeMaterials.Lit(new Color(0.24f, 0.25f, 0.27f), "Dress_Metal");
         canvasMaterial = RuntimeMaterials.Lit(new Color(0.62f, 0.57f, 0.42f), "Dress_Canvas");
         paintMaterial = RuntimeMaterials.Lit(new Color(0.9f, 0.68f, 0.1f), "Dress_Paint");
-        fireMaterial = RuntimeMaterials.Glow(new Color(1f, 0.5f, 0.15f), "Dress_Fire", 2.2f);
+        fireMaterial = RuntimeMaterials.Glow(new Color(1f, 0.45f, 0.12f), "Dress_Fire", 1.5f);
         oilMaterial = RuntimeMaterials.Glow(new Color(1f, 0.72f, 0.35f), "Dress_Oil", 1.8f);
         cableMaterial = RuntimeMaterials.Lit(new Color(0.12f, 0.12f, 0.13f), "Dress_Cable");
         waterMaterial = RuntimeMaterials.Glow(new Color(0.08f, 0.24f, 0.36f), "Dress_Water", 0.5f);
@@ -201,7 +201,9 @@ public partial class FacilityGenerator
             Prims.Ball(prop, "Stone", new Vector3(Mathf.Cos(angle) * 0.55f, 0.12f, Mathf.Sin(angle) * 0.55f), new Vector3(0.3f, 0.22f, 0.3f), metalMaterial);
         }
 
-        Prims.Ball(prop, "Flame", new Vector3(0f, 0.35f, 0f), new Vector3(0.45f, 0.7f, 0.45f), fireMaterial);
+        Prims.Ball(prop, "Flame", new Vector3(0f, 0.3f, 0f), new Vector3(0.36f, 0.55f, 0.36f), fireMaterial);
+        Prims.Ball(prop, "Flame", new Vector3(0.12f, 0.22f, 0.05f), new Vector3(0.2f, 0.36f, 0.2f), fireMaterial).transform.localRotation = Quaternion.Euler(0f, 0f, -14f);
+        Prims.Ball(prop, "Flame", new Vector3(-0.1f, 0.2f, -0.07f), new Vector3(0.18f, 0.32f, 0.18f), fireMaterial).transform.localRotation = Quaternion.Euler(10f, 0f, 12f);
         Prims.Box(prop, "Log", new Vector3(0f, 0.12f, 0f), new Vector3(0.9f, 0.14f, 0.14f), woodMaterial).transform.localRotation = Quaternion.Euler(0f, 35f, 0f);
         FinishProp(prop);
         AddLight(floorPoint + Vector3.up * 1f, fireColor, 14f, 7f);

@@ -169,7 +169,7 @@ public partial class FacilityGenerator
 
         BuildRoomLight(chamber, theme, hasAnchor, anchorPoint);
         float fillHeight = Mathf.Min(Layout.SampleCeiling(chamber.Center) - Layout.SampleFloor(chamber.Center) - 1.5f, 11f);
-        AddLight(chamber.FloorPoint(chamber.Center) + Vector3.up * fillHeight, new Color(0.55f, 0.6f, 0.75f), chamber.InnerRadius * 2f, 0.8f);
+        AddLight(chamber.FloorPoint(chamber.Center) + Vector3.up * fillHeight, new Color(0.55f, 0.6f, 0.75f), chamber.InnerRadius * 2.2f, 1.7f);
         BuildThemeSign(chamber, theme);
 
         int target = Mathf.Clamp(Mathf.RoundToInt(area / 16f), 10, 34);

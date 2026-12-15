@@ -209,7 +209,7 @@ public partial class FacilityGenerator
         float height = Mathf.Min(DressRange(0.9f, 2f), Layout.SampleCeiling(face) - floor - 1f);
         if (height > 0.8f && dressRandom.Next(2) == 0)
         {
-            BuildWallShards(new Vector3(face.x, floor + height, face.y), new Vector3(toRoom.x, 0f, toRoom.y), CrystalColors[dressRandom.Next(CrystalColors.Length)], false);
+            BuildCrystalCluster(new Vector3(face.x, floor, face.y), CrystalColors[dressRandom.Next(CrystalColors.Length)], false);
         }
         else
         {
