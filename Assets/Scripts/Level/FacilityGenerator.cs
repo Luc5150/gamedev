@@ -1828,6 +1828,52 @@ public partial class FacilityGenerator : MonoBehaviour
                 }
             }
         }
+
+        BuildRailSupports(lamps);
+    }
+
+    private void BuildRailSupports(Transform parent)
+    {
+        Material timber = RuntimeMaterials.Lit(new Color(0.33f, 0.23f, 0.14f), "Rail_Timber");
+        Material glass = RuntimeMaterials.Glow(new Color(1f, 0.68f, 0.38f), "Rail_Bulb", 1.3f);
+        int count = 0;
+        foreach (CavernTunnel leg in Layout.RailLegs)
+        {
+            for (float s = 6f; s < leg.Length - 6f; s += 9f)
+            {
+                Vector2 spot = leg.PointAt(s);
+                Vector2 along = (leg.PointAt(s + 1f) - spot).normalized;
+                Vector2 side = new Vector2(-along.y, along.x);
+                float floor = leg.FloorAt(s);
+                float ceiling = Layout.SampleCeiling(spot);
+                if (!Layout.IsOpenAt(spot) || ceiling - floor < 5.2f || ceiling - floor > 11f || NearStation(spot, 12f))
+                {
+                    continue;
+                }
+
+                float beam = floor + 4.5f;
+                count++;
+                Transform frame = new GameObject("RailSupport").transform;
+                frame.SetParent(parent, false);
+                frame.position = new Vector3(spot.x, 0f, spot.y);
+                frame.rotation = Quaternion.LookRotation(new Vector3(along.x, 0f, along.y));
+                for (int i = -1; i <= 1; i += 2)
+                {
+                    Vector2 foot = spot + side * (3.05f * i);
+                    float footY = Mathf.Min(Layout.SampleFloor(foot), floor) - 0.3f;
+                    float height = beam - footY;
+                    Prims.Box(frame, "TimberPost", new Vector3(-3.05f * i, footY + height * 0.5f, 0f), new Vector3(0.32f, height, 0.32f), timber, true);
+                    Prims.Box(frame, "TimberBrace", new Vector3(-2.5f * i, beam - 0.55f, 0f), new Vector3(0.18f, 1.4f, 0.18f), timber).transform.localRotation = Quaternion.Euler(0f, 0f, 40f * i);
+                }
+
+                Prims.Box(frame, "TimberBeam", new Vector3(0f, beam + 0.17f, 0f), new Vector3(6.7f, 0.34f, 0.36f), timber);
+                if (count % 2 == 0)
+                {
+                    Prims.Ball(frame, "RailBulb", new Vector3(2.2f, beam - 0.12f, 0f), new Vector3(0.18f, 0.22f, 0.18f), glass);
+                    AddLight(new Vector3(spot.x, beam - 0.4f, spot.y) - new Vector3(side.x, 0f, side.y) * 2.2f, new Color(1f, 0.78f, 0.55f), 9f, 1.4f);
+                }
+            }
+        }
     }
 
     private void AddWorkLamp(Transform parent, Vector2 spot, Material housing, Material bulb, Material dead, Color color, bool flicker)

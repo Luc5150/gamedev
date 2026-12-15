@@ -379,10 +379,12 @@ public partial class FacilityGenerator
     {
         Material material = CrystalFor(color);
         Physics.SyncTransforms();
-        if (Physics.Raycast(basePoint + inward * 3f, -inward, out RaycastHit hit, 6f, ~0, QueryTriggerInteraction.Ignore))
+        if (!Physics.Raycast(basePoint + inward * 3f, -inward, out RaycastHit hit, 6f, ~0, QueryTriggerInteraction.Ignore))
         {
-            basePoint = hit.point + inward * 0.1f;
+            return;
         }
+
+        basePoint = hit.point + inward * 0.1f;
 
         Transform prop = NewProp("WallCrystals", basePoint, 0f);
         Prims.Box(prop, "Boulder", Vector3.zero, new Vector3(1.1f, 0.8f, 1.1f), boulderMaterial).transform.SetPositionAndRotation(basePoint - inward * 0.35f, Quaternion.Euler(DressRange(0f, 30f), DressRange(0f, 360f), 0f));
