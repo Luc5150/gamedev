@@ -56,7 +56,7 @@ public partial class FacilityGenerator
     private void BuildReliefDressing()
     {
         ladderWood = RuntimeMaterials.Lit(new Color(0.36f, 0.25f, 0.15f), "Relief_Ladder");
-        mushroomMaterial = RuntimeMaterials.Glow(new Color(0.35f, 0.95f, 0.85f), "Relief_Mushroom", 0.7f);
+        mushroomMaterial = RuntimeMaterials.Glow(new Color(0.35f, 0.95f, 0.85f), "Relief_Mushroom", 0.45f);
         foreach (CavernRelief relief in Layout.Reliefs)
         {
             switch (relief.Kind)

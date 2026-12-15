@@ -1622,6 +1622,10 @@ public partial class FacilityGenerator : MonoBehaviour
         {
             AddLight(basePoint + Vector3.up * 2.2f, color, 10f, 2.2f);
         }
+        else
+        {
+            AddLight(basePoint + Vector3.up * 1.2f, color, 5f, 0.9f);
+        }
     }
 
     private Material CrystalFor(Color color)
