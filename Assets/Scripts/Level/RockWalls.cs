@@ -6,7 +6,7 @@ public partial class FacilityGenerator
     private const float WallSplitLength = 1.5f;
     private const float WallBulge = 0.55f;
 
-    private readonly Dictionary<Vector2Int, float> bulgeWeights = new Dictionary<Vector2Int, float>();
+    private readonly Dictionary<Vector2Int, Vector3> bulgeWeights = new Dictionary<Vector2Int, Vector3>();
 
     private void RoughenWalls(params MeshBuffer[] buffers)
     {
@@ -56,21 +56,49 @@ public partial class FacilityGenerator
     private Vector3 Bulge(Vector3 p)
     {
         Vector2Int cell = new Vector2Int(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.z));
-        if (!bulgeWeights.TryGetValue(cell, out float weight))
+        if (!bulgeWeights.TryGetValue(cell, out Vector3 rail))
         {
-            Vector2 flat = new Vector2(cell.x + 0.5f, cell.y + 0.5f);
-            weight = Layout.InTrainCorridor(flat, 3f) ? 0f : Layout.InTrainCorridor(flat, 5f) ? 0.5f : 1f;
-            bulgeWeights[cell] = weight;
-        }
-
-        if (weight <= 0f)
-        {
-            return p;
+            rail = RailPush(new Vector2(cell.x + 0.5f, cell.y + 0.5f));
+            bulgeWeights[cell] = rail;
         }
 
         float a = Mathf.PerlinNoise(p.x * 0.19f + p.y * 0.13f + 11.3f, p.z * 0.19f - p.y * 0.17f + 4.1f) + 0.5f * Mathf.PerlinNoise(p.x * 0.55f + 31f, p.y * 0.5f + p.z * 0.55f) - 0.75f;
+        if (rail.z < 0.5f)
+        {
+            float push = Mathf.Clamp01(a + 0.75f) * WallBulge * 1.3f * rail.z * -1f;
+            return p + new Vector3(rail.x, 0f, rail.y) * push;
+        }
+
         float b = Mathf.PerlinNoise(p.z * 0.19f + p.y * 0.11f + 57.7f, p.x * 0.19f + p.y * 0.15f + 23.9f) + 0.5f * Mathf.PerlinNoise(p.z * 0.55f + 71f, p.y * 0.5f - p.x * 0.55f + 9f) - 0.75f;
-        return p + new Vector3(a, 0f, b) * (WallBulge * 2f * weight);
+        return p + new Vector3(a, 0f, b) * (WallBulge * 2f);
+    }
+
+    private Vector3 RailPush(Vector2 point)
+    {
+        float best = float.MaxValue;
+        Vector2 nearest = point;
+        foreach (List<CavernTunnel> group in new[] { Layout.RailLegs, Layout.CrossLegs })
+        {
+            foreach (CavernTunnel leg in group)
+            {
+                float distance = leg.DistanceTo(point, out float along);
+                if (distance < best)
+                {
+                    best = distance;
+                    nearest = leg.PointAt(along);
+                }
+            }
+        }
+
+        float corridor = CavernLayout.RailWidth * 0.5f + 3f;
+        if (best >= corridor)
+        {
+            return new Vector3(0f, 0f, 1f);
+        }
+
+        Vector2 outward = best > 0.01f ? (point - nearest) / best : Vector2.zero;
+        float weight = Mathf.Clamp01((best - 1.6f) / 1.5f);
+        return new Vector3(outward.x, outward.y, -weight);
     }
 
     private static (Vector3Int, Vector3Int) EdgeKey(Vector3 p, Vector3 q)
