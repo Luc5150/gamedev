@@ -42,9 +42,9 @@ public partial class FacilityGenerator : MonoBehaviour
     [SerializeField] private Material crystalMaterial;
 
     private static readonly Vector3 StartSpotCenter = new Vector3(0f, 0.05f, -7f);
-    private static readonly Color CaveAmbient = new Color(0.14f, 0.15f, 0.2f);
-    private static readonly Color CaveFog = new Color(0.045f, 0.05f, 0.066f);
-    private const float CrystalGlow = 0.38f;
+    private static readonly Color CaveAmbient = new Color(0.19f, 0.2f, 0.27f);
+    private static readonly Color CaveFog = new Color(0.085f, 0.095f, 0.125f);
+    private const float CrystalGlow = 0.24f;
     private static readonly Color[] CrystalColors =
     {
         new Color(0.3f, 0.95f, 1f),
